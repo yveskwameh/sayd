@@ -1,0 +1,308 @@
+import SwiftUI
+
+/// History: everything you said, by day, with what you said next to what Sayd wrote.
+struct HistoryScreen: View {
+    @ObservedObject var state: AppState
+    @State private var query = ""
+    @State private var appFilter: String? = nil
+    @State private var selectedID: UUID?
+    @State private var showRaw = false
+    @State private var justCopied: String?
+
+    private var filtered: [HistoryEntry] {
+        state.history.filter { entry in
+            (appFilter == nil || entry.appName == appFilter)
+                && (query.isEmpty
+                    || entry.cleaned.localizedCaseInsensitiveContains(query)
+                    || entry.raw.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    /// The apps you use most, for the filter buttons.
+    private var topApps: [(name: String, bundleID: String?)] {
+        var counts: [String: (Int, String?)] = [:]
+        for entry in state.history {
+            guard let name = entry.appName else { continue }
+            let current = counts[name] ?? (0, entry.bundleID)
+            counts[name] = (current.0 + 1, current.1 ?? entry.bundleID)
+        }
+        return counts.sorted { $0.value.0 > $1.value.0 }.prefix(5).map { ($0.key, $0.value.1) }
+    }
+
+    private var selected: HistoryEntry? {
+        filtered.first { $0.id == selectedID } ?? filtered.first
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            list
+            Divider().overlay(Palette.line)
+            detail.frame(width: 440)
+        }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        let stats = Stats(history: state.history, goal: state.dailyGoal)
+        let week = stats.summary()
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .lastTextBaseline) {
+                Text("History").font(.serif(34)).tracking(-0.8)
+                Spacer()
+                Pill(icon: "hi-wave", text: "\(week.words.formatted()) words this week", iconColor: Palette.accentText,
+                     background: Palette.accentSoft, foreground: Palette.accentText)
+                Pill(icon: "hi-flash", text: "\(HomeScreen.duration(week.savedMinutes)) saved", iconColor: Palette.gold)
+            }
+
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    HugeIcon("hi-search", size: 16).foregroundStyle(Palette.muted)
+                    TextField("Search what you said", text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.geist(13))
+                    if !query.isEmpty {
+                        Button { query = "" } label: { HugeIcon("hi-close", size: 14).foregroundStyle(Palette.muted) }
+                            .buttonStyle(.pointer)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Palette.surface))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
+
+                HStack(spacing: 4) {
+                    filterButton(nil, label: "All") { HugeIcon("hi-history", size: 15) }
+                    ForEach(topApps, id: \.name) { app in
+                        filterButton(app.name, label: "") { AppIconView(bundleID: app.bundleID, name: app.name, size: 18) }
+                    }
+                }
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Palette.sunken))
+            }
+
+            if filtered.isEmpty {
+                empty
+            } else {
+                SaydScroll {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(groups, id: \.label) { group in
+                            SectionLabel(text: group.label).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+                            ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
+                                row(entry).rise(min(Double(index), 10) * 0.03)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 20)
+                }
+            }
+        }
+        .padding(.top, 28)
+        .padding(.horizontal, 32)
+    }
+
+    private func filterButton<Icon: View>(_ app: String?, label: String, @ViewBuilder icon: () -> Icon) -> some View {
+        let on = appFilter == app
+        return Button { appFilter = app } label: {
+            HStack(spacing: 6) {
+                icon()
+                if !label.isEmpty { Text(label).font(.geist(12, .semibold)) }
+            }
+            .foregroundStyle(on ? Palette.ink : Palette.muted)
+            .padding(.horizontal, 9)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Palette.surface : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
+        .tip(app ?? "All apps")
+    }
+
+    private var groups: [(label: String, entries: [HistoryEntry])] {
+        let calendar = Calendar.current
+        var result: [(label: String, entries: [HistoryEntry])] = []
+        for entry in filtered {
+            let label: String
+            if calendar.isDateInToday(entry.date) { label = "Today" }
+            else if calendar.isDateInYesterday(entry.date) { label = "Yesterday" }
+            else { label = entry.date.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+            if let index = result.firstIndex(where: { $0.label == label }) {
+                result[index].entries.append(entry)
+            } else {
+                result.append((label, [entry]))
+            }
+        }
+        return result
+    }
+
+    private func row(_ entry: HistoryEntry) -> some View {
+        let on = entry.id == selected?.id
+        return Button { selectedID = entry.id; showRaw = false } label: {
+            HStack(spacing: 12) {
+                AppIconView(bundleID: entry.bundleID, name: entry.appName, size: 28)
+                Text(entry.cleaned.replacingOccurrences(of: "\n", with: " "))
+                    .font(.geist(13))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let mode = entry.mode {
+                    HugeIcon(mode.icon, size: 15).foregroundStyle(Palette.accentText).tip(mode.title)
+                }
+                Text(entry.date.shortTime)
+                    .font(.geist(12))
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 64, alignment: .trailing)
+            }
+            .padding(10)
+            .hoverRow()
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Palette.surface : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Palette.accent : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 14) {
+            HugeIcon(query.isEmpty ? "hi-history" : "hi-search", size: 40)
+                .foregroundStyle(Palette.accentText)
+                .frame(width: 96, height: 96)
+                .background(Circle().fill(Palette.accentSoft))
+            Text(query.isEmpty ? "Nothing said yet" : "No match for that").font(.serif(30))
+            Text(query.isEmpty
+                 ? "Every dictation is kept here on your Mac, with what you said next to what Sayd wrote."
+                 : "Try fewer words, or pick a different app.")
+                .font(.geist(13))
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+            if !query.isEmpty || appFilter != nil {
+                Button("Clear search") { query = ""; appFilter = nil }.buttonStyle(PrimaryButton(color: Palette.ink, text: Palette.bg))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .padding(.bottom, 24)
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        if let entry = selected {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 10) {
+                    AppIconView(bundleID: entry.bundleID, name: entry.appName, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.appName ?? "Unknown app").font(.geist(14, .semibold))
+                        Text(when(entry)).font(.geist(12)).foregroundStyle(Palette.muted).lineLimit(1)
+                    }
+                    Spacer()
+                    if let mode = entry.mode {
+                        Pill(icon: mode.icon, text: mode.shortTitle, iconColor: Palette.accentText,
+                             background: Palette.accentSoft, foreground: Palette.accentText)
+                    }
+                }
+
+                Segmented(options: [(value: false, label: "Sayd", icon: Optional("hi-sparkles")),
+                                    (value: true, label: "What you said", icon: Optional("hi-mic"))],
+                          selection: $showRaw)
+                    .fixedSize()
+
+                SaydScroll {
+                    Group {
+                        if showRaw {
+                            DiffText(raw: entry.raw, cleaned: entry.cleaned)
+                        } else {
+                            Text(entry.cleaned)
+                        }
+                    }
+                    .font(.geist(15))
+                    .lineSpacing(5)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18)
+                }
+                .background(RoundedRectangle(cornerRadius: 14).fill(Palette.bg))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line))
+
+                HStack(spacing: 8) {
+                    stat("hi-flash", entry.seconds.map { String(format: "%.1fs", $0) } ?? "–", "to write", Palette.gold)
+                    stat("hi-check", "\(max(0, Stats.words(entry.raw) - Stats.words(entry.cleaned)))", "slips removed", Palette.accentText)
+                    stat("hi-mic", entry.speakSeconds.map { "\(Int($0.rounded()))s" } ?? "~\(max(1, Int((Double(Stats.words(entry.raw)) / 150 * 60).rounded())))s", "of talking", Palette.muted)
+                }
+
+                HStack(spacing: 8) {
+                    Button { copied("clean", entry.cleaned) } label: {
+                        HStack(spacing: 7) {
+                            HugeIcon(justCopied == "clean" ? "hi-check" : "hi-copy", size: 16)
+                                .scaleEffect(justCopied == "clean" ? 1.2 : 1)
+                            Text(justCopied == "clean" ? "Copied" : "Copy")
+                                .contentTransition(.interpolate)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButton())
+                    Button { copied("raw", entry.raw) } label: {
+                        HStack(spacing: 7) {
+                            HugeIcon(justCopied == "raw" ? "hi-check" : "hi-mic", size: 16)
+                                .scaleEffect(justCopied == "raw" ? 1.2 : 1)
+                            Text(justCopied == "raw" ? "Copied" : "Copy original")
+                        }
+                    }
+                    .buttonStyle(SecondaryButton())
+                    Button { askDelete(entry) } label: {
+                        HugeIcon("hi-trash", size: 16).foregroundStyle(Palette.warnText)
+                    }
+                    .buttonStyle(SecondaryButton())
+                    .tip("Delete")
+                }
+            }
+            .padding(28)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Palette.surface)
+        } else {
+            Palette.surface
+        }
+    }
+
+    private func askDelete(_ entry: HistoryEntry) {
+        state.confirm = ConfirmRequest(
+            title: "Delete this dictation?",
+            message: "It's removed from this Mac, and its words stop counting toward your streak and progress. This can't be undone.",
+            confirmTitle: "Delete"
+        ) { [state] in
+            state.deleteHistory(entry)
+        }
+    }
+
+    private func copied(_ tag: String, _ text: String) {
+        state.copy(text)
+        withAnimation(.spring(duration: 0.35, bounce: 0.5)) { justCopied = tag }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            if justCopied == tag { withAnimation(.spring(duration: 0.3)) { justCopied = nil } }
+        }
+    }
+
+    private func stat(_ icon: String, _ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                HugeIcon(icon, size: 15).foregroundStyle(color)
+                Text(value).font(.geist(17, .semibold))
+            }
+            Text(label).font(.geist(11)).foregroundStyle(Palette.muted)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.sunken))
+    }
+
+    private func when(_ entry: HistoryEntry) -> String {
+        let day = Calendar.current.isDateInToday(entry.date) ? "Today" : entry.date.formatted(.dateTime.day().month())
+        var parts = ["\(day), \(entry.date.shortTime)"]
+        if let engine = entry.engine, let provider = engine.split(separator: ",").first {
+            parts.append(String(provider).trimmingCharacters(in: .whitespaces))
+        }
+        return parts.joined(separator: "  ·  ")
+    }
+}

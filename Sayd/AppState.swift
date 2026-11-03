@@ -1,0 +1,962 @@
+import AppKit
+import AVFoundation
+import Combine
+import Speech
+import ServiceManagement
+
+enum Phase: Equatable {
+    case idle
+    case listening
+    case transcribing
+    case polishing
+    case error(String)
+}
+
+/// A short message the pill shows after a dictation, or when something changes.
+enum PillNotice: Equatable {
+    /// Pasted (or copied) text, with what you actually said for "Original".
+    case pasted(words: Int, raw: String, copied: Bool)
+    /// You switched style with ⌃⌥1 to 4. `app` is set when the style is for one app only.
+    case styleSwitched(WritingMode, app: String?)
+    /// An AI style was asked for while the private model is still downloading.
+    case downloading
+    /// The mic picked up nothing.
+    case nothingHeard
+    /// A new level, streak, badge or goal, shown in the pill when the window is closed.
+    case celebrate(String, icon: String)
+}
+
+/// The last few loudness readings from the mic, newest last. Drives the waveforms.
+@MainActor
+final class LevelMeter: ObservableObject {
+    @Published private(set) var levels: [CGFloat] = Array(repeating: 0, count: 14)
+
+    func push(_ level: CGFloat) {
+        levels = Array(levels.dropFirst()) + [level]
+    }
+
+    func reset() {
+        levels = Array(repeating: 0, count: levels.count)
+    }
+}
+
+/// A question that needs a yes before Sayd does something you can't undo.
+/// Shown in Sayd's own dialog, not the macOS one.
+struct ConfirmRequest: Identifiable {
+    let id = UUID()
+    var icon = "hi-trash"
+    let title: String
+    let message: String
+    let confirmTitle: String
+    var destructive = true
+    let action: () -> Void
+}
+
+/// A practice dictation from the setup flow: what you said and what Sayd wrote.
+struct PracticeResult: Equatable {
+    let raw: String
+    let text: String
+}
+
+/// Coordinates one dictation: hotkey -> recording -> speech -> paste.
+@MainActor
+final class AppState: ObservableObject {
+    @Published var phase: Phase = .idle
+    /// Words heard so far. Not published, so the window doesn't redraw on every word.
+    var liveText = ""
+    @Published var lastTranscript = ""
+    /// The app you're dictating into, with its real icon, for the pill.
+    @Published var targetApp: FrontApp?
+    /// The last few loudness readings, newest last. Drives the pill's waveform.
+    /// The mic level lives in its own object, so only the pill and the mic test redraw
+    /// 25 times a second while you talk, not the whole window.
+    let meter = LevelMeter()
+    /// When the current recording started, for the pill's timer.
+    @Published var recordingStartedAt: Date?
+    /// Words a day you aim for. Hitting it keeps your streak going.
+    @Published var dailyGoal: Int = UserDefaults.standard.object(forKey: "dailyGoal") as? Int ?? 1500 {
+        didSet { UserDefaults.standard.set(dailyGoal, forKey: "dailyGoal") }
+    }
+    /// How long the last recording lasted.
+    private var lastSpeakSeconds: Double?
+
+    // MARK: Settings
+
+    /// Which screen the main window shows. Lives here so the menu bar can open any screen.
+    @Published var page: MainWindow.Page = .home
+    @Published var playSounds: Bool = UserDefaults.standard.object(forKey: "playSounds") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(playSounds, forKey: "playSounds") }
+    }
+    @Published var showPill: Bool = UserDefaults.standard.object(forKey: "showPill") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showPill, forKey: "showPill") }
+    }
+    @Published var copyOnly: Bool = UserDefaults.standard.bool(forKey: "copyOnly") {
+        didSet { UserDefaults.standard.set(copyOnly, forKey: "copyOnly") }
+    }
+    @Published var pillSpot: PillSpot = PillSpot(rawValue: UserDefaults.standard.string(forKey: "pillSpot") ?? "") ?? .bottom {
+        didSet { UserDefaults.standard.set(pillSpot.rawValue, forKey: "pillSpot") }
+    }
+    /// The key you hold to talk.
+    @Published var pushKey: PushKey = PushKey(rawValue: UserDefaults.standard.integer(forKey: "pushKey")) ?? .rightOption {
+        didSet {
+            UserDefaults.standard.set(pushKey.rawValue, forKey: "pushKey")
+            hotkey.key = pushKey
+        }
+    }
+    /// Which engine turns your voice into words.
+    @Published var speechChoice: SpeechChoice = SpeechChoice(rawValue: UserDefaults.standard.string(forKey: "speechChoice") ?? "") ?? .whisper {
+        didSet { UserDefaults.standard.set(speechChoice.rawValue, forKey: "speechChoice") }
+    }
+    /// Days of history to keep. -1 keeps everything, 0 keeps nothing.
+    @Published var historyKeepDays: Int = UserDefaults.standard.object(forKey: "historyKeepDays") as? Int ?? -1 {
+        didSet {
+            UserDefaults.standard.set(historyKeepDays, forKey: "historyKeepDays")
+            pruneHistory()
+        }
+    }
+    /// Writing styles for particular apps, by bundle ID. Apps not listed use `writingMode`.
+    @Published var appStyles: [String: WritingMode] = AppState.loadAppStyles() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(appStyles), forKey: "appStyles") }
+    }
+
+    private static func loadAppStyles() -> [String: WritingMode] {
+        guard let data = UserDefaults.standard.data(forKey: "appStyles"),
+              let styles = try? JSONDecoder().decode([String: WritingMode].self, from: data) else { return [:] }
+        return styles
+    }
+
+    /// The style for an app: its own if it has one, otherwise the default.
+    func style(for bundleID: String?) -> WritingMode {
+        if practicing, let practiceStyle { return practiceStyle }
+        if let bundleID, let style = appStyles[bundleID] { return style }
+        return writingMode
+    }
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                print("Sayd: couldn't change open at login:", error)
+            }
+            objectWillChange.send()
+        }
+    }
+
+    func pruneHistory() {
+        guard historyKeepDays >= 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(historyKeepDays) * 86_400)
+        let kept = history.filter { $0.date >= cutoff }
+        if kept.count != history.count { history = kept }
+    }
+
+    /// Pastes text again into the app you were in before opening the menu.
+    func pasteAgain(_ text: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            Paster.paste(text)
+        }
+    }
+
+    // MARK: Pause
+
+    /// While paused, the talk key does nothing, so you can use it for other things.
+    @Published var pausedUntil: Date?
+    private var pauseTimer: Timer?
+
+    func pause(hours: Double) {
+        let until = Date().addingTimeInterval(hours * 3600)
+        pausedUntil = until
+        pauseTimer?.invalidate()
+        pauseTimer = Timer.scheduledTimer(withTimeInterval: hours * 3600, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+        }
+        flash("Sayd is paused for an hour")
+    }
+
+    func resume() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        pausedUntil = nil
+    }
+
+    // MARK: Pill notices and hands-free
+
+    @Published var notice: PillNotice?
+    /// Hands-free: tap the talk key twice to keep talking without holding it.
+    @Published var handsFree = false
+    private var ignoreNextRelease = false
+    /// After a quick tap the mic keeps running for a moment, in case a second tap turns it into hands-free.
+    private var waitingForSecondTap = false
+    /// When the first tap came up, and whether it was long enough to paste if no second tap follows.
+    private var firstTapUpAt: TimeInterval = 0
+    private var firstTapValid = false
+    /// How long after the first tap a second press still counts as a double tap.
+    private let doubleTapWindow: Double = 0.5
+    private var noticeID = 0
+    /// Opens the main window from anywhere. Set by the menu bar icon.
+    var openMainWindow: (() -> Void)?
+    /// Which Settings section to show next time Settings opens.
+    @Published var settingsPaneRequest: SettingsScreen.Pane?
+
+    /// The pill takes clicks only while it has buttons on it.
+    var pillInteractive: Bool {
+        if handsFree && phase == .listening { return true }
+        switch notice {
+        case .some(.pasted(_, _, let copied)): return !copied
+        case .some(.nothingHeard): return true
+        default: return false
+        }
+    }
+
+    private func showNotice(_ newNotice: PillNotice, seconds: Double) {
+        guard showPill || newNotice == .nothingHeard else { return }
+        noticeID += 1
+        let id = noticeID
+        notice = newNotice
+        overlay.show()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.noticeID == id, self.phase == .idle else { return }
+            self.notice = nil
+            self.overlay.hide()
+        }
+    }
+
+    func dismissNotice() {
+        noticeID += 1
+        notice = nil
+        if phase == .idle { overlay.hide() }
+    }
+
+    /// Undo the paste in the app you're in.
+    func undoPaste() {
+        dismissNotice()
+        Paster.undo()
+    }
+
+    /// Swap the pasted text for exactly what you said.
+    func pasteOriginal() {
+        guard case .some(.pasted(_, let raw, _)) = notice else { return }
+        dismissNotice()
+        Paster.undo()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            Paster.paste(raw)
+        }
+    }
+
+    func openSettings(_ pane: SettingsScreen.Pane) {
+        dismissNotice()
+        page = .settings
+        settingsPaneRequest = pane
+        openMainWindow?()
+        NSApp.activate()
+    }
+
+    private func keyPressed(at time: TimeInterval) {
+        if let until = pausedUntil {
+            if until > Date() { return }
+            resume()
+        }
+        if handsFree {
+            // A press while hands-free finishes the dictation.
+            ignoreNextRelease = true
+            handsFree = false
+            endDictation(commit: true)
+            return
+        }
+        if waitingForSecondTap && phase == .listening && time - firstTapUpAt <= doubleTapWindow {
+            // Second tap: keep the recording that is already running and go hands-free.
+            // Nothing restarts, so nothing can fail, and the second press can be as long as you like.
+            waitingForSecondTap = false
+            ignoreNextRelease = true
+            handsFree = true
+            lastLoudAt = Date()
+            if showPill { overlay.show() }
+            return
+        }
+        if waitingForSecondTap {
+            // Too late for a double tap: settle the first tap, then start fresh.
+            waitingForSecondTap = false
+            endDictation(commit: firstTapValid)
+        }
+        beginDictation()
+    }
+
+    private func keyReleased(_ valid: Bool, isTap: Bool, at time: TimeInterval) {
+        if ignoreNextRelease {
+            ignoreNextRelease = false
+            return
+        }
+        if handsFree { return }
+        if isTap && phase == .listening && !keyTesting {
+            // Could be the first half of a double tap. Keep listening briefly, then cancel if no second tap comes.
+            waitingForSecondTap = true
+            firstTapUpAt = time
+            firstTapValid = valid
+            let id = currentID
+            // A little extra time on top of the window, so a second tap that is still on its way is never missed.
+            DispatchQueue.main.asyncAfter(deadline: .now() + doubleTapWindow + 0.15) { [weak self] in
+                guard let self, self.waitingForSecondTap, self.currentID == id, !self.handsFree else { return }
+                self.waitingForSecondTap = false
+                self.endDictation(commit: self.firstTapValid)
+            }
+            return
+        }
+        endDictation(commit: valid)
+    }
+
+    /// The Done button on the hands-free pill.
+    func finishHandsFree() {
+        guard handsFree else { return }
+        handsFree = false
+        endDictation(commit: true)
+    }
+
+    private func escapePressed() -> Bool {
+        guard handsFree, phase == .listening else { return false }
+        handsFree = false
+        endDictation(commit: false)
+        return true
+    }
+
+    /// ⌃⌥V pastes your last dictation again.
+    private func pasteLastShortcut() {
+        guard !lastTranscript.isEmpty, phase == .idle else { return }
+        Paster.paste(lastTranscript)
+    }
+
+    /// ⌃⌥1 to 4. Changes the style of the app you're in if it has its own, otherwise the default.
+    private func switchStyleShortcut(_ index: Int) {
+        let modes = WritingMode.allCases
+        guard modes.indices.contains(index), phase == .idle else { return }
+        let mode = modes[index]
+        let front = FrontApp.current()
+        if let id = front?.bundleID, appStyles[id] != nil {
+            appStyles[id] = mode
+            targetApp = front
+            showNotice(.styleSwitched(mode, app: front?.name), seconds: 1.6)
+        } else {
+            writingMode = mode
+            targetApp = front
+            showNotice(.styleSwitched(mode, app: nil), seconds: 1.6)
+        }
+    }
+
+    // MARK: Setup flow
+
+    /// Mic test in setup: the waveform moves without recording anything.
+    @Published var micTesting = false
+    /// Key test in setup: pressing the talk key counts a hit instead of recording.
+    @Published var keyTesting = false
+    @Published var keyTestHits = 0
+    /// Practice in setup: the result shows in the setup window instead of being pasted.
+    @Published var practicing = false
+    @Published var practiceResult: PracticeResult?
+    var practiceStyle: WritingMode?
+
+    func startMicTest() {
+        guard micGranted, phase == .idle, !micTesting else { return }
+        do {
+            let stream = try recorder.start(device: AudioDevices.resolve(uid: selectedMicrophoneUID))
+            micTesting = true
+            Task { for await _ in stream {} }
+        } catch {
+            print("Sayd: mic test couldn't start:", error)
+        }
+    }
+
+    func stopMicTest() {
+        guard micTesting else { return }
+        recorder.stop()
+        micTesting = false
+        meter.reset()
+    }
+
+    /// Start or stop a dictation with a click, for the practice screens.
+    func toggleDictation() {
+        if phase == .listening {
+            endDictation(commit: true)
+        } else {
+            beginDictation()
+        }
+    }
+
+    private func playSound(_ name: String) {
+        guard playSounds, let sound = NSSound(named: NSSound.Name(name)) else { return }
+        sound.volume = 0.35
+        sound.play()
+    }
+    @Published var micGranted = false
+    @Published var accessibilityGranted = false
+    @Published var aiStatus = "Apple AI: checking…"
+    @Published var speechStatus = "Speech model: getting ready…"
+    @Published var speechReady = false
+    @Published var microphones: [AudioInputDevice] = []
+    /// UID of the microphone the user picked. Empty = automatic (built-in mic).
+    @Published var selectedMicrophoneUID: String = UserDefaults.standard.string(forKey: "microphoneUID") ?? "" {
+        didSet { UserDefaults.standard.set(selectedMicrophoneUID, forKey: "microphoneUID") }
+    }
+
+    /// Your personal dictionary, saved to disk on every change.
+    @Published var dictionary: [DictionaryEntry] = Store.load([DictionaryEntry].self, from: "dictionary.json") ?? [] {
+        didSet { Store.save(dictionary, to: "dictionary.json") }
+    }
+    /// Past dictations, newest first.
+    @Published var history: [HistoryEntry] = Store.load([HistoryEntry].self, from: "history.json") ?? [] {
+        didSet { Store.save(history, to: "history.json") }
+    }
+    /// How Sayd writes up your words: Instant, Polish, Structure or Pidgin to English.
+    @Published var writingMode: WritingMode = WritingMode(rawValue: UserDefaults.standard.string(forKey: "writingMode") ?? "") ?? .instant {
+        didSet { UserDefaults.standard.set(writingMode.rawValue, forKey: "writingMode") }
+    }
+    /// Which instant cleanup rules are on.
+    @Published var cleanup: CleanupOptions = Store.loadCleanup() {
+        didSet { Store.saveCleanup(cleanup) }
+    }
+
+    /// The mic that will actually be used right now.
+    var activeMicrophoneName: String {
+        AudioDevices.resolve(uid: selectedMicrophoneUID)?.name ?? "macOS default"
+    }
+
+    private let hotkey = HotkeyMonitor()
+    private let recorder = AudioRecorder()
+    private let speech = SpeechEngine()
+    private let overlay = OverlayController()
+    private let writer = AIWriter()
+
+    private var qwenWatcher: AnyCancellable?
+
+    var aiAvailable: Bool { writer.isAvailable }
+    var appleAIAvailable: Bool { writer.appleAvailable }
+    var qwen: QwenEngine { writer.qwen }
+    var cloud: CloudAI { writer.cloud }
+    private var cloudWatcher: AnyCancellable?
+
+    /// Which model the AI styles use on this Mac.
+    var aiEngineName: String {
+        switch writer.engine {
+        case .cloud: return writer.cloud.label
+        case .apple: return "Apple AI"
+        case .qwen: return "Qwen (on this Mac)"
+        case nil: return "None yet"
+        }
+    }
+
+    /// Downloads (first time) and loads Qwen.
+    func downloadQwen() {
+        Task { await writer.qwen.load() }
+    }
+
+    private var hotkeyRunning = false
+    private var permissionTimer: Timer?
+    private var currentID = 0
+    private var committedID: Int?
+    /// The app you were in when you started speaking.
+    private var targetAppName: String?
+
+    /// Plain-English state of the Right Option shortcut, shown in the menu and Settings.
+    @Published var hotkeyStatus = "Shortcut: starting…"
+
+    var statusLine: String {
+        switch phase {
+        case .idle: return hotkeyRunning ? "Sayd is ready" : "Shortcut isn't working, see Settings"
+        case .listening: return "Listening…"
+        case .transcribing: return "Writing…"
+        case .polishing: return "Polishing…"
+        case .error(let message): return message
+        }
+    }
+
+    // MARK: Start-up
+
+    func start() {
+        overlay.attach(state: self)
+        hotkey.key = pushKey
+        pruneHistory()
+        CelebrationCheck.seed(Stats(history: history, goal: dailyGoal))
+        if lastTranscript.isEmpty { lastTranscript = history.first?.cleaned ?? "" }
+        recorder.onLevel = { [weak self] level in
+            Task { @MainActor in self?.pushLevel(CGFloat(level)) }
+        }
+        aiStatus = AIStatus.describe()
+        // Refresh the window whenever Qwen's download or loading status changes.
+        qwenWatcher = writer.qwen.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        cloudWatcher = writer.cloud.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // If you use an AI style and Qwen is already downloaded, load it in the background.
+        if writingMode.usesAI, writer.engine == .qwen { downloadQwen() }
+
+        hotkey.onPress = { [weak self] time in self?.keyPressed(at: time) }
+        hotkey.onRelease = { [weak self] valid, isTap, time in self?.keyReleased(valid, isTap: isTap, at: time) }
+        hotkey.onPasteLast = { [weak self] in self?.pasteLastShortcut() }
+        hotkey.onSwitchStyle = { [weak self] index in self?.switchStyleShortcut(index) }
+        hotkey.onEscape = { [weak self] in self?.escapePressed() ?? false }
+
+        refreshPermissions()
+        refreshMicrophones()
+        // Before setup is finished, the setup screens ask for access one step at a time.
+        if UserDefaults.standard.bool(forKey: "setupDone") {
+            if !micGranted { requestMicrophone() }
+            if !accessibilityGranted { Permissions.promptAccessibility() }
+        }
+        SFSpeechRecognizer.requestAuthorization { _ in }
+
+        startHotkeyIfPossible()
+        // Keep checking until Accessibility is granted, then start the hotkey.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshPermissions()
+                self.aiStatus = AIStatus.describe()
+                self.refreshMicrophones()
+                self.startHotkeyIfPossible()
+            }
+        }
+
+        // Download Apple's speech model for this language in the background.
+        prepareSpeech()
+    }
+
+    private func startHotkeyIfPossible() {
+        guard accessibilityGranted else {
+            if hotkeyRunning { hotkey.stop() }
+            hotkeyRunning = false
+            hotkeyStatus = "Shortcut: needs Accessibility access"
+            return
+        }
+        if hotkeyRunning {
+            hotkey.reviveIfNeeded()
+            if hotkey.isHealthy {
+                hotkeyStatus = "Shortcut: working"
+                return
+            }
+            // Still off after reviving: rebuild it.
+            hotkey.stop()
+            hotkeyRunning = false
+        }
+        hotkeyRunning = hotkey.start()
+        hotkeyStatus = hotkeyRunning
+            ? "Shortcut: working"
+            : "Shortcut: blocked by macOS. Remove Sayd from Accessibility and add it again"
+    }
+
+    func prepareSpeech() {
+        speechStatus = "Speech model: downloading…"
+        Task {
+            let ready = await speech.prepare()
+            speechReady = ready
+            speechStatus = ready ? "Speech model: ready" : "Speech model: couldn't download, retrying soon"
+            if !ready {
+                try? await Task.sleep(for: .seconds(30))
+                prepareSpeech()
+            }
+        }
+    }
+
+    func refreshMicrophones() {
+        let devices = AudioDevices.inputDevices()
+        if devices != microphones { microphones = devices }
+    }
+
+    func refreshPermissions() {
+        micGranted = Permissions.microphoneGranted
+        accessibilityGranted = Permissions.accessibilityGranted
+    }
+
+    func requestMicrophone() {
+        Task {
+            let granted = await Permissions.requestMicrophone()
+            micGranted = granted
+            if !granted { Permissions.openMicrophoneSettings() }
+        }
+    }
+
+    func requestAccessibility() {
+        Permissions.promptAccessibility()
+        Permissions.openAccessibilitySettings()
+    }
+
+    func copyLast() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lastTranscript, forType: .string)
+    }
+
+    // MARK: Dictation
+
+    private func beginDictation() {
+        if keyTesting {
+            keyTestHits += 1
+            return
+        }
+        if micTesting { stopMicTest() }
+        guard phase == .idle || isError else { return }
+        noticeID += 1
+        notice = nil
+        guard micGranted else {
+            show(error: "Allow microphone access in the Sayd menu")
+            return
+        }
+        guard speechReady else {
+            show(error: "Speech model is still downloading, try again soon")
+            return
+        }
+
+        currentID += 1
+        let id = currentID
+        committedID = nil
+        liveText = ""
+        targetApp = FrontApp.current()
+        targetAppName = targetApp?.name ?? NSWorkspace.shared.frontmostApplication?.localizedName
+        meter.reset()
+        recordingStartedAt = Date()
+        phase = .listening
+        if showPill { overlay.show() }
+        playSound("Tink")
+        writer.prewarm(style(for: targetApp?.bundleID))
+
+        let micStream: AsyncStream<AVAudioPCMBuffer>
+        do {
+            micStream = try recorder.start(device: AudioDevices.resolve(uid: selectedMicrophoneUID))
+        } catch {
+            show(error: "Couldn't start the microphone")
+            return
+        }
+
+        // The audio goes to Apple's engine and, with Whisper on, is also kept for Whisper.
+        let useWhisper = speechChoice == .whisper && WhisperCloud.isReady
+        let (appleStream, appleInput) = AsyncStream<AVAudioPCMBuffer>.makeStream()
+        let audioTask = Task.detached { () -> [Int16] in
+            var collector = PCM16Collector()
+            for await buffer in micStream {
+                if useWhisper { collector.append(buffer) }
+                appleInput.yield(buffer)
+            }
+            appleInput.finish()
+            return collector.samples
+        }
+        let vocabulary = dictionary.map(\.word)
+        let whisperTask: Task<String, Error>? = useWhisper ? Task { [weak self] in
+            let samples = await audioTask.value
+            // Only upload when you actually let go to paste, not for a tap or a cancel.
+            let wanted = await MainActor.run { self?.committedID == id }
+            guard wanted else { throw CancellationError() }
+            return try await WhisperCloud.transcribe(samples: samples, vocabulary: vocabulary)
+        } : nil
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                var text = try await self.speech.transcribe(stream: appleStream) { partial in
+                    Task { @MainActor in
+                        if self.currentID == id, self.phase == .listening { self.liveText = partial }
+                    }
+                }
+                if let whisperTask {
+                    do {
+                        let heard = try await whisperTask.value
+                        if !heard.isEmpty { text = heard }
+                    } catch is CancellationError {
+                    } catch {
+                        print("Sayd: Whisper failed, using Apple's words instead:", error)
+                    }
+                }
+                self.finish(id: id, text: text)
+            } catch {
+                print("Sayd: transcription failed:", error)
+                // Ignore failures from a dictation that was already cancelled or replaced.
+                guard self.currentID == id else { return }
+                if self.phase == .listening || self.committedID == id {
+                    self.committedID = nil
+                    whisperTask?.cancel()
+                    if case SpeechError.noAudio = error {
+                        self.recorder.stop()
+                        self.handsFree = false
+                        self.phase = .idle
+                        self.showNotice(.nothingHeard, seconds: 3)
+                    } else {
+                        self.show(error: "Couldn't transcribe that, try again")
+                    }
+                }
+            }
+        }
+    }
+
+    private func endDictation(commit: Bool) {
+        guard phase == .listening else { return }
+        recorder.stop()
+        lastSpeakSeconds = recordingStartedAt.map { Date().timeIntervalSince($0) }
+        recordingStartedAt = nil
+        if commit {
+            let id = currentID
+            committedID = id
+            releasedAt = Date()
+            playSound("Pop")
+            phase = .transcribing
+            // Safety net: never stay stuck on "Writing…".
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+                guard let self, self.committedID == id, self.phase == .transcribing else { return }
+                self.committedID = nil
+                self.show(error: "That took too long, try again")
+            }
+        } else {
+            // A quick tap, or another key pressed while holding: do nothing.
+            phase = .idle
+            overlay.hide()
+        }
+    }
+
+    private func finish(id: Int, text: String) {
+        guard committedID == id else { return }
+
+        speechDoneAt = Date()
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instant = TextCleaner.clean(raw, options: cleanup, dictionary: dictionary)
+        guard !instant.isEmpty else {
+            committedID = nil
+            phase = .idle
+            overlay.hide()
+            return
+        }
+
+        let mode = style(for: targetApp?.bundleID)
+        if mode.usesAI && !writer.isAvailable {
+            print("Sayd: \(mode.title) needs an AI model. Download Qwen in Settings. Pasting the Instant version.")
+        } else {
+            print("Sayd: writing style is \(mode.title), using \(aiEngineName)")
+        }
+        guard mode.usesAI, writer.isAvailable else {
+            deliver(id: id, raw: raw, text: instant, mode: .instant, engine: nil)
+            if mode.usesAI, case .downloading = qwen.status, !cloud.isReady {
+                showNotice(.downloading, seconds: 4)
+            }
+            return
+        }
+
+        let engineLabel = aiEngineName
+        phase = .polishing
+        Task { [weak self] in
+            guard let self else { return }
+            var final = instant
+            var usedMode = mode
+            var usedEngine: String? = engineLabel
+            do {
+                let tuning = StyleTuning.load(mode)
+                let rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                // The model can undo dictionary spellings, so apply them again. Then your sign-off, if you set one.
+                final = tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, self.dictionary)))
+                print("Sayd: AI rewrite done (\(instant.count) → \(final.count) characters)")
+            } catch {
+                print("Sayd: AI rewrite skipped, pasting the instant version:", error)
+                usedMode = .instant
+                usedEngine = nil
+            }
+            self.deliver(id: id, raw: raw, text: final, mode: usedMode, engine: usedEngine)
+        }
+    }
+
+    private func deliver(id: Int, raw: String, text: String, mode: WritingMode, engine: String?) {
+        guard committedID == id else { return }
+        // How long you waited, split into speech and AI, so we can see what's slow.
+        let now = Date()
+        let total = releasedAt.map { now.timeIntervalSince($0) }
+        let speech = zip2(releasedAt, speechDoneAt).map { $1.timeIntervalSince($0) }
+        let ai = speechDoneAt.map { now.timeIntervalSince($0) }
+        print(String(format: "Sayd: timing: speech %.2fs, cleanup + AI %.2fs, total %.2fs (%@)",
+                     speech ?? -1, ai ?? -1, total ?? -1, engine ?? "Instant"))
+        committedID = nil
+        phase = .idle
+        overlay.hide()
+        lastTranscript = text
+        let sameAppRecently = lastPaste.map { $0.app == targetAppName && Date().timeIntervalSince($0.date) < 120 } ?? false
+        if practicing {
+            practiceResult = PracticeResult(raw: raw, text: text)
+        } else if copyOnly {
+            copy(text)
+            showNotice(.pasted(words: Stats.words(text), raw: raw, copied: true), seconds: 2.5)
+        } else {
+            Paster.paste(Paster.withLeadingSpace(text, sameAppRecently: sameAppRecently))
+            showNotice(.pasted(words: Stats.words(text), raw: raw, copied: false), seconds: 4)
+        }
+        lastPaste = (targetAppName, Date())
+        addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+    }
+
+    private var releasedAt: Date?
+    private var speechDoneAt: Date?
+
+    private func zip2(_ a: Date?, _ b: Date?) -> (Date, Date)? {
+        guard let a, let b else { return nil }
+        return (a, b)
+    }
+
+    /// Where and when Sayd last pasted, to decide whether the next dictation needs a space in front.
+    private var lastPaste: (app: String?, date: Date)?
+
+    // MARK: History and dictionary
+
+    private func addToHistory(raw: String, cleaned: String, mode: WritingMode, seconds: Double?, engine: String?) {
+        guard historyKeepDays != 0 else { return }
+        let before = Stats(history: history, goal: dailyGoal)
+        defer {
+            celebrate(CelebrationCheck.newMoments(before: before, after: Stats(history: history, goal: dailyGoal)))
+        }
+        let entry = HistoryEntry(
+            date: Date(), raw: raw, cleaned: cleaned, appName: targetAppName,
+            mode: mode, seconds: seconds, engine: engine,
+            bundleID: targetApp?.bundleID, speakSeconds: lastSpeakSeconds
+        )
+        history = Array(([entry] + history).prefix(Store.historyLimit))
+    }
+
+    func deleteHistory(_ entry: HistoryEntry) {
+        history.removeAll { $0.id == entry.id }
+        flash("Dictation deleted")
+    }
+
+    func clearHistory() {
+        history = []
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        flash("Copied to your clipboard")
+    }
+
+    /// A short message at the bottom of the main window, like "Copied to your clipboard".
+    @Published var toast: String?
+    /// The confirm dialog on screen, if any.
+    @Published var confirm: ConfirmRequest?
+    /// The "Add an app" picker is open.
+    @Published var pickingApp = false
+    /// The celebration on screen in the window, if any. More can wait in the queue.
+    @Published var celebration: Celebration?
+    private var celebrationQueue: [Celebration] = []
+
+    private func celebrate(_ moments: [Celebration]) {
+        guard !moments.isEmpty else { return }
+        celebrationQueue.append(contentsOf: moments)
+        if NSApp.isActive && DockIcon.mainWindowOpen {
+            showNextCelebration()
+            return
+        }
+        // You're in another app: a short note in the pill once the Pasted note is gone.
+        // Level ups and streaks wait and play in full next time you open Sayd.
+        let first = moments[0]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) { [weak self] in
+            guard let self, self.phase == .idle else { return }
+            self.showNotice(.celebrate(first.pillText, icon: first.icon), seconds: 3.5)
+        }
+        celebrationQueue.removeAll { !$0.isBig }
+    }
+
+    /// Runs a sample through a style with your current settings, for "Try it" in the style editor.
+    func tryStyle(_ mode: WritingMode, on sample: String) async -> String? {
+        guard mode.usesAI, writer.isAvailable else { return nil }
+        let instant = TextCleaner.clean(sample, options: cleanup, dictionary: dictionary)
+        let tuning = StyleTuning.load(mode)
+        do {
+            let rewritten = try await writer.rewrite(instant, mode: mode, vocabulary: dictionary, tuning: tuning)
+            return tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, dictionary)))
+        } catch {
+            print("Sayd: style preview failed:", error)
+            return nil
+        }
+    }
+
+    /// Plays each kind of celebration once, so you can see them without waiting to earn them.
+    func previewCelebrations() {
+        let stats = Stats(history: history, goal: dailyGoal)
+        celebrationQueue = [
+            .levelUp(level: stats.level, title: stats.levelTitle),
+            .streak(days: 7),
+            .badge(title: "Zero fillers", icon: "hi-star"),
+            .goal(words: dailyGoal, streak: max(stats.streak, 1)),
+        ]
+        celebration = nil
+        showNextCelebration()
+    }
+
+    func showNextCelebration() {
+        guard celebration == nil, !celebrationQueue.isEmpty else { return }
+        celebration = celebrationQueue.removeFirst()
+    }
+
+    func celebrationDone() {
+        celebration = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.showNextCelebration() }
+    }
+    private var toastID = 0
+
+    func flash(_ message: String) {
+        toastID += 1
+        let id = toastID
+        toast = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            guard let self, self.toastID == id else { return }
+            self.toast = nil
+        }
+    }
+
+    /// Adds a word, or merges the "heard as" list if the word is already there.
+    func addWord(_ word: String, heardAs: String) {
+        let word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !word.isEmpty else { return }
+        let variants = heardAs
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.caseInsensitiveCompare(word) != .orderedSame }
+
+        if let index = dictionary.firstIndex(where: { $0.word.caseInsensitiveCompare(word) == .orderedSame }) {
+            var entry = dictionary[index]
+            entry.word = word
+            for variant in variants where !entry.heardAs.contains(where: { $0.caseInsensitiveCompare(variant) == .orderedSame }) {
+                entry.heardAs.append(variant)
+            }
+            dictionary[index] = entry
+        } else {
+            dictionary.append(DictionaryEntry(word: word, heardAs: variants))
+        }
+    }
+
+    func removeWord(_ entry: DictionaryEntry) {
+        dictionary.removeAll { $0.id == entry.id }
+    }
+
+    /// Adds one loudness reading to the waveform, at most about 25 times a second.
+    private var lastLevelAt = Date.distantPast
+    private var lastLoudAt = Date()
+    private func pushLevel(_ level: CGFloat) {
+        guard phase == .listening || micTesting, Date().timeIntervalSince(lastLevelAt) > 0.04 else { return }
+        lastLevelAt = Date()
+        meter.push(level)
+        // Hands-free ends by itself after 10 seconds of quiet, if that's switched on.
+        if handsFree {
+            if level > 0.15 { lastLoudAt = Date() }
+            let autoStop = UserDefaults.standard.object(forKey: "handsFreeAutoStop") as? Bool ?? true
+            if autoStop, Date().timeIntervalSince(lastLoudAt) > 10 { finishHandsFree() }
+        }
+    }
+
+    private var isError: Bool {
+        if case .error = phase { return true }
+        return false
+    }
+
+    private func show(error message: String, seconds: Double = 2.5) {
+        recorder.stop()
+        handsFree = false
+        waitingForSecondTap = false
+        phase = .error(message)
+        overlay.show()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.phase == .error(message) else { return }
+            self.phase = .idle
+            self.overlay.hide()
+        }
+    }
+}

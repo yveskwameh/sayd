@@ -1,0 +1,39 @@
+# Deploys the backend to Cloudflare. Runs ONLY when you click "Run workflow"
+# on GitHub (Actions tab), never automatically, so you always decide when it goes live.
+name: Deploy backend
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Deploy and sync secrets
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          secrets: |
+            SAYD_APP_TOKEN
+            GROQ_API_KEY
+            CEREBRAS_API_KEY
+            GEMINI_API_KEY
+            ANTHROPIC_API_KEY
+            MOONSHOT_API_KEY
+        env:
+          SAYD_APP_TOKEN: ${{ secrets.SAYD_APP_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}

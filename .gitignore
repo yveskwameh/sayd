@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+
+# Xcode (the project is generated from project.yml by XcodeGen)
+*.xcodeproj/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+.dev.vars
+!.dev.vars.example
+*.p12
+*.pem
+*.key
+*.mobileprovision
+Secrets.xcconfig
+
+# Backend
+backend/node_modules/
+backend/.wrangler/
+backend/dist/
+
+# Local backups and archives (kept on this Mac only)
+Backups/
+*.tgz
+
+# Landing page
+web/node_modules/
+web/dist/
+web/.astro/

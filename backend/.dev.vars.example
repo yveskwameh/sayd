@@ -1,0 +1,8 @@
+# Copy this file to .dev.vars for local testing (`npm run dev`). .dev.vars is git-ignored.
+# In production these are set as Worker secrets, never in files.
+SAYD_APP_TOKEN=make-a-long-random-string
+GROQ_API_KEY=
+CEREBRAS_API_KEY=
+GEMINI_API_KEY=
+ANTHROPIC_API_KEY=
+MOONSHOT_API_KEY=

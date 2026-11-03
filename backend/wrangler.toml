@@ -1,0 +1,10 @@
+# Sayd's backend: a Cloudflare Worker that calls the AI providers for the app.
+# API keys are NOT written here. They are Worker secrets (see ../SECURITY.md).
+name = "sayd-backend"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# Which provider and model the app uses by default. Not secret.
+DEFAULT_PROVIDER = "groq"
+DEFAULT_MODEL = "openai/gpt-oss-20b"
