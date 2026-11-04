@@ -69,8 +69,8 @@ export async function signOut(env: Env, tokenHash: string) {
 async function findOrCreateUser(env: Env, email: string, name: string, method: "google" | "email"): Promise<User> {
   const existing = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<User>();
   if (existing) {
-    // Fill in a name from Google if we only had the email before.
-    if (!existing.name && name) {
+    // Google knows the person's real name. Use it when all we had was a guess from the email address.
+    if (method === "google" && name && (!existing.name || existing.name === nameFromEmail(email))) {
       await env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, existing.id).run();
       existing.name = name;
     }
