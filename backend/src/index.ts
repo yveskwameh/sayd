@@ -1,112 +1,156 @@
 import { Hono } from "hono";
+import { chat, modelFor, ProviderError, transcribe } from "./ai";
+import { AuthError, requireUser, sendEmailCode, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
+import type { Env, User, Variables } from "./env";
+import { handlePaddle, verifyPaddle } from "./paddle";
+import { cleanUp, countWords, overLimit, usageFor } from "./usage";
+import { countWords as wordsIn } from "./util";
 
-// Sayd's backend. The Mac app sends the cleaned-up dictation here,
-// and the Worker calls the AI provider with a key the app never sees.
-// Not deployed yet. Login (Better Auth) and plan limits come later;
-// for now a shared app token keeps strangers out.
+// Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
+// and sends dictations to the AI through the Worker, which holds every key.
+// Never stores audio or text. Never logs what anyone said.
 
-type Env = {
-  SAYD_APP_TOKEN: string;
-  GROQ_API_KEY?: string;
-  CEREBRAS_API_KEY?: string;
-  GEMINI_API_KEY?: string;
-  ANTHROPIC_API_KEY?: string;
-  MOONSHOT_API_KEY?: string;
-  DEFAULT_PROVIDER: string;
-  DEFAULT_MODEL: string;
-};
+const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-type Provider = "groq" | "cerebras" | "gemini" | "anthropic" | "moonshot";
+const FOUNDING_SEATS = 500;
 
-const OPENAI_ENDPOINTS: Record<Exclude<Provider, "anthropic">, string> = {
-  groq: "https://api.groq.com/openai/v1/chat/completions",
-  cerebras: "https://api.cerebras.ai/v1/chat/completions",
-  gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-  moonshot: "https://api.moonshot.ai/v1/chat/completions",
-};
-
-function keyFor(env: Env, provider: Provider): string | undefined {
-  return {
-    groq: env.GROQ_API_KEY,
-    cerebras: env.CEREBRAS_API_KEY,
-    gemini: env.GEMINI_API_KEY,
-    anthropic: env.ANTHROPIC_API_KEY,
-    moonshot: env.MOONSHOT_API_KEY,
-  }[provider];
-}
-
-const app = new Hono<{ Bindings: Env }>();
+app.onError((err, c) => {
+  if (err instanceof AuthError) return c.json({ error: err.code, message: err.message }, err.status);
+  if (err instanceof ProviderError) {
+    console.log(JSON.stringify({ event: "provider_error", status: err.status }));
+    const message = err.status === 429 ? "The AI is busy. Try again in a moment." : "The AI didn't answer. Try again.";
+    return c.json({ error: "provider", status: err.status, message }, err.status === 429 ? 429 : 502);
+  }
+  console.log(JSON.stringify({ event: "error", message: String(err) }));
+  return c.json({ error: "server", message: "Something went wrong on Sayd's side." }, 500);
+});
 
 app.get("/health", (c) => c.json({ ok: true }));
 
-app.post("/v1/rewrite", async (c) => {
-  // Reject anyone without the app token. Constant-time-ish compare is fine at this stage.
-  const auth = c.req.header("Authorization") ?? "";
-  if (!c.env.SAYD_APP_TOKEN || auth !== `Bearer ${c.env.SAYD_APP_TOKEN}`) {
-    return c.json({ error: "unauthorized" }, 401);
-  }
+// MARK: Sign in
 
-  const body = await c.req.json<{
-    instructions: string;
-    prompt: string;
-    maxTokens?: number;
-    provider?: Provider;
-    model?: string;
-  }>();
-  if (!body.instructions || !body.prompt || body.prompt.length > 20000) {
-    return c.json({ error: "bad request" }, 400);
-  }
-
-  const provider = (body.provider ?? c.env.DEFAULT_PROVIDER) as Provider;
-  const model = body.model ?? c.env.DEFAULT_MODEL;
-  const key = keyFor(c.env, provider);
-  if (!key) return c.json({ error: `no key for ${provider}` }, 500);
-  const maxTokens = Math.min(body.maxTokens ?? 800, 2000);
-
-  const started = Date.now();
-  let text = "";
-
-  if (provider === "anthropic") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature: 0,
-        system: body.instructions,
-        messages: [{ role: "user", content: body.prompt }],
-      }),
-    });
-    if (!res.ok) return c.json({ error: `provider ${res.status}` }, 502);
-    const data: any = await res.json();
-    text = (data.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  } else {
-    const res = await fetch(OPENAI_ENDPOINTS[provider], {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature: 0,
-        messages: [
-          { role: "system", content: body.instructions },
-          { role: "user", content: body.prompt },
-        ],
-      }),
-    });
-    if (!res.ok) return c.json({ error: `provider ${res.status}` }, 502);
-    const data: any = await res.json();
-    text = data.choices?.[0]?.message?.content ?? "";
-  }
-
-  // Never log the user's text. Only timing and provider.
-  console.log(JSON.stringify({ provider, model, ms: Date.now() - started }));
-  return c.json({ text, provider, model, ms: Date.now() - started });
+app.post("/v1/auth/email/start", async (c) => {
+  const { email } = await c.req.json<{ email?: string }>();
+  const result = await sendEmailCode(c.env, email ?? "");
+  return c.json({ sent: true, ...(result.devCode ? { devCode: result.devCode } : {}) });
 });
 
-export default app;
+app.post("/v1/auth/email/verify", async (c) => {
+  const { email, code } = await c.req.json<{ email?: string; code?: string }>();
+  const { token, user } = await verifyEmailCode(c.env, email ?? "", code ?? "");
+  return c.json({ token, ...(await account(c.env, user)) });
+});
+
+app.post("/v1/auth/google", async (c) => {
+  const { idToken } = await c.req.json<{ idToken?: string }>();
+  if (!idToken) return c.json({ error: "bad_request", message: "Missing Google token." }, 400);
+  const { token, user } = await signInWithGoogle(c.env, idToken);
+  return c.json({ token, ...(await account(c.env, user)) });
+});
+
+app.post("/v1/auth/signout", requireUser, async (c) => {
+  await signOut(c.env, c.get("tokenHash"));
+  return c.json({ ok: true });
+});
+
+// MARK: Account
+
+app.get("/v1/me", requireUser, async (c) => c.json(await account(c.env, c.get("user"))));
+
+app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
+
+async function foundersTaken(env: Env): Promise<number> {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder'").first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+async function account(env: Env, user: User) {
+  return {
+    user: { id: user.id, email: user.email, name: user.name, method: user.method },
+    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at },
+    usage: await usageFor(env, user),
+  };
+}
+
+// MARK: AI
+
+const limitReply = (info: Awaited<ReturnType<typeof usageFor>>) => ({
+  error: "weekly_limit",
+  message: "This week's cloud words are used up. Sayd keeps working in private mode until Monday.",
+  usage: info,
+});
+
+/**
+ * Polishing and summaries. The app sends the instructions and text; the Worker picks the model.
+ * `kind`: "rewrite" (a dictation, counts toward cloud words) or "summary" (Pro only, not counted).
+ * Header `X-Sayd-Dictation`: the dictation's id, so Whisper and polishing for one dictation count once.
+ */
+app.post("/v1/chat", requireUser, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ instructions?: string; prompt?: string; maxTokens?: number; kind?: "rewrite" | "summary" }>();
+  const kind = body.kind === "summary" ? "summary" : "rewrite";
+  if (!body.instructions || !body.prompt || body.prompt.length > 40_000 || body.instructions.length > 8_000) {
+    return c.json({ error: "bad_request", message: "That request was too big or empty." }, 400);
+  }
+  if (kind === "summary" && user.plan === "free") {
+    return c.json({ error: "pro_only", message: "AI summaries are part of Pro." }, 403);
+  }
+  if (kind === "rewrite") {
+    const over = await overLimit(c.env, user);
+    if (over) return c.json(limitReply(over), 402);
+  }
+
+  const { provider, model } = modelFor(c.env, user);
+  const started = Date.now();
+  const text = await chat(c.env, provider, model, body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000));
+  if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
+
+  const ms = Date.now() - started;
+  console.log(JSON.stringify({ event: "chat", kind, provider, model, ms, plan: user.plan }));
+  return c.json({ text, provider, model, ms, usage: await usageFor(c.env, user) });
+});
+
+/**
+ * Whisper. Multipart form: `file` (16 kHz mono WAV) and optional `prompt` (the user's own words, for spelling).
+ * Counts the words heard toward this week's cloud words.
+ */
+app.post("/v1/transcribe", requireUser, async (c) => {
+  const user = c.get("user");
+  const over = await overLimit(c.env, user);
+  if (over) return c.json(limitReply(over), 402);
+
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size < 3_200 || file.size > 12_000_000) {
+    return c.json({ error: "bad_audio", message: "That recording was empty or too long." }, 400);
+  }
+  const prompt = typeof form.get("prompt") === "string" ? (form.get("prompt") as string) : "";
+
+  const started = Date.now();
+  const text = await transcribe(c.env, file, prompt);
+  await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
+
+  const ms = Date.now() - started;
+  console.log(JSON.stringify({ event: "transcribe", ms, kb: Math.round(file.size / 1024), plan: user.plan }));
+  return c.json({ text, ms, usage: await usageFor(c.env, user) });
+});
+
+// MARK: Payments
+
+app.post("/v1/paddle/webhook", async (c) => {
+  const raw = await c.req.text();
+  if (!(await verifyPaddle(c.env, raw, c.req.header("Paddle-Signature")))) {
+    return c.json({ error: "bad_signature" }, 401);
+  }
+  const outcome = await handlePaddle(c.env, JSON.parse(raw));
+  console.log(JSON.stringify({ event: "paddle", outcome }));
+  return c.json({ ok: true, outcome });
+});
+
+export default {
+  fetch: app.fetch,
+  // Daily clean-up (see the cron in wrangler.toml).
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(cleanUp(env));
+  },
+} satisfies ExportedHandler<Env>;

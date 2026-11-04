@@ -1,9 +1,13 @@
-# Deploys the backend to Cloudflare. Runs ONLY when you click "Run workflow"
-# on GitHub (Actions tab), never automatically, so you always decide when it goes live.
+# Deploys Sayd's backend (backend/) to Cloudflare.
+# Runs only when Yves starts it by hand: GitHub > Actions > "Deploy backend" > Run workflow.
+# Keys come from GitHub secrets and are copied into Cloudflare Worker secrets. They are never printed or committed.
 name: Deploy backend
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -11,29 +15,52 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Deploy and sync secrets
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: backend
-          secrets: |
-            SAYD_APP_TOKEN
-            GROQ_API_KEY
-            CEREBRAS_API_KEY
-            GEMINI_API_KEY
-            ANTHROPIC_API_KEY
-            MOONSHOT_API_KEY
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Update the database
+        run: npx wrangler d1 migrations apply sayd --remote
+
+      - name: Deploy the Worker
+        run: npx wrangler deploy
+
+      - name: Copy secrets into the Worker
         env:
-          SAYD_APP_TOKEN: ${{ secrets.SAYD_APP_TOKEN }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          PADDLE_WEBHOOK_SECRET: ${{ secrets.PADDLE_WEBHOOK_SECRET }}
+        run: |
+          # Only secrets that are set are sent. The file lives in the runner's temp folder and is deleted at once.
+          node -e '
+            const names = ["AUTH_SECRET","GROQ_API_KEY","CEREBRAS_API_KEY","GEMINI_API_KEY","ANTHROPIC_API_KEY","MOONSHOT_API_KEY","RESEND_API_KEY","PADDLE_WEBHOOK_SECRET"];
+            const out = {};
+            for (const n of names) if (process.env[n]) out[n] = process.env[n];
+            if (!out.AUTH_SECRET) { console.error("AUTH_SECRET is missing in GitHub secrets."); process.exit(1); }
+            require("fs").writeFileSync(process.env.RUNNER_TEMP + "/secrets.json", JSON.stringify(out));
+            console.log("Sending " + Object.keys(out).length + " secrets: " + Object.keys(out).join(", "));
+          '
+          npx wrangler secret bulk "$RUNNER_TEMP/secrets.json"
+          rm -f "$RUNNER_TEMP/secrets.json"
+
+      - name: Done
+        run: echo "Deployed. Check https://sayd-backend.<your-workers-subdomain>.workers.dev/health (it should say ok)."

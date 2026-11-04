@@ -1,8 +1,8 @@
-# Copy this file to .dev.vars for local testing (`npm run dev`). .dev.vars is git-ignored.
-# In production these are set as Worker secrets, never in files.
-SAYD_APP_TOKEN=make-a-long-random-string
+# Copy to .dev.vars for local testing (npm run dev). .dev.vars is git-ignored, never commit it.
+# In production these are Worker secrets, set by the deploy workflow or `npx wrangler secret put NAME`.
+AUTH_SECRET=make-a-long-random-string
 GROQ_API_KEY=
-CEREBRAS_API_KEY=
-GEMINI_API_KEY=
-ANTHROPIC_API_KEY=
-MOONSHOT_API_KEY=
+RESEND_API_KEY=
+PADDLE_WEBHOOK_SECRET=
+# Local testing only: sign-in codes come back in the reply instead of by email.
+DEV_RETURN_CODES=1

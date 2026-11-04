@@ -1,10 +1,35 @@
-# Sayd's backend: a Cloudflare Worker that calls the AI providers for the app.
-# API keys are NOT written here. They are Worker secrets (see ../SECURITY.md).
+# Sayd's backend: a Cloudflare Worker with a D1 database.
+# No secrets in this file. Keys are Worker secrets (see SETUP.md and ../SECURITY.md).
 name = "sayd-backend"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Clean up old word-count rows, expired codes and expired sessions once a day.
+[triggers]
+crons = ["17 3 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sayd"
+# Filled in after `npx wrangler d1 create sayd` (SETUP.md, step 2). Not a secret.
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
 
 [vars]
-# Which provider and model the app uses by default. Not secret.
+# Not secret. Change and redeploy to switch models.
 DEFAULT_PROVIDER = "groq"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
+PRO_PROVIDER = "groq"
+PRO_MODEL = "openai/gpt-oss-120b"
+FREE_WEEKLY_WORDS = "4000"
+EMAIL_FROM = "Sayd <signin@getsayd.xyz>"
+# Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
+GOOGLE_CLIENT_IDS = ""
+# Paddle price ids, once Paddle is set up.
+PADDLE_PRICE_MONTHLY = ""
+PADDLE_PRICE_YEARLY = ""
+PADDLE_PRICE_FOUNDER = ""

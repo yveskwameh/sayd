@@ -1,0 +1,167 @@
+// End-to-end checks against a local `wrangler dev` (http://localhost:8787) with DEV_RETURN_CODES=1.
+// Run: npm run dev in one terminal, then `node test/run.mjs` in another.
+// Never run against the live Worker.
+import { execSync } from "node:child_process";
+import { createHmac, createSign, generateKeyPairSync } from "node:crypto";
+import { createServer } from "node:http";
+
+const BASE = process.env.SAYD_TEST_URL ?? "http://localhost:8787";
+if (!BASE.includes("localhost") && !BASE.includes("127.0.0.1")) throw new Error("Only run these tests locally.");
+
+let passed = 0;
+let failed = 0;
+function check(name, ok, detail = "") {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  " + detail}`);
+}
+
+async function call(method, path, { body, token, headers = {}, raw } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: raw ?? (body ? JSON.stringify(body) : undefined),
+  });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {}
+  return { status: res.status, json };
+}
+
+function sql(query) {
+  execSync(`npx wrangler d1 execute sayd --local --command ${JSON.stringify(query)}`, { stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+}
+
+const email = `test.person+${Date.now()}@example.com`;
+
+// Health
+check("health", (await call("GET", "/health")).json?.ok === true);
+
+// Email code: bad email, send, too soon, wrong code, right code
+check("bad email rejected", (await call("POST", "/v1/auth/email/start", { body: { email: "nope" } })).status === 400);
+const start = await call("POST", "/v1/auth/email/start", { body: { email } });
+check("code sent", start.status === 200 && /^\d{6}$/.test(start.json?.devCode ?? ""), JSON.stringify(start.json));
+const again = await call("POST", "/v1/auth/email/start", { body: { email } });
+check("second code too soon is refused", again.status === 429, String(again.status));
+const wrong = start.json.devCode === "000000" ? "111111" : "000000";
+const bad = await call("POST", "/v1/auth/email/verify", { body: { email, code: wrong } });
+check("wrong code refused", bad.status === 400 && bad.json?.error === "bad_code", JSON.stringify(bad.json));
+const ok = await call("POST", "/v1/auth/email/verify", { body: { email: email.toUpperCase(), code: start.json.devCode.slice(0, 3) + " " + start.json.devCode.slice(3) } });
+check("right code signs in (any case, spaces ok)", ok.status === 200 && typeof ok.json?.token === "string", JSON.stringify(ok.json));
+check("name guessed from email", ok.json?.user?.name === "Test Person", ok.json?.user?.name);
+check("new users are Free with 4,000 words", ok.json?.plan?.plan === "free" && ok.json?.usage?.limit === 4000 && ok.json?.usage?.words === 0);
+const token = ok.json.token;
+const reuse = await call("POST", "/v1/auth/email/verify", { body: { email, code: start.json.devCode } });
+check("a code works only once", reuse.status === 400, String(reuse.status));
+
+// Too many wrong tries
+const email2 = `tries+${Date.now()}@example.com`;
+const s2 = await call("POST", "/v1/auth/email/start", { body: { email: email2 } });
+for (let i = 0; i < 5; i++) await call("POST", "/v1/auth/email/verify", { body: { email: email2, code: s2.json.devCode === "123456" ? "654321" : "123456" } });
+const locked = await call("POST", "/v1/auth/email/verify", { body: { email: email2, code: s2.json.devCode } });
+check("locked after 5 wrong tries, even with the right code", locked.status === 429, String(locked.status));
+
+// Sessions
+check("/v1/me needs a session", (await call("GET", "/v1/me")).status === 401);
+check("/v1/me rejects a made-up token", (await call("GET", "/v1/me", { token: "made-up" })).status === 401);
+const me = await call("GET", "/v1/me", { token });
+check("/v1/me returns the account", me.status === 200 && me.json?.user?.email === email.toLowerCase(), JSON.stringify(me.json));
+check("week looks like 2026-W45", /^\d{4}-W\d{2}$/.test(me.json?.usage?.week ?? ""), me.json?.usage?.week);
+
+// Google: a stand-in for Google's key server (wrangler dev runs with GOOGLE_CERTS_URL pointing here),
+// so real RS256 signatures are checked: a good token signs in, anything off is refused.
+const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-kid", alg: "RS256", use: "sig" };
+const certs = createServer((_req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ keys: [jwk] })); });
+await new Promise((r) => certs.listen(8799, "127.0.0.1", r));
+function googleToken(claims, { kid = "test-kid", tamper = false } = {}) {
+  const head = Buffer.from(JSON.stringify({ alg: "RS256", kid, typ: "JWT" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${head}.${body}`);
+  let sig = signer.sign(privateKey).toString("base64url");
+  if (tamper) sig = (sig[0] === "A" ? "B" : "A") + sig.slice(1);
+  return `${head}.${body}.${sig}`;
+}
+const gEmail = `g.user+${Date.now()}@gmail.com`;
+const good = { iss: "https://accounts.google.com", aud: "test-client", exp: Math.floor(Date.now() / 1000) + 600, email: gEmail, email_verified: true, name: "Ada Okafor" };
+const gOk = await call("POST", "/v1/auth/google", { body: { idToken: googleToken(good) } });
+check("Google: a real signed token signs in", gOk.status === 200 && gOk.json?.user?.name === "Ada Okafor" && gOk.json?.user?.method === "google", `${gOk.status} ${JSON.stringify(gOk.json)}`);
+const gAgain = await call("POST", "/v1/auth/google", { body: { idToken: googleToken(good) } });
+check("Google: signing in again finds the same account", gAgain.json?.user?.id === gOk.json?.user?.id);
+for (const [label, claims, opts] of [
+  ["wrong app (audience)", { ...good, aud: "someone-else" }, {}],
+  ["expired", { ...good, exp: Math.floor(Date.now() / 1000) - 10 }, {}],
+  ["unverified email", { ...good, email_verified: false }, {}],
+  ["wrong issuer", { ...good, iss: "evil.example" }, {}],
+  ["tampered signature", good, { tamper: true }],
+  ["unknown key", good, { kid: "nope" }],
+]) {
+  const r = await call("POST", "/v1/auth/google", { body: { idToken: googleToken(claims, opts) } });
+  check(`Google: ${label} refused`, r.status === 401, `${r.status} ${JSON.stringify(r.json)}`);
+}
+certs.close();
+
+// AI: no provider key locally, so the request reaches the provider step and fails cleanly
+const chatBad = await call("POST", "/v1/chat", { token, body: { instructions: "", prompt: "" } });
+check("empty chat refused", chatBad.status === 400);
+const chatNoKey = await call("POST", "/v1/chat", { token, body: { instructions: "Fix it.", prompt: "hello", kind: "rewrite" } });
+check("chat without a provider key fails cleanly (502)", chatNoKey.status === 502 && chatNoKey.json?.error === "provider", `${chatNoKey.status} ${JSON.stringify(chatNoKey.json)}`);
+const summaryFree = await call("POST", "/v1/chat", { token, body: { instructions: "Sum up.", prompt: "a week", kind: "summary" } });
+check("summary is Pro only", summaryFree.status === 403 && summaryFree.json?.error === "pro_only");
+
+// Weekly limit: set this user's words to 4,000 and check both AI routes refuse
+const userId = me.json.user.id;
+sql(`INSERT INTO usage (user_id, week, words) VALUES ('${userId}', '${me.json.usage.week}', 4000) ON CONFLICT(user_id, week) DO UPDATE SET words = 4000`);
+const limited = await call("POST", "/v1/chat", { token, body: { instructions: "Fix it.", prompt: "hello" } });
+check("rewrite refused at the weekly limit (402)", limited.status === 402 && limited.json?.error === "weekly_limit" && limited.json?.usage?.left === 0, JSON.stringify(limited.json));
+const form = new FormData();
+form.append("file", new Blob([new Uint8Array(8000)], { type: "audio/wav" }), "audio.wav");
+const tLimited = await fetch(BASE + "/v1/transcribe", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form });
+check("transcribe refused at the weekly limit (402)", tLimited.status === 402, String(tLimited.status));
+
+// Pro: no limit, summaries allowed (they then fail only at the provider step)
+sql(`UPDATE users SET plan = 'pro' WHERE id = '${userId}'`);
+const proMe = await call("GET", "/v1/me", { token });
+check("Pro has no weekly limit", proMe.json?.plan?.plan === "pro" && proMe.json?.usage?.limit === null && proMe.json?.usage?.left === null);
+const proChat = await call("POST", "/v1/chat", { token, body: { instructions: "Sum up.", prompt: "a week", kind: "summary" } });
+check("Pro over 4,000 words is not blocked (reaches the provider)", proChat.status === 502, String(proChat.status));
+
+// Transcribe input checks
+const tiny = new FormData();
+tiny.append("file", new Blob([new Uint8Array(100)]), "audio.wav");
+const tTiny = await fetch(BASE + "/v1/transcribe", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: tiny });
+check("empty recording refused", tTiny.status === 400, String(tTiny.status));
+
+// Founding count
+const f = await call("GET", "/v1/founding");
+check("founding count", f.json?.total === 500 && typeof f.json?.taken === "number");
+
+// Paddle webhook: bad signature refused, good one applied
+sql(`UPDATE users SET plan = 'free' WHERE id = '${userId}'`);
+const event = JSON.stringify({ event_type: "subscription.activated", data: { id: "sub_1", status: "active", customer_id: "ctm_1", custom_data: { user_id: userId }, next_billed_at: "2026-12-04T10:00:00Z", items: [{ price: { id: "pri_month" } }] } });
+check("Paddle: no signature refused", (await call("POST", "/v1/paddle/webhook", { raw: event })).status === 401);
+check("Paddle: wrong signature refused", (await call("POST", "/v1/paddle/webhook", { raw: event, headers: { "Paddle-Signature": `ts=${Math.floor(Date.now() / 1000)};h1=abc` } })).status === 401);
+const ts = Math.floor(Date.now() / 1000);
+const h1 = createHmac("sha256", "pdl_test_secret").update(`${ts}:${event}`).digest("hex");
+const paid = await call("POST", "/v1/paddle/webhook", { raw: event, headers: { "Paddle-Signature": `ts=${ts};h1=${h1}` } });
+check("Paddle: signed subscription makes the user Pro", paid.status === 200 && paid.json?.outcome === "pro", JSON.stringify(paid.json));
+const afterPay = await call("GET", "/v1/me", { token });
+check("Pro shows billing and renewal date", afterPay.json?.plan?.plan === "pro" && afterPay.json?.plan?.renewsAt === 1796378400, JSON.stringify(afterPay.json?.plan));
+const cancel = JSON.stringify({ event_type: "subscription.canceled", data: { id: "sub_1", status: "canceled", custom_data: { user_id: userId } } });
+const ts2 = Math.floor(Date.now() / 1000);
+const h2 = createHmac("sha256", "pdl_test_secret").update(`${ts2}:${cancel}`).digest("hex");
+await call("POST", "/v1/paddle/webhook", { raw: cancel, headers: { "Paddle-Signature": `ts=${ts2};h1=${h2}` } });
+check("Paddle: cancelled subscription goes back to Free", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
+
+// Sign out
+check("sign out", (await call("POST", "/v1/auth/signout", { token })).status === 200);
+check("token stops working after sign out", (await call("GET", "/v1/me", { token })).status === 401);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

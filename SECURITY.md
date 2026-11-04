@@ -5,19 +5,21 @@ Anything inside the Mac app can be extracted by anyone who downloads it.
 
 | Secret | Where it goes | Who can read it |
 | --- | --- | --- |
-| Your personal test keys (Groq, Cerebras, Gemini, Claude, Kimi) | Sayd > Settings > Cloud AI. Saved in the macOS Keychain | Only you, on your Mac |
-| Production provider keys | GitHub repo > Settings > Secrets and variables > Actions. The deploy workflow copies them into Cloudflare Worker secrets | GitHub Actions and the Worker. Never the app |
-| `SAYD_APP_TOKEN` | Same GitHub secret, then Worker secret | The Worker. Temporary, replaced by user login (Better Auth) |
+| Your personal test keys (Groq, Cerebras, Gemini, Claude, Kimi) | Sayd > Settings > Developer (tap Version 7 times to show it). Saved in the macOS Keychain | Only you, on your Mac |
+| Production provider keys (`GROQ_API_KEY` and the optional others) | GitHub repo > Settings > Secrets and variables > Actions. The deploy workflow copies them into Cloudflare Worker secrets | GitHub Actions and the Worker. Never the app |
+| `AUTH_SECRET` | Same GitHub secret, then Worker secret | The Worker. Signs sessions and sign-in codes |
+| `RESEND_API_KEY` | Same GitHub secret, then Worker secret | The Worker, to send sign-in emails |
+| `PADDLE_WEBHOOK_SECRET` | Same GitHub secret, then Worker secret (once Paddle is set up) | The Worker, to check Paddle's messages |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions secrets | GitHub Actions only, to deploy |
 | Local backend testing | `backend/.dev.vars` (git-ignored). Copy from `.dev.vars.example` | Only your Mac |
 
-## GitHub Actions secrets to add (when we deploy the backend)
+Not secret, so they live in `backend/wrangler.toml`: the D1 database id, the Google OAuth client id, model names, the email sender address and Paddle price ids.
 
-`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SAYD_APP_TOKEN`, `GROQ_API_KEY`,
-`CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` (optional), `MOONSHOT_API_KEY` (optional).
+## Deploying
 
-The deploy workflow only runs when you start it by hand from the Actions tab.
+GitHub > Actions > **Deploy backend** > Run workflow. It only runs when you start it by hand. Full steps: `backend/SETUP.md`.
 
 ## If a key leaks
 
-Delete it on the provider's dashboard straight away, create a new one, and update it in the places above.
+Delete it on the provider's dashboard straight away, create a new one, update the GitHub secret, and run the deploy again.
+If `AUTH_SECRET` leaks, replace it and redeploy: every session ends and everyone signs in again.

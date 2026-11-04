@@ -1,0 +1,95 @@
+# Setting up Sayd's backend
+
+The backend is a Cloudflare Worker (`backend/`) with a D1 database. It signs people in, keeps their plan and weekly cloud words, and calls Whisper and the writing models with keys the app never sees. It never stores audio or dictated text.
+
+You deploy it yourself. Nothing here is deployed for you.
+
+## What it does
+
+| Route | What it's for |
+| --- | --- |
+| `POST /v1/auth/email/start` | Sends a 6-digit code to an email address (through Resend) |
+| `POST /v1/auth/email/verify` | Checks the code and returns a session token |
+| `POST /v1/auth/google` | Takes the Google ID token the Mac app got, checks Google's signature, returns a session token |
+| `POST /v1/auth/signout` | Ends the session |
+| `GET /v1/me` | The account, plan and this week's cloud words |
+| `POST /v1/chat` | Polishing (`kind: "rewrite"`, counts toward cloud words) and AI summaries (`kind: "summary"`, Pro only) |
+| `POST /v1/transcribe` | Whisper on Groq, audio passed straight through |
+| `GET /v1/founding` | How many founding member seats are taken, out of 500 |
+| `POST /v1/paddle/webhook` | Paddle tells the Worker about subscriptions (only once Paddle is set up) |
+
+Free users get 4,000 cloud words a week (Monday to Sunday, UTC). After that the Worker answers `402 weekly_limit` and the app switches to private mode until Monday. Pro and founding members have no limit and use `PRO_MODEL`.
+
+## One-time setup
+
+You'll need Terminal, open in the project folder: `cd ~/Documents/Porjects/sayd/backend`, then `npm ci`.
+
+### 1. Sign in to Cloudflare from Terminal
+
+Run `npx wrangler login`. A browser tab opens. Click **Allow**.
+
+### 2. Create the database
+
+Run `npx wrangler d1 create sayd`. It prints a `database_id`. Open `backend/wrangler.toml` and paste it in place of `REPLACE_WITH_YOUR_D1_DATABASE_ID`. The id isn't secret, so it's fine in the file.
+
+### 3. Make the AUTH_SECRET
+
+Run `openssl rand -base64 48` and keep the result for step 7. This signs every session and sign-in code. Never share it or put it in a file.
+
+### 4. Google sign-in
+
+1. Go to console.cloud.google.com and create a project called **Sayd** (top bar > project picker > **New project**).
+2. Left menu > **APIs & Services** > **OAuth consent screen**. Choose **External**, app name **Sayd**, your support email, and add the scopes `openid`, `email` and `profile`. Add yourself as a test user while it's in testing.
+3. Left menu > **Credentials** > **Create credentials** > **OAuth client ID**. Application type: **iOS** (Google uses this type for Mac apps too). Bundle ID: `com.yveskwameh.sayd`. Click **Create**.
+4. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). Paste it into `GOOGLE_CLIENT_IDS` in `backend/wrangler.toml`. It isn't secret. Also tell Claude, because the Mac app needs the same id.
+
+### 5. Sign-in emails (Resend)
+
+1. In Resend, go to **Domains** > **Add domain** and add `getsayd.xyz`.
+2. Resend shows a few DNS records. Add them where getsayd.xyz's DNS is managed, then click **Verify** in Resend.
+3. Go to **API Keys** > **Create API key**, with **Sending access** for `getsayd.xyz` only. Keep the key for step 7.
+
+Emails come from `Sayd <signin@getsayd.xyz>` (change `EMAIL_FROM` in `wrangler.toml` if you want another address).
+
+### 6. Groq
+
+Use a Groq key on a paid plan for real users. The free tier allows about 8,000 tokens a minute, which a handful of people dictating at once will use up. Keep the key for step 7.
+
+### 7. Add the GitHub secrets
+
+GitHub > `yveskwameh/sayd` > **Settings** > **Secrets and variables** > **Actions** > **New repository secret**. Add:
+
+| Name | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard > My Profile > API Tokens > **Create Token** > template **Edit Cloudflare Workers**, then add the permission **Account > D1 > Edit** |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard > Workers & Pages, shown on the right |
+| `AUTH_SECRET` | From step 3 |
+| `GROQ_API_KEY` | From step 6 |
+| `RESEND_API_KEY` | From step 5 |
+| `PADDLE_WEBHOOK_SECRET` | Later, once Paddle is set up |
+
+The other provider keys (`CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `MOONSHOT_API_KEY`) are optional.
+
+### 8. Deploy
+
+Commit the `wrangler.toml` changes (database id and Google client id), then GitHub > **Actions** > **Deploy backend** > **Run workflow**. It checks the code, updates the database, deploys the Worker and copies the secrets in.
+
+In **Run workflow**, pick the branch that has this backend: `app`, until it's merged into `main`. (The workflow already exists on `main` from the first build, so the button is there; the `main` copy is the old version.)
+
+Then open `https://sayd-backend.<your-workers-subdomain>.workers.dev/health`. It should say `{"ok":true}`.
+
+Later you can give it a nicer address (for example `api.getsayd.xyz`): Cloudflare > Workers & Pages > sayd-backend > Settings > Domains & Routes > **Add** > Custom domain.
+
+## Testing on your Mac (optional)
+
+1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
+2. `npm run db:local`
+3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
+4. In a second Terminal tab: `npm test`. It runs 38 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
+
+## Privacy
+
+- Audio goes straight to Groq and back. It isn't saved anywhere.
+- Dictated text is sent to the model and the answer goes back to the app. Neither is saved or logged.
+- The logs only hold timings, status codes, the model name and the plan.
+- The database holds email addresses, names, plans, hashed session tokens, hashed sign-in codes and word counts.

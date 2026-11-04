@@ -4,6 +4,9 @@
     "module": "ES2022",
     "moduleResolution": "Bundler",
     "strict": true,
+    "noEmit": true,
+    "lib": ["ES2022"],
     "types": ["@cloudflare/workers-types"]
-  }
+  },
+  "include": ["src"]
 }

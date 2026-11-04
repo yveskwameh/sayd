@@ -1,0 +1,237 @@
+// Sign-in: a 6-digit email code or Google, then a long-lived session token.
+
+import type { Context, Next } from "hono";
+import type { Env, User, Variables } from "./env";
+import { fromBase64url, hmac, looksLikeEmail, now, randomId, randomToken, safeEqual, sixDigitCode } from "./util";
+
+type C = Context<{ Bindings: Env; Variables: Variables }>;
+
+const SESSION_DAYS = 180;
+const CODE_MINUTES = 10;
+const CODE_RESEND_SECONDS = 45;
+const CODE_MAX_ATTEMPTS = 5;
+
+export class AuthError extends Error {
+  constructor(public status: 400 | 401 | 429 | 500 | 502, public code: string, message: string) {
+    super(message);
+  }
+}
+
+// MARK: Sessions
+
+export async function createSession(env: Env, userId: string): Promise<string> {
+  const token = randomToken(32);
+  const t = now();
+  await env.DB.prepare(
+    "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)"
+  )
+    .bind(await hmac(env.AUTH_SECRET, "session:" + token), userId, t, t, t + SESSION_DAYS * 86_400)
+    .run();
+  return token;
+}
+
+/** Middleware: needs `Authorization: Bearer <session token>`. Puts the user on the context. */
+export async function requireUser(c: C, next: Next) {
+  const header = c.req.header("Authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) return c.json({ error: "signed_out", message: "Sign in to Sayd again." }, 401);
+
+  const tokenHash = await hmac(c.env.AUTH_SECRET, "session:" + token);
+  const row = await c.env.DB.prepare(
+    `SELECT u.*, s.expires_at AS session_expires, s.last_used_at AS session_used
+     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
+  )
+    .bind(tokenHash)
+    .first<User & { session_expires: number; session_used: number }>();
+
+  const t = now();
+  if (!row || row.session_expires < t) {
+    return c.json({ error: "signed_out", message: "Sign in to Sayd again." }, 401);
+  }
+  // Keep active sessions alive, but only write once an hour.
+  if (t - row.session_used > 3600) {
+    await c.env.DB.prepare("UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?")
+      .bind(t, t + SESSION_DAYS * 86_400, tokenHash)
+      .run();
+  }
+  const { session_expires: _a, session_used: _b, ...user } = row;
+  c.set("user", user as User);
+  c.set("tokenHash", tokenHash);
+  await next();
+}
+
+export async function signOut(env: Env, tokenHash: string) {
+  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+}
+
+// MARK: Users
+
+async function findOrCreateUser(env: Env, email: string, name: string, method: "google" | "email"): Promise<User> {
+  const existing = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<User>();
+  if (existing) {
+    // Fill in a name from Google if we only had the email before.
+    if (!existing.name && name) {
+      await env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, existing.id).run();
+      existing.name = name;
+    }
+    return existing;
+  }
+  const user: User = {
+    id: randomId(),
+    email,
+    name,
+    method,
+    plan: "free",
+    billing: null,
+    renews_at: null,
+    created_at: now(),
+  };
+  await env.DB.prepare("INSERT INTO users (id, email, name, method, plan, created_at) VALUES (?, ?, ?, ?, 'free', ?)")
+    .bind(user.id, user.email, user.name, user.method, user.created_at)
+    .run();
+  return user;
+}
+
+/** "yves.kwameh@x.com" becomes "Yves Kwameh" until we know better. */
+function nameFromEmail(email: string): string {
+  const local = (email.split("@")[0] ?? "").split("+")[0] ?? "";
+  return local
+    .split(/[._-]+/)
+    .filter((part) => part && !/^\d+$/.test(part))
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+// MARK: Email codes
+
+export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCode?: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!looksLikeEmail(email)) throw new AuthError(400, "bad_email", "That doesn't look like an email address.");
+
+  const t = now();
+  const pending = await env.DB.prepare("SELECT sent_at FROM email_codes WHERE email = ?").bind(email).first<{ sent_at: number }>();
+  if (pending && t - pending.sent_at < CODE_RESEND_SECONDS) {
+    throw new AuthError(429, "too_soon", "A code was just sent. Wait a few seconds before asking for another.");
+  }
+
+  const code = sixDigitCode();
+  await env.DB.prepare(
+    `INSERT INTO email_codes (email, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
+     ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`
+  )
+    .bind(email, await hmac(env.AUTH_SECRET, `code:${email}:${code}`), t + CODE_MINUTES * 60, t)
+    .run();
+
+  // Local testing without an email service: hand the code back instead of sending it.
+  // Never in production: it only applies while no email service is set up.
+  if (env.DEV_RETURN_CODES === "1" && !env.RESEND_API_KEY) return { devCode: code };
+
+  if (!env.RESEND_API_KEY) throw new AuthError(500, "email_not_set_up", "Sign-in emails aren't set up yet.");
+  const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+  const failed = new AuthError(502, "email_failed", "Couldn't send the email. Try again in a moment.");
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM,
+      to: [email],
+      subject: `${spaced} is your Sayd code`,
+      text: `Your Sayd sign-in code is ${spaced}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.\n\nSayd`,
+      html: emailHtml(spaced),
+    }),
+  }).catch(() => {
+    throw failed;
+  });
+  if (!res.ok) {
+    console.log(JSON.stringify({ event: "email_failed", status: res.status }));
+    throw failed;
+  }
+  return {};
+}
+
+function emailHtml(code: string): string {
+  return `<!doctype html><html><body style="margin:0;background:#F7FAF7;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#0F1A14">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 16px">
+<table width="420" cellpadding="0" cellspacing="0" style="max-width:420px;background:#FFFFFF;border:1px solid #DFE8E1;border-radius:16px">
+<tr><td style="padding:32px">
+<p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:-0.3px">sayd</p>
+<p style="margin:0 0 8px;font-size:15px;color:#4F5F56">Your sign-in code</p>
+<p style="margin:0 0 20px;font-size:34px;font-weight:700;letter-spacing:6px">${code}</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#4F5F56">It works for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+export async function verifyEmailCode(env: Env, rawEmail: string, rawCode: string): Promise<{ token: string; user: User }> {
+  const email = rawEmail.trim().toLowerCase();
+  const code = rawCode.replace(/\D/g, "");
+  const row = await env.DB.prepare("SELECT * FROM email_codes WHERE email = ?")
+    .bind(email)
+    .first<{ code_hash: string; expires_at: number; attempts: number }>();
+  const t = now();
+  if (!row || row.expires_at < t) throw new AuthError(400, "code_expired", "That code has expired. Ask for a new one.");
+  if (row.attempts >= CODE_MAX_ATTEMPTS) throw new AuthError(429, "too_many_tries", "Too many tries. Ask for a new code.");
+
+  const expected = await hmac(env.AUTH_SECRET, `code:${email}:${code}`);
+  if (code.length !== 6 || !safeEqual(expected, row.code_hash)) {
+    await env.DB.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?").bind(email).run();
+    throw new AuthError(400, "bad_code", "That code didn't work. Check it and try again.");
+  }
+
+  await env.DB.prepare("DELETE FROM email_codes WHERE email = ?").bind(email).run();
+  const user = await findOrCreateUser(env, email, nameFromEmail(email), "email");
+  return { token: await createSession(env, user.id), user };
+}
+
+// MARK: Google
+
+type JWK = JsonWebKey & { kid: string };
+let googleKeys: { keys: JWK[]; fetchedAt: number } | null = null;
+
+async function googleKey(env: Env, kid: string): Promise<JWK | undefined> {
+  const fresh = googleKeys && Date.now() - googleKeys.fetchedAt < 3_600_000;
+  if (!fresh || !googleKeys!.keys.some((k) => k.kid === kid)) {
+    const unavailable = new AuthError(502, "google_unavailable", "Couldn't reach Google. Try again in a moment.");
+    const res = await fetch(env.GOOGLE_CERTS_URL || "https://www.googleapis.com/oauth2/v3/certs").catch(() => {
+      throw unavailable;
+    });
+    if (!res.ok) throw unavailable;
+    googleKeys = { keys: ((await res.json()) as { keys: JWK[] }).keys, fetchedAt: Date.now() };
+  }
+  return googleKeys!.keys.find((k) => k.kid === kid);
+}
+
+/**
+ * The Mac app signs in with Google itself (PKCE, no secret) and sends us the ID token.
+ * We check Google's signature, the audience and the expiry before trusting the email in it.
+ */
+export async function signInWithGoogle(env: Env, idToken: string): Promise<{ token: string; user: User }> {
+  const bad = () => new AuthError(401, "bad_google_token", "Google sign-in didn't work. Try again.");
+  const parts = idToken.split(".");
+  if (parts.length !== 3) throw bad();
+  const [h, p, s] = parts as [string, string, string];
+
+  let header: { alg: string; kid: string };
+  let claims: { iss: string; aud: string; exp: number; email?: string; email_verified?: boolean | string; name?: string };
+  try {
+    header = JSON.parse(new TextDecoder().decode(fromBase64url(h)));
+    claims = JSON.parse(new TextDecoder().decode(fromBase64url(p)));
+  } catch {
+    throw bad();
+  }
+  if (header.alg !== "RS256") throw bad();
+
+  const jwk = await googleKey(env, header.kid);
+  if (!jwk) throw bad();
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, fromBase64url(s), new TextEncoder().encode(`${h}.${p}`));
+  if (!valid) throw bad();
+
+  const allowed = env.GOOGLE_CLIENT_IDS.split(",").map((x) => x.trim()).filter(Boolean);
+  const issuerOK = claims.iss === "accounts.google.com" || claims.iss === "https://accounts.google.com";
+  const verified = claims.email_verified === true || claims.email_verified === "true";
+  if (!issuerOK || !allowed.includes(claims.aud) || claims.exp < now() || !claims.email || !verified) throw bad();
+
+  const email = claims.email.toLowerCase();
+  const user = await findOrCreateUser(env, email, (claims.name ?? "").trim() || nameFromEmail(email), "google");
+  return { token: await createSession(env, user.id), user };
+}
