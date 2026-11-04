@@ -225,6 +225,10 @@ struct HistoryScreen: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(Palette.bg))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line))
 
+                if NoteSummaryView.worthIt(entry) {
+                    NoteSummaryView(state: state, entry: entry)
+                }
+
                 HStack(spacing: 8) {
                     stat("hi-flash", entry.seconds.map { String(format: "%.1fs", $0) } ?? "–", "to write", Palette.gold)
                     stat("hi-check", "\(max(0, Stats.words(entry.raw) - Stats.words(entry.cleaned)))", "slips removed", Palette.accentText)

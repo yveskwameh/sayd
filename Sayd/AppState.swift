@@ -431,6 +431,17 @@ final class AppState: ObservableObject {
     private var qwenWatcher: AnyCancellable?
 
     var aiAvailable: Bool { writer.isAvailable }
+
+    /// For AI summaries (Summaries.swift): a free-form answer from the same engine as the writing styles.
+    func askAI(instructions: String, prompt: String, maxTokens: Int, timeout: Double) async throws -> String {
+        try await writer.answer(instructions: instructions, prompt: prompt, maxTokens: maxTokens, timeout: timeout)
+    }
+
+    /// How many words of dictations the summary can read at once with the current engine.
+    var aiWordBudget: Int { writer.answerWordBudget }
+
+    /// "This Mac" or "the cloud", for the line under a summary.
+    var aiRunsInCloud: Bool { writer.engine == .cloud }
     var appleAIAvailable: Bool { writer.appleAvailable }
     var qwen: QwenEngine { writer.qwen }
     var cloud: CloudAI { writer.cloud }

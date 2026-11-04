@@ -16,6 +16,12 @@ struct ProgressScreen: View {
                     Group { if firstWeek { firstWeekCard } else { recap(week) } }.hoverLift().rise(0)
                     level.frame(width: 340).rise(0.07)
                 }
+                // AI summary of the week (Pro), for the week shown in the recap.
+                WeekSummaryCard(state: state,
+                                entries: stats.entries(in: stats.week(weeksAgo)),
+                                monday: stats.week(weeksAgo).first ?? Date(),
+                                isThisWeek: weeksAgo == 0)
+                    .rise(0.1)
                 HStack(alignment: .top, spacing: 14) {
                     coach(week, lastWeek).rise(0.12)
                     wordsADay(week).frame(width: 340).rise(0.17)

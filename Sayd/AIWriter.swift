@@ -212,6 +212,37 @@ final class AIWriter {
         return cleaned
     }
 
+    /// A free-form answer, such as a summary, instead of an edit of the user's text.
+    /// Uses the same engine as the writing styles: cloud when it's on and allowed, otherwise this Mac.
+    func answer(instructions: String, prompt: String, maxTokens: Int, timeout: Double) async throws -> String {
+        guard let engine else { throw Failure.unavailable }
+        let result: String
+        switch engine {
+        case .apple:
+            let session = LanguageModelSession(instructions: instructions)
+            result = try await race(timeout: timeout) {
+                try await session.respond(to: prompt, options: GenerationOptions(samplingMode: .greedy)).content
+            }
+        case .cloud:
+            let cloud = self.cloud
+            result = try await race(timeout: timeout) {
+                try await cloud.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
+            }
+        case .qwen:
+            if !qwen.isReady { await qwen.load() }
+            guard qwen.isReady else { throw Failure.unavailable }
+            let qwen = self.qwen
+            result = try await race(timeout: timeout * qwen.size.slowness) {
+                try await qwen.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
+            }
+        }
+        return Self.stripWrapping(result)
+    }
+
+    /// How much text the current engine can read at once, in words. On-device models read far less than cloud ones.
+    /// Cloud stays near 2,500 words (about 3,500 tokens) so it fits free-tier limits such as Groq's 8,000 tokens a minute.
+    var answerWordBudget: Int { engine == .cloud ? 2_500 : 1_400 }
+
     /// Tells the model your dictionary words, so it can fix mishearings from context
     /// ("Said, which is the app I'm building" becomes "Sayd") without touching the real word "said" elsewhere.
     private static func vocabularyHint(_ entries: [DictionaryEntry]) -> String {
