@@ -256,9 +256,16 @@ struct SignInFlow: View {
                 Button {
                     Task {
                         busy = .google
-                        await account.signInWithGoogle()
-                        busy = nil
-                        onDone()
+                        error = nil
+                        do {
+                            try await account.signInWithGoogle()
+                            busy = nil
+                            if account.signedIn { onDone() }
+                        } catch let failure {
+                            busy = nil
+                            // Closing Google's window isn't worth an error message (code -5 is "cancelled").
+                            if (failure as NSError).code != -5 { error = failure.localizedDescription }
+                        }
                     }
                 } label: {
                     HStack(spacing: 10) {
@@ -690,8 +697,13 @@ struct PlanAccountPane: View {
                 .padding(.vertical, 14)
                 CheckGrid(items: PlanCopy.pro, gold: true).padding(.bottom, 18)
                 Button {
-                    account.setPlan(.pro, billing: billing)
-                    if Account.isTestMode { state.flash("Test mode: you're on Pro now") }
+                    // Payments (Paddle) aren't set up yet. With Developer options on, this switches the plan on this Mac for testing.
+                    if UserDefaults.standard.bool(forKey: "developerMode") {
+                        account.setPlan(.pro, billing: billing)
+                        state.flash("Test mode: you're on Pro on this Mac")
+                    } else {
+                        state.flash("Upgrading opens soon")
+                    }
                 } label: {
                     Text("Upgrade to Pro")
                 }
@@ -751,8 +763,12 @@ struct PlanAccountPane: View {
                 }
                 Spacer(minLength: 12)
                 Button("See the offer") {
-                    account.setPlan(.founder)
-                    if Account.isTestMode { state.flash("Test mode: you're a founding member now") }
+                    if UserDefaults.standard.bool(forKey: "developerMode") {
+                        account.setPlan(.founder)
+                        state.flash("Test mode: you're a founding member on this Mac")
+                    } else {
+                        state.flash("Founding member opens soon")
+                    }
                 }
                 .buttonStyle(SecondaryButton())
             }

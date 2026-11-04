@@ -1,0 +1,94 @@
+import Foundation
+
+/// Talks to Sayd's backend (the Cloudflare Worker). Groq and the other model keys live there, never in the app.
+enum SaydAPI {
+    static let base = URL(string: "https://sayd-backend.helloyveskwameh.workers.dev")!
+    private static let tokenAccount = "sayd.session"
+
+    /// The dictation in progress, so Whisper and polishing for one dictation count its words once.
+    nonisolated(unsafe) static var dictationID: String?
+
+    /// The session token from sign-in, kept in the Keychain.
+    static var token: String? {
+        get { KeychainStore.get(tokenAccount) }
+        set {
+            if let newValue { KeychainStore.set(newValue, for: tokenAccount) } else { KeychainStore.delete(tokenAccount) }
+        }
+    }
+
+    // MARK: What the server sends back
+
+    struct Usage: Decodable, Sendable {
+        let week: String
+        let words: Int
+        let limit: Int?   // nil on Pro: no limit
+        let left: Int?
+    }
+
+    struct AccountReply: Decodable, Sendable {
+        struct User: Decodable, Sendable { let id: String; let email: String; let name: String; let method: String }
+        struct PlanInfo: Decodable, Sendable { let plan: String; let billing: String?; let renewsAt: Double? }
+        let token: String?
+        let user: User
+        let plan: PlanInfo
+        let usage: Usage
+    }
+
+    struct TextReply: Decodable, Sendable { let text: String; let usage: Usage? }
+    struct Sent: Decodable, Sendable { let sent: Bool }
+    struct OK: Decodable, Sendable { let ok: Bool }
+    private struct ErrorReply: Decodable { let error: String; let message: String?; let usage: Usage? }
+
+    enum APIError: LocalizedError {
+        case signedOut
+        case weeklyLimit(Usage?)
+        case proOnly
+        case server(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .signedOut: return "Sign in to Sayd again."
+            case .weeklyLimit: return "This week's cloud words are used up."
+            case .proOnly: return "AI summaries are part of Pro."
+            case .server(let message): return message
+            }
+        }
+    }
+
+    // MARK: Sending
+
+    static func send<T: Decodable>(
+        _ path: String,
+        method: String = "POST",
+        json: [String: Any]? = nil,
+        body: Data? = nil,
+        contentType: String? = nil,
+        timeout: TimeInterval = 20
+    ) async throws -> T {
+        var request = URLRequest(url: base.appending(path: path))
+        request.httpMethod = method
+        request.timeoutInterval = timeout
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let dictationID { request.setValue(dictationID, forHTTPHeaderField: "X-Sayd-Dictation") }
+        if let json {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: json)
+        } else if let body {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 200 { return try JSONDecoder().decode(T.self, from: data) }
+
+        let reply = try? JSONDecoder().decode(ErrorReply.self, from: data)
+        print("Sayd server:", path, status, reply?.error ?? "")
+        switch (status, reply?.error) {
+        case (401, "signed_out"): throw APIError.signedOut
+        case (402, _): throw APIError.weeklyLimit(reply?.usage)
+        case (403, "pro_only"): throw APIError.proOnly
+        default: throw APIError.server(reply?.message ?? "Sayd's server didn't answer (\(status)). Try again.")
+        }
+    }
+}

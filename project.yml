@@ -19,6 +19,9 @@ packages:
   SwiftTransformers:
     url: https://github.com/huggingface/swift-transformers
     from: 1.3.0
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: 10.0.0
 targets:
   Sayd:
     type: application
@@ -34,6 +37,8 @@ targets:
         product: HuggingFace
       - package: SwiftTransformers
         product: Tokenizers
+      - package: GoogleSignIn
+        product: GoogleSignIn
     info:
       path: Sayd/Info.plist
       properties:
@@ -43,6 +48,11 @@ targets:
         CFBundleVersion: "1"
         LSUIElement: true
         LSMinimumSystemVersion: "26.0"
+        GIDClientID: "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yveskwameh.sayd.google
+            CFBundleURLSchemes:
+              - com.googleusercontent.apps.6285970191-236j02465hs34j6ocfavhdp65fq47rsi
         NSMicrophoneUsageDescription: "Sayd listens while you hold the hotkey so it can turn your speech into text."
         NSSpeechRecognitionUsageDescription: "Sayd turns your speech into text on your Mac."
     entitlements:
@@ -50,6 +60,8 @@ targets:
       properties:
         com.apple.security.app-sandbox: false
         com.apple.security.device.audio-input: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.google.GIDSignIn
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd

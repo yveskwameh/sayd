@@ -1,19 +1,18 @@
 import AppKit
 import Combine
 import Foundation
+import GoogleSignIn
 
 /// Who is signed in, which plan they're on, and how many cloud words they've used this week.
 ///
-/// Until Sayd's backend (Cloudflare Worker + D1) exists, this is a stand-in that lives on this Mac:
-/// sign-in doesn't call Google or send an email, and the plan is switched by hand in
-/// Settings, Plan and account, Test mode. The screens and the rules (4,000 cloud words a week,
-/// private mode after that, Pro unlocks) are the real ones, so only this file changes later.
+/// Sign-in, the plan and the week's count come from Sayd's backend (see SaydAPI). A copy is kept on
+/// this Mac so the app opens straight away and works offline; the server's numbers win when they arrive.
 @MainActor
 final class Account: ObservableObject {
     static let shared = Account()
 
-    /// True while there is no backend. Shows the Test mode controls and the test-mode notes.
-    static let isTestMode = true
+    /// The backend is live, so the sign-in screens no longer show test-mode notes.
+    static let isTestMode = false
 
     /// Free plan: cloud words per week. Resets every Monday.
     static let weeklyCloudWords = 4_000
@@ -71,6 +70,10 @@ final class Account: ObservableObject {
     @Published private(set) var cloudWords: Int
     /// Shown over the main window once per week, the first time the limit is reached.
     @Published var limitSheetShowing = false
+    /// Renewal date from the server (Paddle), when there is one.
+    @Published private(set) var serverRenewsAt: Date?
+    /// The week's count from the last Whisper or polishing reply. Used so a dictation isn't counted twice.
+    private var serverWords: Int?
 
     private var weekKey: String
     private let defaults = UserDefaults.standard
@@ -109,6 +112,7 @@ final class Account: ObservableObject {
     }
 
     var renewsOn: Date? {
+        if let serverRenewsAt { return serverRenewsAt }
         guard isPro, plan != .founder, let proSince else { return nil }
         let step: Calendar.Component = billing == .yearly ? .year : .month
         var next = Calendar.current.date(byAdding: step, value: 1, to: proSince) ?? proSince
@@ -154,7 +158,9 @@ final class Account: ObservableObject {
         refreshWeek()
         guard words > 0 else { return false }
         let wasUnder = cloudWords < Self.weeklyCloudWords
-        cloudWords += words
+        // The server has usually counted this dictation already. Take whichever is higher, so it's counted once.
+        cloudWords = max(cloudWords + words, serverWords ?? 0)
+        serverWords = nil
         defaults.set(cloudWords, forKey: "account.cloudWords")
         let crossed = !isPro && wasUnder && cloudWords >= Self.weeklyCloudWords
         if crossed && defaults.string(forKey: "account.limitSheetWeek") != weekKey {
@@ -164,36 +170,87 @@ final class Account: ObservableObject {
         return crossed
     }
 
-    // MARK: Sign in (stand-in until the backend exists)
+    // MARK: Sign in
 
-    /// Test mode: no Google window yet. Signs in with your Mac's name.
-    func signInWithGoogle() async {
-        try? await Task.sleep(for: .milliseconds(700))
-        let name = NSFullUserName().isEmpty ? "Sayd user" : NSFullUserName()
-        setUser(User(name: name, email: "", method: .google))
+    /// Opens Google's sign-in, then swaps Google's token for a Sayd session.
+    func signInWithGoogle() async throws {
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible) else { return }
+        let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: window)
+        guard let idToken = result.user.idToken?.tokenString else {
+            throw SaydAPI.APIError.server("Google sign-in didn't work. Try again.")
+        }
+        let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/auth/google", json: ["idToken": idToken])
+        apply(reply)
     }
 
-    /// Test mode: no email is sent. Any 6 digits are accepted on the next step.
+    /// Emails a 6-digit code.
     func sendCode(to email: String) async throws {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.looksLikeEmail(email) else { throw SignInError.badEmail }
-        try? await Task.sleep(for: .milliseconds(600))
+        let _: SaydAPI.Sent = try await SaydAPI.send("/v1/auth/email/start", json: ["email": email])
     }
 
     func verify(code: String, email: String) async throws {
-        try? await Task.sleep(for: .milliseconds(500))
-        guard code.count == 6, code.allSatisfy(\.isNumber) else { throw SignInError.badCode }
-        let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let local = email.split(separator: "@").first.map(String.init) ?? email
-        let name = local.split(whereSeparator: { ".-_+".contains($0) })
-            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
-            .joined(separator: " ")
-        setUser(User(name: name.isEmpty ? email : name, email: email, method: .email))
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/auth/email/verify", json: ["email": email, "code": code])
+        apply(reply)
     }
 
     func signOut() {
+        // Tell the server first (it needs the token), then forget it.
+        if SaydAPI.token != nil {
+            Task {
+                let _: SaydAPI.OK? = try? await SaydAPI.send("/v1/auth/signout")
+                SaydAPI.token = nil
+            }
+        }
+        GIDSignIn.sharedInstance.signOut()
         user = nil
+        serverRenewsAt = nil
         defaults.removeObject(forKey: "account.user")
+        setPlan(.free)
+    }
+
+    /// Fetches the plan and this week's words. Called at launch and whenever the window opens.
+    func refresh() async {
+        guard SaydAPI.token != nil else {
+            // Signed in from before the backend existed (no session): ask for a real sign-in.
+            if user != nil { signOut() }
+            return
+        }
+        do {
+            let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/me", method: "GET")
+            apply(reply)
+        } catch SaydAPI.APIError.signedOut {
+            signOut()
+        } catch {
+            print("Sayd account:", error)
+        }
+    }
+
+    // MARK: Server replies
+
+    private func apply(_ reply: SaydAPI.AccountReply) {
+        if let token = reply.token { SaydAPI.token = token }
+        setUser(User(name: reply.user.name, email: reply.user.email, method: Method(rawValue: reply.user.method) ?? .email))
+        plan = Plan(rawValue: reply.plan.plan) ?? .free
+        billing = Billing(rawValue: reply.plan.billing ?? "") ?? .monthly
+        serverRenewsAt = reply.plan.renewsAt.map { Date(timeIntervalSince1970: $0) }
+        defaults.set(plan.rawValue, forKey: "account.plan")
+        defaults.set(billing.rawValue, forKey: "account.billing")
+        syncUsage(reply.usage)
+    }
+
+    /// The server's count is the true one: use it as is.
+    func syncUsage(_ usage: SaydAPI.Usage) {
+        refreshWeek()
+        cloudWords = usage.words
+        defaults.set(cloudWords, forKey: "account.cloudWords")
+    }
+
+    /// After Whisper or polishing: remember the server's count until the dictation is pasted and counted.
+    func noteServerUsage(_ usage: SaydAPI.Usage) {
+        serverWords = usage.words
     }
 
     static func looksLikeEmail(_ text: String) -> Bool {

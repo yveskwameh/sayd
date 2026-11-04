@@ -607,6 +607,7 @@ final class AppState: ObservableObject {
     // MARK: Dictation
 
     private func beginDictation() {
+        SaydAPI.dictationID = UUID().uuidString
         if keyTesting {
             keyTestHits += 1
             return

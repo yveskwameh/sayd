@@ -26,13 +26,15 @@ enum WhisperCloud {
 
     /// Your Groq key from the Keychain, the same one the Groq writing model uses.
     static var apiKey: String? { KeychainStore.get("cloud.groq") }
-    static var isReady: Bool { apiKey != nil }
+    /// Your own Groq key is used only with Developer options on. Everyone else goes through Sayd's server.
+    static var usesOwnKey: Bool { UserDefaults.standard.bool(forKey: "developerMode") && apiKey != nil }
+    static var isReady: Bool { usesOwnKey || SaydAPI.token != nil }
 
     /// `samples` are 16 kHz mono, 16-bit. `vocabulary` helps Whisper spell your names and brands.
     static func transcribe(samples: [Int16], vocabulary: [String]) async throws -> String {
-        guard let key = apiKey else { throw CloudAI.CloudError.noKey }
         guard samples.count > 1_600 else { throw SpeechError.noAudio }
         let wav = wavData(samples, sampleRate: 16_000)
+        guard usesOwnKey, let key = apiKey else { return try await viaSayd(wav, vocabulary: vocabulary) }
         var lastError: Error = CloudAI.CloudError.badResponse
         for model in models {
             do {
@@ -44,6 +46,28 @@ enum WhisperCloud {
             }
         }
         throw lastError
+    }
+
+    /// Whisper through Sayd's server. It checks the plan and counts the words.
+    private static func viaSayd(_ wav: Data, vocabulary: [String]) async throws -> String {
+        let boundary = "sayd-\(UUID().uuidString)"
+        let words = (["Sayd"] + vocabulary).prefix(40).joined(separator: ", ")
+        var body = Data()
+        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: \(words).\r\n".data(using: .utf8)!)
+        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".data(using: .utf8)!)
+        body.append(wav)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        let started = Date()
+        do {
+            let reply: SaydAPI.TextReply = try await SaydAPI.send(
+                "/v1/transcribe", body: body, contentType: "multipart/form-data; boundary=\(boundary)", timeout: 15)
+            if let usage = reply.usage { await Account.shared.noteServerUsage(usage) }
+            print(String(format: "Sayd: Whisper via Sayd took %.2fs for %d KB", Date().timeIntervalSince(started), wav.count / 1024))
+            return reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch SaydAPI.APIError.weeklyLimit(let usage) {
+            if let usage { await Account.shared.syncUsage(usage) }
+            throw SaydAPI.APIError.weeklyLimit(usage)
+        }
     }
 
     private static func send(_ wav: Data, model: String, key: String, vocabulary: [String]) async throws -> String {

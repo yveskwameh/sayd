@@ -118,7 +118,10 @@ final class CloudAI: ObservableObject {
     }
 
     /// True when the cloud is switched on and the chosen provider has a key.
-    var isReady: Bool { enabled && hasKey(provider) }
+    var isReady: Bool { enabled && (usesOwnKey || SaydAPI.token != nil) }
+
+    /// Your own key is used only with Developer options on. Everyone else goes through Sayd's server.
+    var usesOwnKey: Bool { UserDefaults.standard.bool(forKey: "developerMode") && hasKey(provider) }
 
     var label: String { "\(provider.title), \(model(for: provider))" }
 
@@ -132,7 +135,18 @@ final class CloudAI: ObservableObject {
     }
 
     /// Sends one request and returns the text.
-    func respond(instructions: String, prompt: String, maxTokens: Int) async throws -> String {
+    func respond(instructions: String, prompt: String, maxTokens: Int, kind: String = "rewrite") async throws -> String {
+        if !usesOwnKey {
+            do {
+                let reply: SaydAPI.TextReply = try await SaydAPI.send(
+                    "/v1/chat", json: ["instructions": instructions, "prompt": prompt, "maxTokens": maxTokens, "kind": kind])
+                if kind == "rewrite", let usage = reply.usage { Account.shared.noteServerUsage(usage) }
+                return reply.text
+            } catch SaydAPI.APIError.weeklyLimit(let usage) {
+                if let usage { Account.shared.syncUsage(usage) }
+                throw SaydAPI.APIError.weeklyLimit(usage)
+            }
+        }
         let provider = self.provider
         guard let key = KeychainStore.get(provider.keychainAccount) else { throw CloudError.noKey }
         let model = model(for: provider)

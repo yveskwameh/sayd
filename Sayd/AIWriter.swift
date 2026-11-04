@@ -226,7 +226,7 @@ final class AIWriter {
         case .cloud:
             let cloud = self.cloud
             result = try await race(timeout: timeout) {
-                try await cloud.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
+                try await cloud.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens, kind: "summary")
             }
         case .qwen:
             if !qwen.isReady { await qwen.load() }
