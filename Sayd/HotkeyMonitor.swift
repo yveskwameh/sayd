@@ -7,6 +7,7 @@ enum PushKey: Int, CaseIterable, Identifiable {
     case leftOption = 58
     case rightCommand = 54
     case rightControl = 62
+    case leftControl = 59
     case fn = 63
 
     var id: Int { rawValue }
@@ -18,6 +19,7 @@ enum PushKey: Int, CaseIterable, Identifiable {
         case .leftOption: return "Left ⌥"
         case .rightCommand: return "Right ⌘"
         case .rightControl: return "Right ⌃"
+        case .leftControl: return "Left ⌃"
         case .fn: return "fn"
         }
     }
@@ -28,6 +30,7 @@ enum PushKey: Int, CaseIterable, Identifiable {
         case .leftOption: return "Left Option ⌥"
         case .rightCommand: return "Right Command ⌘"
         case .rightControl: return "Right Control ⌃"
+        case .leftControl: return "Left Control ⌃"
         case .fn: return "fn (Globe)"
         }
     }
@@ -37,7 +40,7 @@ enum PushKey: Int, CaseIterable, Identifiable {
         switch self {
         case .rightOption, .leftOption: return .maskAlternate
         case .rightCommand: return .maskCommand
-        case .rightControl: return .maskControl
+        case .rightControl, .leftControl: return .maskControl
         case .fn: return .maskSecondaryFn
         }
     }

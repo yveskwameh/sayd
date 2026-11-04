@@ -314,6 +314,8 @@ extension ButtonStyle where Self == PointerButtonStyle {
 /// A scroll view with Sayd's own thin scrollbar. The bar sits in its own lane on the right,
 /// so it never covers rows or buttons. Drag it, or scroll as usual.
 struct SaydScroll<Content: View>: View {
+    /// When true, content shorter than the window sits in the vertical middle instead of at the top.
+    var centered = false
     @ViewBuilder var content: Content
 
     @State private var metrics = Metrics()
@@ -329,8 +331,18 @@ struct SaydScroll<Content: View>: View {
     }
 
     var body: some View {
+        if centered {
+            GeometryReader { geo in scroll(minHeight: geo.size.height) }
+        } else {
+            scroll(minHeight: nil)
+        }
+    }
+
+    private func scroll(minHeight: CGFloat?) -> some View {
         ScrollView {
-            content.padding(.trailing, lane)
+            content
+                .padding(.trailing, lane)
+                .frame(maxWidth: minHeight == nil ? nil : .infinity, minHeight: minHeight)
         }
         .scrollIndicators(.never)
         .scrollPosition($position)
@@ -494,5 +506,26 @@ struct ConfirmDialog: View {
             close()
             action()
         }
+    }
+}
+
+
+/// The Pro badge: a soft brand-green tint, a green sparkle and "Pro". Shape chosen by Yves on 4 Nov 2026 (options 4 and 6);
+/// he moved it from gold to the brand green the same day because gold read like a warning.
+/// Flat, no gradient. Use `large` on the Plan card, the default on rows and in the menu bar panel.
+struct ProBadge: View {
+    var large = false
+
+    var body: some View {
+        HStack(spacing: large ? 5 : 3) {
+            HugeIcon("hi-sparkles", size: large ? 13 : 10)
+            Text("Pro").font(.geist(large ? 13 : 10.5, .semibold))
+        }
+        .foregroundStyle(Palette.accentText)
+        .padding(.horizontal, large ? 11 : 7)
+        .frame(height: large ? 26 : 19)
+        .background(Capsule().fill(Palette.accentSoft))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Pro")
     }
 }

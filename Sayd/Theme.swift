@@ -25,6 +25,8 @@ enum Palette {
     // Shared gamification and status colours.
     static let fire = dynamic(light: 0xEA580C, dark: 0xFB923C)
     static let gold = dynamic(light: 0xB7791F, dark: 0xFACC15)
+    /// Soft gold behind the Pro badge.
+    static let goldSoft = dynamic(light: 0xFBF1DC, dark: 0x33290A)
     static let record = dynamic(light: 0xE5484D, dark: 0xFF6369)
     static let warnText = dynamic(light: 0xB42318, dark: 0xFF8A80)
     static let warnBg = dynamic(light: 0xFDECEA, dark: 0x3A1714)

@@ -136,8 +136,11 @@ final class AIWriter {
     }
 
     /// The engine Sayd would use right now, or nil if none is set up.
+    /// False once the Free plan's weekly cloud words are used up, so polishing stays on this Mac.
+    var cloudAllowed = true
+
     var engine: Engine? {
-        if cloud.isReady { return .cloud }
+        if cloudAllowed && cloud.isReady { return .cloud }
         if appleAvailable { return .apple }
         if qwen.isDownloaded || qwen.isReady { return .qwen }
         return nil

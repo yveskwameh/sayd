@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import Combine
 
 /// Settings: seven sections down the left, the chosen one on the right.
 struct SettingsScreen: View {
@@ -13,9 +14,15 @@ struct SettingsScreen: View {
     @AppStorage("showInDock") private var showInDock = false
     @AppStorage("handsFreeAutoStop") private var handsFreeAutoStop = true
     @AppStorage("openWindowAtLaunch") private var openWindowAtLaunch = false
+    @AppStorage(AudioDucker.modeKey) private var whileTalking = WhileTalking.lower.rawValue
+    @AppStorage(AudioDucker.speakersOnlyKey) private var whileTalkingSpeakersOnly = true
+    /// Hidden developer options: your own API keys and test mode. Tap Version 7 times to show or hide.
+    @AppStorage("developerMode") private var developerMode = false
+    @State private var versionTaps = 0
+    @State private var lastVersionTap = Date.distantPast
 
     enum Pane: String, CaseIterable, Identifiable {
-        case general, appearance, shortcuts, microphone, styles, ai, account
+        case general, appearance, shortcuts, microphone, styles, ai, account, developer
         var id: String { rawValue }
 
         var title: String {
@@ -27,6 +34,7 @@ struct SettingsScreen: View {
             case .styles: return "Writing styles"
             case .ai: return "AI and privacy"
             case .account: return "Plan and account"
+            case .developer: return "Developer"
             }
         }
 
@@ -39,6 +47,7 @@ struct SettingsScreen: View {
             case .styles: return "hi-styles"
             case .ai: return "hi-shield"
             case .account: return "hi-crown"
+            case .developer: return "hi-code"
             }
         }
 
@@ -51,6 +60,7 @@ struct SettingsScreen: View {
             case .styles: return "Each app can get its own style"
             case .ai: return "Where your words are polished, and what is kept"
             case .account: return "Your plan, version and feedback"
+            case .developer: return "Your own API keys and test mode. Only you can see this"
             }
         }
     }
@@ -92,7 +102,7 @@ struct SettingsScreen: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionLabel(text: "Settings").padding(.horizontal, 10).padding(.bottom, 6)
-            ForEach(Pane.allCases) { item in
+            ForEach(Pane.allCases.filter { $0 != .developer || developerMode }) { item in
                 let on = item == pane
                 Button {
                     withAnimation(.snappy(duration: 0.25)) { pane = item }
@@ -138,6 +148,7 @@ struct SettingsScreen: View {
         case .styles: styles
         case .ai: ai
         case .account: account
+        case .developer: developer
         }
     }
 
@@ -168,6 +179,25 @@ struct SettingsScreen: View {
                     SwitchToggle(isOn: $weeklyRecap)
                 }
             }
+            SettingsGroup(title: "While you talk") {
+                whileTalkingRow(.lower, icon: "hi-sliders", title: "Lower other sounds",
+                                sub: "Music and videos keep playing, too quietly for the mic to hear")
+                whileTalkingRow(.mute, icon: "hi-volume", title: "Mute other sounds",
+                                sub: "Silence everything until you let go")
+                whileTalkingRow(.pause, icon: "hi-pause", title: "Pause what's playing",
+                                sub: "Music and videos pause, then carry on when you finish")
+                whileTalkingRow(.nothing, icon: "hi-close", title: "Leave my sound alone",
+                                sub: "Sayd doesn't touch your volume or music")
+                SettingRow(icon: "hi-computer", title: "Only when using speakers",
+                           sub: "Music in headphones barely reaches the mic, so Sayd leaves it playing",
+                           divider: whileTalkingSpeakersOnly) {
+                    SwitchToggle(isOn: $whileTalkingSpeakersOnly)
+                }
+                if whileTalkingSpeakersOnly { OutputKindRow() }
+            }
+            if whileTalking == WhileTalking.lower.rawValue {
+                SettingsGroup { SafeLevelRow() }
+            }
             SettingsGroup {
                 SettingRow(icon: "hi-target", title: "Daily word goal", sub: "Hit it to keep your streak", divider: false) {
                     Segmented(options: [500, 1500, 3000].map { (value: $0, label: $0.formatted(), icon: String?.none) },
@@ -192,6 +222,17 @@ struct SettingsScreen: View {
                 SettingRow(icon: "hi-wave", title: "Speech model", sub: tidy(state.speechStatus, "Speech model: "), divider: false) { EmptyView() }
             }
         }
+    }
+
+    private func whileTalkingRow(_ mode: WhileTalking, icon: String, title: String, sub: String) -> some View {
+        let on = whileTalking == mode.rawValue
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) { whileTalking = mode.rawValue }
+        } label: {
+            SettingRow(icon: icon, title: title, sub: sub) { Radio(on: on) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
     }
 
     private func tidy(_ text: String, _ prefix: String) -> String {
@@ -298,18 +339,12 @@ struct SettingsScreen: View {
                            sub: state.pushKey == .fn
                                ? "Hold to talk, let go to paste. In System Settings, Keyboard, set \"Press fn key to\" to \"Do Nothing\" so macOS doesn't open its own dictation."
                                : "Hold to talk, let go to paste. A quick tap does nothing.",
-                           divider: false) {
-                    HStack(spacing: 10) {
-                        KeyCap(text: state.pushKey.short)
-                        SaydDropdown(
-                            label: "Change",
-                            options: PushKey.allCases.map { DropdownOption(id: "\($0.rawValue)", title: $0.title) },
-                            selected: "\(state.pushKey.rawValue)"
-                        ) { id in
-                            if let code = Int(id), let key = PushKey(rawValue: code) { state.pushKey = key }
-                        }
-                    }
+                           divider: true) {
+                    KeyCap(text: state.pushKey.short)
                 }
+                KeyboardPicker(selection: $state.pushKey, unit: 40, chooseByPressing: false)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
             }
             SettingsGroup(title: "Anywhere") {
                 SettingRow(icon: "hi-lock", title: "Hands-free", sub: "Tap your talk key twice, then talk without holding. Press it again or click Done to finish.") {
@@ -383,7 +418,9 @@ struct SettingsScreen: View {
                               selection: $state.writingMode)
                         .fixedSize()
                     Text(state.writingMode.summary).font(.geist(12)).foregroundStyle(Palette.muted)
-                    if state.writingMode.usesAI && !state.aiAvailable {
+                    if !Account.shared.allows(state.writingMode) {
+                        ProStyleNote(state: state, mode: state.writingMode).padding(.top, 2)
+                    } else if state.writingMode.usesAI && !state.aiAvailable {
                         Text("This style needs an AI model. Set one up in AI and privacy. Until then Sayd uses Instant.")
                             .font(.geist(12))
                             .foregroundStyle(Palette.warnText)
@@ -413,6 +450,16 @@ struct SettingsScreen: View {
                 .buttonStyle(.pointer)
             }
 
+            if !Account.shared.isPro {
+                HStack(spacing: 8) {
+                    ProBadge()
+                    Text("Your own style settings below (tone, length, lists, sign-off) apply with Pro.")
+                        .font(.geist(12))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.leading, 4)
+                .padding(.bottom, -8)
+            }
             StyleEditor(state: state)
         }
     }
@@ -439,7 +486,8 @@ struct SettingsScreen: View {
                 AppIconView(bundleID: bundleID, name: name, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.geist(13, .semibold))
-                    Text(custom == nil ? "Uses your default style" : (custom?.summary ?? ""))
+                    Text(custom == nil ? "Uses your default style"
+                         : (Account.shared.allows(custom!) ? custom!.summary : "\(custom!.shortTitle) is part of Pro. Uses Instant on Free."))
                         .font(.geist(12))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
@@ -449,7 +497,9 @@ struct SettingsScreen: View {
                     label: custom?.shortTitle ?? "Default",
                     icon: (custom ?? state.writingMode).icon,
                     options: [DropdownOption(id: "default", title: "Default (\(state.writingMode.shortTitle))", subtitle: "Follows your default style", icon: "hi-sparkles")]
-                        + WritingMode.allCases.map { DropdownOption(id: $0.rawValue, title: $0.title, subtitle: $0.summary, icon: $0.icon) },
+                        + WritingMode.allCases.map { DropdownOption(id: $0.rawValue, title: $0.title,
+                                                                    subtitle: Account.shared.allows($0) ? $0.summary : "Pro. \($0.summary)",
+                                                                    icon: $0.icon) },
                     selected: custom?.rawValue ?? "default"
                 ) { id in
                     state.appStyles[bundleID] = WritingMode(rawValue: id)
@@ -482,9 +532,7 @@ struct SettingsScreen: View {
                 engineCard(cloud: true)
                 engineCard(cloud: false)
             }
-            if state.cloud.enabled {
-                CloudSettings(cloud: state.cloud)
-            } else {
+            if !state.cloud.enabled {
                 SettingsGroup(title: "On this Mac") {
                     if state.appleAIAvailable {
                         SettingRow(icon: "hi-laptop", title: "Apple AI", sub: "Built into macOS, nothing to download", divider: false) {
@@ -537,7 +585,7 @@ struct SettingsScreen: View {
         case .whisper:
             return WhisperCloud.isReady
                 ? "Whisper large-v3-turbo on Groq. Best with accents, names and fast speech. Apple's engine runs alongside as a backup if the internet drops."
-                : "Needs your Groq key. Pick Fast, choose Groq under Cloud model and save your key. Until then Sayd uses Apple."
+                : "Not connected on this Mac yet, so Sayd uses Apple's engine for now."
         case .apple:
             return "Apple's engine on this Mac. Private and works offline, but weaker with accents and names."
         }
@@ -574,7 +622,8 @@ struct SettingsScreen: View {
         let on = state.cloud.enabled == cloud
         let status: String
         if cloud {
-            status = state.cloud.hasKey(state.cloud.provider) ? state.cloud.label : "Needs your API key"
+            status = !state.cloud.isReady ? "Not connected on this Mac yet"
+                : (developerMode ? state.cloud.label : "Fastest models, about a second")
         } else if state.appleAIAvailable {
             status = "Apple AI, nothing to download"
         } else {
@@ -607,26 +656,57 @@ struct SettingsScreen: View {
         .buttonStyle(.pointer)
     }
 
+    // MARK: Developer (hidden)
+
+    /// Seven quick taps on Version show or hide the Developer pane, like Android's build number.
+    private func tapVersion() {
+        if Date().timeIntervalSince(lastVersionTap) > 2 { versionTaps = 0 }
+        lastVersionTap = Date()
+        versionTaps += 1
+        let left = 7 - versionTaps
+        if left <= 0 {
+            versionTaps = 0
+            withAnimation(.snappy(duration: 0.25)) { developerMode.toggle() }
+            state.flash(developerMode ? "Developer options are on" : "Developer options are hidden")
+        } else if left <= 3 {
+            state.flash("\(left) more \(left == 1 ? "tap" : "taps") to \(developerMode ? "hide" : "show") developer options")
+        }
+    }
+
+    private var developer: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            CloudSettings(cloud: state.cloud)
+            Text("Whisper uses the Groq key. Keys stay in this Mac's Keychain and never ship with the app.")
+                .font(.geist(12))
+                .foregroundStyle(Palette.muted)
+                .padding(.leading, 4)
+                .padding(.top, -12)
+            if Account.isTestMode { AccountTestMode() }
+            SettingsGroup {
+                SettingRow(icon: "hi-close", title: "Hide developer options",
+                           sub: "Tap Version in Plan and account 7 times to bring them back", divider: false) {
+                    Button("Hide") {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            developerMode = false
+                            pane = .account
+                        }
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
+            }
+        }
+    }
+
     // MARK: Plan and account
 
     private var account: some View {
         VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                HugeIcon("hi-crown", size: 22)
-                    .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.12)))
-                Text("Early access").font(.serif(34)).tracking(-0.8)
-                Text("Everything is unlocked while Sayd is in early access. No card needed.")
-                    .font(.geist(13))
-                    .opacity(0.8)
-            }
-            .foregroundStyle(.white)
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.hero))
+            PlanAccountPane(state: state)
 
             SettingsGroup {
                 SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version)") { EmptyView() }
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: tapVersion)
                 SettingRow(icon: "hi-sparkles", title: "Preview celebrations", sub: "Level up, streak, new badge and goal hit, one after another") {
                     Button("Play") { state.previewCelebrations() }
                         .buttonStyle(SecondaryButton())
@@ -918,5 +998,38 @@ struct QwenStatusRow: View {
         case .notDownloaded:
             return qwen.isDownloaded ? "Downloaded, loads when you dictate" : "One download of \(qwen.downloadSize), then it works offline"
         }
+    }
+}
+
+
+/// Shows the sound output in use right now and lets you say whether it's speakers or headphones.
+/// Sayd guesses (AirPods count as headphones, a Bluetooth speaker as speakers), and your choice wins.
+struct OutputKindRow: View {
+    @State private var device: OutputDevice? = OutputDevice.current()
+    @State private var kind: OutputDevice.Kind = .speakers
+    private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        SettingRow(icon: "hi-volume", title: device?.name ?? "No sound output",
+                   sub: "Playing through this now. Sayd treats it as \(kind == .speakers ? "speakers" : "headphones").",
+                   divider: false) {
+            if device != nil {
+                Segmented(options: [(value: OutputDevice.Kind.speakers, label: "Speakers", icon: String?.none),
+                                    (value: OutputDevice.Kind.headphones, label: "Headphones", icon: String?.none)],
+                          selection: Binding(get: { kind }, set: { new in
+                              kind = new
+                              if let uid = device?.uid { OutputDevice.saveKind(new, for: uid) }
+                          }))
+                    .fixedSize()
+            }
+        }
+        .onAppear(perform: refresh)
+        .onReceive(tick) { _ in refresh() }
+    }
+
+    private func refresh() {
+        let now = OutputDevice.current()
+        if now?.uid != device?.uid || device == nil { device = now }
+        if let now { kind = now.isSpeakers ? .speakers : .headphones }
     }
 }

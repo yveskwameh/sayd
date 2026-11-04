@@ -13,9 +13,10 @@ struct SetupView: View {
     @State private var apps: Set<String> = ["Slack", "AI chats", "Email"]
     @State private var newWord = ""
     @State private var axOpened = false
+    @ObservedObject private var account = Account.shared
 
     enum Step: Int, CaseIterable {
-        case welcome, mic, ax, key, engine, rep1, rep2, apps, words, done
+        case welcome, account, mic, ax, key, engine, rep1, rep2, apps, words, done
     }
 
     private struct Phase {
@@ -24,6 +25,7 @@ struct SetupView: View {
     }
 
     private let phases = [
+        Phase(label: "Account", steps: [.account]),
         Phase(label: "Allow", steps: [.mic, .ax]),
         Phase(label: "Set up", steps: [.key, .engine]),
         Phase(label: "Practice", steps: [.rep1, .rep2]),
@@ -34,7 +36,7 @@ struct SetupView: View {
         VStack(spacing: 0) {
             topBar
             Divider().overlay(Palette.line)
-            SaydScroll {
+            SaydScroll(centered: true) {
                 content
                     .frame(maxWidth: 680)
                     .padding(.vertical, 40)
@@ -106,7 +108,7 @@ struct SetupView: View {
     }
 
     private var timeLeft: String {
-        let seconds = [90, 80, 65, 50, 40, 30, 20, 12, 6, 0][step.rawValue]
+        let seconds = [100, 90, 80, 65, 50, 40, 30, 20, 12, 6, 0][step.rawValue]
         return seconds > 0 ? "About \(seconds)s left" : "Done"
     }
 
@@ -140,6 +142,7 @@ struct SetupView: View {
 
     private var blocked: Bool {
         switch step {
+        case .account: return !account.signedIn
         case .mic: return !state.micGranted
         case .ax: return !state.accessibilityGranted
         case .key: return !keyTested
@@ -198,6 +201,11 @@ struct SetupView: View {
     private var content: some View {
         switch step {
         case .welcome: welcome
+        case .account:
+            SignInFlow(onDone: {
+                // A short beat to see "You're signed in", then on to the permissions.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { if step == .account { step = .mic } }
+            })
         case .mic: mic
         case .ax: accessibility
         case .key: key
@@ -393,33 +401,14 @@ struct SetupView: View {
         VStack(spacing: 24) {
             Text("Pick your talk key").font(.serif(40)).tracking(-1)
 
-            Text(state.pushKey.short)
-                .font(.geist(40, .semibold))
-                .padding(.horizontal, 28)
-                .frame(minWidth: 140, minHeight: 96)
-                .background(RoundedRectangle(cornerRadius: 18).fill(keyTested ? Palette.accentSoft : Palette.surface))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(keyTested ? Palette.accent : Palette.line, lineWidth: 2))
-                .shadow(color: .black.opacity(0.08), radius: 0, y: 4)
+            Text("Click a key, or just press the one you want. The green key is the one you hold to talk.")
+                .font(.geist(14))
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 480)
+                .padding(.top, -12)
 
-            HStack(spacing: 8) {
-                ForEach([PushKey.fn, .rightOption, .rightCommand, .rightControl, .leftOption]) { option in
-                    let on = state.pushKey == option
-                    Button {
-                        state.pushKey = option
-                        keyTested = false
-                    } label: {
-                        Text(option.short)
-                            .font(.geist(13, .semibold))
-                            .foregroundStyle(on ? Palette.accentText : Palette.ink)
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(Capsule().fill(on ? Palette.accentSoft : Palette.surface))
-                            .overlay(Capsule().strokeBorder(on ? Palette.accent : Palette.line))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.pointer)
-                }
-            }
+            KeyboardPicker(selection: $state.pushKey, tested: $keyTested)
 
             HStack(spacing: 10) {
                 howTo("hi-keyboard", "Hold to talk")
@@ -429,7 +418,7 @@ struct SetupView: View {
 
             HStack(spacing: 8) {
                 HugeIcon(keyTested ? "hi-check" : "hi-keyboard", size: 16)
-                Text(keyTested ? "Works. Nice." : "Press \(state.pushKey.short) now to test")
+                Text(keyTested ? "Works. Nice." : "Press the green key once to test it")
                     .font(.geist(13, .semibold))
             }
             .foregroundStyle(keyTested ? Palette.accentText : Palette.ink)
@@ -437,13 +426,6 @@ struct SetupView: View {
             .frame(height: 42)
             .background(Capsule().fill(keyTested ? Palette.accentSoft : Palette.sunken))
 
-            if state.pushKey == .fn {
-                Text("Using fn: in System Settings, Keyboard, set \"Press fn key to\" to \"Do Nothing\", so macOS doesn't open its own dictation.")
-                    .font(.geist(12))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 460)
-            }
         }
     }
 
@@ -464,7 +446,7 @@ struct SetupView: View {
             HStack(alignment: .top, spacing: 14) {
                 engineCard(cloud: true, name: "Fast", icon: "hi-cloud", facts: [
                     ("hi-flash", "Polished in about a second"),
-                    ("hi-key", "Uses your own API key for now"),
+                    ("hi-shield", "Only the text is sent, never stored"),
                     ("hi-check", "Nothing to download"),
                 ])
                 engineCard(cloud: false, name: "Private", icon: "hi-laptop", facts: state.appleAIAvailable ? [
@@ -478,7 +460,7 @@ struct SetupView: View {
                 ])
             }
             if state.cloud.enabled && !state.cloud.hasKey(state.cloud.provider) {
-                Text("Add your key in Settings, AI and privacy. Until then Sayd writes with Instant.")
+                Text("Cloud isn't connected on this Mac yet, so Sayd writes with Instant for now.")
                     .font(.geist(12))
                     .foregroundStyle(Palette.warnText)
             }

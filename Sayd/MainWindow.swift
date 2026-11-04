@@ -29,17 +29,21 @@ struct MainWindow: View {
     }
 
     @AppStorage("setupDone") private var setupDone = false
+    @ObservedObject private var account = Account.shared
 
     var body: some View {
         Group {
-            if setupDone {
+            if setupDone && account.signedIn {
                 mainContent
-            } else {
+            } else if !setupDone {
                 SetupView(state: state, finish: {
                     setupDone = true
                     state.page = .home
                 })
                 .frame(minWidth: 1000, minHeight: 680)
+            } else if !account.signedIn {
+                // Signed out (or an install from before accounts): sign in before anything else.
+                SignInScreen().frame(minWidth: 1000, minHeight: 680)
             }
         }
         .background(WindowChrome(headerHeight: 52))
@@ -108,7 +112,17 @@ struct MainWindow: View {
                     .padding(.trailing, 20)
             }
         }
-        .onAppear { state.showNextCelebration() }
+        .overlay {
+            if account.limitSheetShowing {
+                LimitSheet(state: state) { account.limitSheetShowing = false }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: account.limitSheetShowing)
+        .onAppear {
+            account.refreshWeek()
+            state.showNextCelebration()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.showNextCelebration()
         }

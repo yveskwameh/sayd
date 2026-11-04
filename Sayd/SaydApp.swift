@@ -30,9 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Typeface.register()
         AppearanceMode.saved.apply()
+        AudioDucker.shared.recoverAfterCrash()
         state.start()
         watchWindows()
         DockIcon.update()
+    }
+
+    /// Quitting while the sound is lowered for dictation puts it back first.
+    func applicationWillTerminate(_ notification: Notification) {
+        AudioDucker.shared.end()
     }
 
     /// Closing the window never quits Sayd. It keeps listening from the menu bar.
@@ -261,6 +267,11 @@ struct MenuPanel: View {
                     state.settingsPaneRequest = .ai
                     open(.settings)
                 }
+                MenuRow(icon: Account.shared.isPro ? "hi-sparkles" : "hi-crown",
+                        title: Account.shared.isPro ? "Sayd Pro" : "Cloud words", meta: planSummary) {
+                    state.settingsPaneRequest = .account
+                    open(.settings)
+                }
             }
             Divider().overlay(Palette.line).padding(.horizontal, 8).padding(.vertical, 2)
             if let until = state.pausedUntil {
@@ -284,6 +295,14 @@ struct MenuPanel: View {
 
     private var micName: String {
         state.selectedMicrophoneUID.isEmpty ? "Automatic" : state.activeMicrophoneName
+    }
+
+    /// "2,760 left this week", "Private until Monday" or "Unlimited".
+    private var planSummary: String {
+        let account = Account.shared
+        if account.isPro { return "Unlimited" }
+        if account.limitReached { return "Private until Monday" }
+        return "\(account.cloudLeft.formatted()) left this week"
     }
 
     /// "Cloud, 0.8s" style summary: where polishing happens and how long it took lately.

@@ -231,6 +231,9 @@ struct TipModifier: ViewModifier {
                 }
             }
             .simultaneousGesture(TapGesture().onEnded { hoverID += 1; present(nil) })
+            // A view that goes away while hovered (page switch, sheet) never gets a hover exit,
+            // so clear its tip here or it stays on screen.
+            .onDisappear { hoverID += 1; present(nil) }
     }
 }
 

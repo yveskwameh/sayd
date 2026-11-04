@@ -154,6 +154,7 @@ struct OverlayView: View {
             case .some(.downloading): return "downloading"
             case .some(.nothingHeard): return "nothing"
             case .some(.celebrate(let text, _)): return "celebrate-\(text)"
+            case .some(.limitReached): return "limit"
             case .none: return "idle"
             }
         case .listening: return state.handsFree ? "handsfree" : "listening"
@@ -212,11 +213,28 @@ struct OverlayView: View {
         case .pasted(let words, _, let copied):
             HugeIcon("hi-check", size: 18).foregroundStyle(Palette.accentText)
             Text(copied ? "Copied" : "Pasted").font(.geist(13, .semibold)).foregroundStyle(Palette.ink)
-            Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
+            if Account.shared.limitReached {
+                // Free plan, cloud words used up: a small reminder each time you dictate.
+                Button { state.openSettings(.account) } label: {
+                    HStack(spacing: 5) {
+                        HugeIcon("hi-laptop", size: 12)
+                        Text("Private until Monday").font(.geist(11.5, .semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(Palette.accentText)
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(Capsule().fill(Palette.accentSoft))
+                }
+                .buttonStyle(.pointer)
+            } else {
+                Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
+            }
             if !copied {
                 Color.clear.frame(width: 4, height: 1)
                 PillAction(label: "Undo", icon: "hi-undo") { state.undoPaste() }
-                PillAction(label: "Original", icon: "hi-mic") { state.pasteOriginal() }
+                if !Account.shared.limitReached {
+                    PillAction(label: "Original", icon: "hi-mic") { state.pasteOriginal() }
+                }
             }
         case .styleSwitched(let mode, let app):
             HStack(spacing: 4) {
@@ -249,6 +267,10 @@ struct OverlayView: View {
             HugeIcon(icon, size: 18).foregroundStyle(Palette.gold)
             Text(text).font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             HugeIcon("hi-sparkles", size: 15).foregroundStyle(Palette.gold)
+        case .limitReached:
+            HugeIcon("hi-laptop", size: 18).foregroundStyle(Palette.accentText)
+            Text("Private mode until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            PillAction(label: "Upgrade", icon: "hi-sparkles") { state.openSettings(.account) }
         case .nothingHeard:
             HugeIcon("hi-mic", size: 18).foregroundStyle(Palette.muted)
             HStack(spacing: 3) {
@@ -269,6 +291,7 @@ struct OverlayView: View {
     private var ringColor: Color {
         if state.phase == .idle, case .some(.styleSwitched) = state.notice { return Palette.accent }
         if state.phase == .idle, case .some(.celebrate) = state.notice { return Palette.gold }
+        if state.phase == .idle, case .some(.limitReached) = state.notice { return Palette.accent }
         switch state.phase {
         case .listening: return state.handsFree ? Palette.accent : Palette.record
         case .transcribing, .polishing: return Palette.accent
@@ -280,6 +303,7 @@ struct OverlayView: View {
     private var glowColor: Color {
         if state.phase == .idle, case .some(.styleSwitched) = state.notice { return Palette.accent.opacity(0.14) }
         if state.phase == .idle, case .some(.celebrate) = state.notice { return Palette.gold.opacity(0.16) }
+        if state.phase == .idle, case .some(.limitReached) = state.notice { return Palette.accent.opacity(0.14) }
         switch state.phase {
         case .listening: return (state.handsFree ? Palette.accent : Palette.record).opacity(0.14)
         case .transcribing, .polishing: return Palette.accent.opacity(0.14)

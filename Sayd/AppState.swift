@@ -24,6 +24,8 @@ enum PillNotice: Equatable {
     case nothingHeard
     /// A new level, streak, badge or goal, shown in the pill when the window is closed.
     case celebrate(String, icon: String)
+    /// This week's cloud words just ran out: private mode until Monday.
+    case limitReached
 }
 
 /// The last few loudness readings from the mic, newest last. Drives the waveforms.
@@ -128,8 +130,9 @@ final class AppState: ObservableObject {
     /// The style for an app: its own if it has one, otherwise the default.
     func style(for bundleID: String?) -> WritingMode {
         if practicing, let practiceStyle { return practiceStyle }
-        if let bundleID, let style = appStyles[bundleID] { return style }
-        return writingMode
+        let chosen = bundleID.flatMap { appStyles[$0] } ?? writingMode
+        // Polish and Structure are part of Pro. On Free, Sayd writes with Instant.
+        return Account.shared.allows(chosen) ? chosen : .instant
     }
 
     var launchAtLogin: Bool {
@@ -204,7 +207,7 @@ final class AppState: ObservableObject {
         if handsFree && phase == .listening { return true }
         switch notice {
         case .some(.pasted(_, _, let copied)): return !copied
-        case .some(.nothingHeard): return true
+        case .some(.nothingHeard), .some(.limitReached): return true
         default: return false
         }
     }
@@ -432,6 +435,7 @@ final class AppState: ObservableObject {
     var qwen: QwenEngine { writer.qwen }
     var cloud: CloudAI { writer.cloud }
     private var cloudWatcher: AnyCancellable?
+    private var accountWatcher: AnyCancellable?
 
     /// Which model the AI styles use on this Mac.
     var aiEngineName: String {
@@ -485,6 +489,10 @@ final class AppState: ObservableObject {
             self?.objectWillChange.send()
         }
         cloudWatcher = writer.cloud.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // Plan, sign-in and cloud word changes refresh every screen, the menu and the pill.
+        accountWatcher = Account.shared.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         // If you use an AI style and Qwen is already downloaded, load it in the background.
@@ -616,6 +624,11 @@ final class AppState: ObservableObject {
         phase = .listening
         if showPill { overlay.show() }
         playSound("Tink")
+        // Free plan: once this week's 4,000 cloud words are used, everything runs on this Mac until Monday.
+        Account.shared.refreshWeek()
+        let cloudOK = Account.shared.canUseCloud
+        writer.cloudAllowed = cloudOK
+        usedCloud = false
         writer.prewarm(style(for: targetApp?.bundleID))
 
         let micStream: AsyncStream<AVAudioPCMBuffer>
@@ -625,13 +638,16 @@ final class AppState: ObservableObject {
             show(error: "Couldn't start the microphone")
             return
         }
+        // Keep music and videos out of the mic while you talk (Settings, General, While you talk).
+        AudioDucker.shared.begin()
 
         // The audio goes to Apple's engine and, with Whisper on, is also kept for Whisper.
-        let useWhisper = speechChoice == .whisper && WhisperCloud.isReady
+        let useWhisper = speechChoice == .whisper && WhisperCloud.isReady && cloudOK
         let (appleStream, appleInput) = AsyncStream<AVAudioPCMBuffer>.makeStream()
         let audioTask = Task.detached { () -> [Int16] in
             var collector = PCM16Collector()
             for await buffer in micStream {
+                MicLevels.shared.add(buffer)
                 if useWhisper { collector.append(buffer) }
                 appleInput.yield(buffer)
             }
@@ -658,7 +674,10 @@ final class AppState: ObservableObject {
                 if let whisperTask {
                     do {
                         let heard = try await whisperTask.value
-                        if !heard.isEmpty { text = heard }
+                        if !heard.isEmpty {
+                            text = heard
+                            self.usedCloud = true
+                        }
                     } catch is CancellationError {
                     } catch {
                         print("Sayd: Whisper failed, using Apple's words instead:", error)
@@ -674,6 +693,7 @@ final class AppState: ObservableObject {
                     whisperTask?.cancel()
                     if case SpeechError.noAudio = error {
                         self.recorder.stop()
+                        AudioDucker.shared.end()
                         self.handsFree = false
                         self.phase = .idle
                         self.showNotice(.nothingHeard, seconds: 3)
@@ -688,6 +708,7 @@ final class AppState: ObservableObject {
     private func endDictation(commit: Bool) {
         guard phase == .listening else { return }
         recorder.stop()
+        AudioDucker.shared.end()
         lastSpeakSeconds = recordingStartedAt.map { Date().timeIntervalSince($0) }
         recordingStartedAt = nil
         if commit {
@@ -736,6 +757,7 @@ final class AppState: ObservableObject {
             return
         }
 
+        if writer.engine == .cloud { usedCloud = true }
         let engineLabel = aiEngineName
         phase = .polishing
         Task { [weak self] in
@@ -744,7 +766,8 @@ final class AppState: ObservableObject {
             var usedMode = mode
             var usedEngine: String? = engineLabel
             do {
-                let tuning = StyleTuning.load(mode)
+                // Your own style settings are part of Pro.
+                let tuning = Account.shared.isPro ? StyleTuning.load(mode) : StyleTuning.standard(for: mode)
                 let rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
                 // The model can undo dictionary spellings, so apply them again. Then your sign-off, if you set one.
                 final = tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, self.dictionary)))
@@ -783,9 +806,19 @@ final class AppState: ObservableObject {
         }
         lastPaste = (targetAppName, Date())
         addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+        // Count the words toward this week's cloud words. Crossing the limit shows the pill reminder,
+        // and the limit sheet the next time the window is open.
+        if usedCloud && !practicing {
+            usedCloud = false
+            if Account.shared.addCloudWords(Stats.words(text)) {
+                showNotice(.limitReached, seconds: 6)
+            }
+        }
     }
 
     private var releasedAt: Date?
+    /// Whether this dictation used Whisper or cloud polishing, so its words count toward the weekly cloud words.
+    private var usedCloud = false
     private var speechDoneAt: Date?
 
     private func zip2(_ a: Date?, _ b: Date?) -> (Date, Date)? {
@@ -949,6 +982,7 @@ final class AppState: ObservableObject {
 
     private func show(error message: String, seconds: Double = 2.5) {
         recorder.stop()
+        AudioDucker.shared.end()
         handsFree = false
         waitingForSecondTap = false
         phase = .error(message)
