@@ -13,7 +13,7 @@ crons = ["17 3 * * *"]
 binding = "DB"
 database_name = "sayd"
 # Filled in after `npx wrangler d1 create sayd` (SETUP.md, step 2). Not a secret.
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "45ded836-2268-4052-bfc2-af9ef0a29be4"
 migrations_dir = "migrations"
 
 [observability]
@@ -26,9 +26,9 @@ DEFAULT_MODEL = "openai/gpt-oss-20b"
 PRO_PROVIDER = "groq"
 PRO_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
-EMAIL_FROM = "Sayd <signin@getsayd.xyz>"
+EMAIL_FROM = "getsayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
-GOOGLE_CLIENT_IDS = ""
+GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
 # Paddle price ids, once Paddle is set up.
 PADDLE_PRICE_MONTHLY = ""
 PADDLE_PRICE_YEARLY = ""
