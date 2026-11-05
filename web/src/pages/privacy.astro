@@ -27,8 +27,8 @@ const mail = `mailto:${LEGAL.email}`;
 
   <h2>What happens to what you say</h2>
   <ul>
-    <li><b>On your Mac (the default):</b> Sayd uses Apple's speech engine, which runs on your Mac, and an AI model that also runs on your Mac, so your audio never leaves it. The on-device AI model is downloaded once from Hugging Face.</li>
-    <li><b>With Fast:</b> your audio, and the text to be tidied, are sent through Sayd's server to our AI providers, Groq and Cerebras, which turn them into text and return the result. Pro's writing runs on Cerebras when it is available. If they can't be reached, Cloudflare Workers AI does the same job as a backup, without keeping the data. Sayd's server keeps none of it. The provider processes the request under its own terms and privacy policy.</li>
+    <li><b>On your Mac (the default):</b> Sayd uses Apple's speech engine, which runs on your Mac, and an AI model that also runs on your Mac, so your audio never leaves it. The on-device AI model is downloaded once from a public AI model library.</li>
+    <li><b>With Fast:</b> your audio, and the text to be tidied, are sent through Sayd's server to our AI speech and language providers, which turn them into text and return the result. Pro's writing may use a faster provider. If one can't be reached, a backup provider does the same job, without keeping the data. Sayd's server keeps none of it. The provider processes the request under its own terms and privacy policy.</li>
     <li><b>Your history</b> of dictations, your Dictionary, writing styles, summaries and settings are stored only on your Mac. You can clear your history any time in Settings, AI and privacy.</li>
     <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your Mac.</li>
   </ul>
@@ -37,14 +37,14 @@ const mail = `mailto:${LEGAL.email}`;
   <p>Only with companies that help us run Sayd, and only what each one needs:</p>
   <ul>
     <li><b>Our online reseller and its payment processors</b>, which handle checkout, payments, tax, receipts and refunds (see Payments below).</li>
-    <li><b>Cloudflare</b>, which hosts Sayd's server and database and forwards email sent to {LEGAL.email}.</li>
-    <li><b>Groq and Cerebras</b>, our AI providers, and <b>Cloudflare Workers AI</b> as the backup, which process audio and text when you use Fast. If we add or change a provider, we will update this list.</li>
+    <li><b>Our cloud hosting provider</b> (USA), which runs Sayd's server and database, protects it from attacks and forwards email sent to {LEGAL.email}.</li>
+    <li><b>Our AI speech and language providers</b> (USA), which turn audio into text and tidy it when you use Fast, without keeping it. If we add a new kind of provider, we will update this list.</li>
     <li><b>Google</b>, when you choose to sign in with Google.</li>
-    <li><b>Resend</b>, which delivers Sayd's emails. We don't send newsletters or marketing emails.</li>
-    <li><b>Hugging Face</b>, which sees the download request when the on-device model is downloaded.</li>
+    <li><b>Our email delivery provider</b> (USA), which sends sign-in codes and account emails. We don't send newsletters or marketing emails.</li>
+    <li><b>A public AI model library</b>, which sees the download request when the on-device model is downloaded.</li>
     <li>Professional advisers and authorities, only where the law requires it.</li>
   </ul>
-  <p>We never sell personal data and we don't share it for advertising.</p>
+  <p>We never sell personal data and we don't share it for advertising. To get the names of the companies that process your data, email <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>Payments</h2>
   <p>Sayd is sold through an authorised online reseller, which acts as the Merchant of Record for every order. The reseller runs the checkout, takes the payment, charges any sales tax or VAT, sends receipts and handles refunds. Card payments are processed by independent payment processors certified to the Payment Card Industry Data Security Standard (PCI DSS).</p>
@@ -58,7 +58,7 @@ const mail = `mailto:${LEGAL.email}`;
   <p>The reseller is shown on the checkout page and on your receipt. To find out exactly which companies hold your payment data, email <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>Technical logs</h2>
-  <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. They never include what you said or wrote. Cloudflare may process your IP address to keep the service secure.</p>
+  <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. They never include what you said or wrote. Our hosting provider may process your IP address to keep the service secure.</p>
 
   <h2>International transfers</h2>
   <p>Our providers may process data in the United States and other countries. Where the law requires it, transfers are protected by safeguards such as the European Commission's Standard Contractual Clauses or the UK's International Data Transfer Addendum.</p>
