@@ -229,6 +229,14 @@ await polarSend({ type: "order.paid", data: { id: "ord_1", status: "paid", produ
 check("Polar: the place number stays the same if the event comes twice", (await call("GET", "/v1/me", { token })).json?.plan?.founderSeat === seatPlan?.founderSeat);
 await polarSend({ type: "order.refunded", data: { id: "ord_1", status: "refunded", product_id: FOUNDER, customer: { external_id: userId } } });
 check("Polar: a refunded founding purchase gives the place back", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
+// A refunded Pro payment goes back to Free straight away.
+await polarSend({ type: "subscription.active", data: { ...subActive.data, id: "sub_3" } });
+check("Polar: Pro again before the refund test", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "pro");
+const partial = await polarSend({ type: "order.refunded", data: { id: "ord_2", status: "partially_refunded", product_id: MONTHLY, subscription_id: "sub_3", customer: { external_id: userId } } });
+check("Polar: a partial refund keeps Pro", partial.json?.outcome === "ignored" && (await call("GET", "/v1/me", { token })).json?.plan?.plan === "pro", JSON.stringify(partial.json));
+const refunded = await polarSend({ type: "order.refunded", data: { id: "ord_2", status: "refunded", product_id: MONTHLY, subscription_id: "sub_3", customer: { external_id: userId } } });
+const afterRefund = (await call("GET", "/v1/me", { token })).json?.plan;
+check("Polar: a refunded Pro payment goes back to Free", refunded.json?.outcome === "free" && afterRefund?.plan === "free" && afterRefund?.renewsAt === null, JSON.stringify(afterRefund));
 check("checkout without a Polar token says it opens soon", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "monthly" } })).status === 503);
 check("resume with nothing scheduled is refused", (await call("POST", "/v1/billing/resume", { token })).status === 409);
 

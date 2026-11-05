@@ -196,6 +196,18 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
     return "free";
   }
 
+  // A fully refunded Pro payment ends Pro straight away (Refunds policy) and stops the subscription,
+  // because a refund in Polar leaves it running and it would charge again. Partial refunds change nothing.
+  if (event.type === "order.refunded" && d.status === "refunded" && d.subscription_id) {
+    if (env.POLAR_ACCESS_TOKEN) await cancelSubscriptionNow(env, d.subscription_id);
+    const ended = await env.DB.prepare(
+      "UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'free' END, renews_at = NULL, ends_at = NULL WHERE id = ? AND subscription_id = ?"
+    )
+      .bind(userId, d.subscription_id)
+      .run();
+    return ended.meta.changes ? "free" : "ignored: other subscription";
+  }
+
   if (event.type.startsWith("subscription.")) {
     const status = d.status;
     // past_due keeps Pro while Polar retries the payment; Polar ends the subscription if the retries fail.
