@@ -1,0 +1,38 @@
+---
+// Where Polar sends the buyer after paying (the success_url the backend sets on every checkout, and the checkout
+// links in the Polar dashboard): https://getsayd.xyz/checkout/success?checkout_id=<id>. The plan itself is switched
+// on by Polar's webhook to the backend; this page only thanks the buyer and hands them back to the app.
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Thank you: Sayd" description="Your Sayd purchase went through." noindex>
+  <main class="co">
+    <div class="card">
+      <p class="logo"><img class="lg light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" /><img class="lg dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" /></p>
+      <div class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></div>
+      <h1>You're all set</h1>
+      <p>Thank you for backing Sayd. Your new plan switches on in a few seconds, and Sayd on your Mac picks it up on its own.</p>
+      <a class="btn" href="sayd://upgraded">Back to Sayd</a>
+      <p class="note">Your receipt is on its way to your email. You can close this tab.</p>
+    </div>
+  </main>
+  <script is:inline>
+    // Bring Sayd forward once, a moment after the page shows. The button does the same if the browser blocks it.
+    setTimeout(() => { location.href = 'sayd://upgraded'; }, 1200);
+  </script>
+</Base>
+
+<style>
+  .co { min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 24px var(--gutter); box-sizing: border-box; }
+  .card { width: 100%; max-width: 440px; box-sizing: border-box; background: var(--surface, var(--bg)); border: 1px solid var(--line); border-radius: 20px; padding: 36px 28px; text-align: center; }
+  .logo { margin: 0 0 22px; display: flex; justify-content: center; }
+  .lg { height: 26px; width: auto; display: block; }
+  .lg.dark { display: none; }
+  :global([data-theme='dark']) .lg.light { display: none; }
+  :global([data-theme='dark']) .lg.dark { display: block; }
+  h1 { margin: 0 0 10px; font: 400 32px/1.1 var(--serif); letter-spacing: -0.03em; }
+  p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .note { margin-top: 14px; font-size: 13px; }
+  .badge { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 16px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-text); }
+  .btn { display: inline-flex; align-items: center; height: 48px; margin-top: 22px; padding: 0 22px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 15px/1 var(--sans); text-decoration: none; }
+  .btn:hover { background: var(--accent); }
+</style>

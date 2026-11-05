@@ -1,5 +1,5 @@
 // Sayd's prices for the whole website. Change a number here and every section that shows it updates.
-// The Mac app and Paddle keep their own prices; keep them in step with this file (see the Project doc
+// The Mac app and Polar keep their own prices; keep them in step with this file (see the Project doc
 // claude/sayd-decisions.md, "Plans and money").
 export const PRICING = {
   currency: '$',

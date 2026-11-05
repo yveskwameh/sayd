@@ -18,7 +18,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>how you signed in (Google or an email code);</li>
     <li>your plan (Free, Pro or Founding);</li>
     <li>your billing (monthly or yearly) and your renewal date;</li>
-    <li>your customer and subscription IDs from Paddle;</li>
+    <li>your subscription ID from Polar;</li>
     <li>how many cloud words you used each week (the count, never the words);</li>
     <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use.</li>
   </ul>
@@ -36,7 +36,7 @@ const mail = `mailto:${LEGAL.email}`;
   <h2>Who we share data with</h2>
   <p>Only with companies that help us run Sayd, and only what each one needs:</p>
   <ul>
-    <li><b>Paddle.com</b>, our reseller and Merchant of Record, which handles checkout, payments, tax, receipts and refunds. Paddle collects your payment details itself under <a href="https://www.paddle.com/legal/privacy" rel="noopener">its own privacy policy</a>.</li>
+    <li><b>Polar Software, Inc.</b> ("Polar"), our reseller and Merchant of Record, which handles checkout, payments, tax, receipts and refunds. We share your Sayd account ID, email address and name with Polar so your purchase is linked to your account. Polar collects your payment details itself under <a href="https://polar.sh/legal/privacy-policy" rel="noopener">its own privacy policy</a>, and uses Stripe to process cards.</li>
     <li><b>Cloudflare</b>, which hosts Sayd's server and database and forwards email sent to {LEGAL.email}.</li>
     <li><b>Groq and Cerebras</b>, our AI providers, and <b>Cloudflare Workers AI</b> as the backup, which process audio and text when you use Fast. If we add or change a provider, we will update this list.</li>
     <li><b>Google</b>, when you choose to sign in with Google.</li>
@@ -55,7 +55,7 @@ const mail = `mailto:${LEGAL.email}`;
   <h2>How long we keep it</h2>
   <ul>
     <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account), which erases it straight away, or email <a href={mail}>{LEGAL.email}</a> from your account's email address and we erase it within 30 days. Deleting cancels any Pro subscription first, so you aren't charged again.</li>
-    <li>Billing records: kept by Paddle for as long as tax law requires.</li>
+    <li>Billing records: kept by Polar for as long as tax law requires.</li>
     <li>Emails to us: up to two years after the conversation ends.</li>
     <li>Audio and text from Fast: not kept.</li>
   </ul>
@@ -67,7 +67,7 @@ const mail = `mailto:${LEGAL.email}`;
   <p>Data is encrypted in transit, access to our systems is limited and protected, and keys are kept in secure stores rather than in code. Nothing is perfectly secure, so we keep as little as we can.</p>
 
   <h2>Cookies</h2>
-  <p>This website doesn't use advertising or tracking cookies. The pages Paddle opens for checkout may use cookies needed to take the payment.</p>
+  <p>This website doesn't use advertising or tracking cookies. The checkout pages Polar runs may use cookies needed to take the payment.</p>
 
   <h2>Children</h2>
   <p>Sayd is not meant for anyone under 16.</p>
