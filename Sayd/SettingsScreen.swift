@@ -747,7 +747,7 @@ struct SettingsScreen: View {
                 }
                 SettingRow(icon: "hi-mail", title: "Send feedback", sub: "Tell us what to fix or add", divider: false) {
                     Button("Write") {
-                        if let url = URL(string: "mailto:hello@yveskwameh.com?subject=Sayd%20feedback%20(\(AppInfo.version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))") {
+                        if let url = URL(string: "mailto:hello@getsayd.xyz?subject=Sayd%20feedback%20(\(AppInfo.version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))") {
                             NSWorkspace.shared.open(url)
                         }
                     }
