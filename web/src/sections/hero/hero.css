@@ -1,0 +1,52 @@
+/* Final hero: the pieces of the lab's shared styles that this hero uses. */
+
+/* Placeholder nav, the same in every option so only the hero changes */
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 52px; padding: 0 24px; border-radius: 999px; border: 0; font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; transition: transform .25s var(--ease), box-shadow .25s var(--ease), background .2s; -webkit-tap-highlight-color: transparent; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn-primary { background: var(--ink); color: var(--bg); }
+.btn-primary:hover { transform: translateY(-2px); background: var(--accent); }
+.btn-primary:active { transform: translateY(0) scale(.98); }
+.btn-small { height: 40px; padding: 0 16px; font-size: 14px; }
+.btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn-ghost:hover { border-color: var(--ink); }
+.cta-note { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+
+
+.h2 { position: relative; overflow: clip; padding-bottom: clamp(56px, 8vw, 104px); }
+.h2 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+.h2[data-touch='1'] .desk-only { display: none !important; }
+.h2[data-touch='0'] .touch-only { display: none !important; }
+
+/* Shared controls */
+.ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.ctl-apps { display: flex; align-items: center; gap: 8px; }
+.ctl-app { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); transition: border-color .2s, color .2s, background .2s, transform .15s var(--ease); }
+.ctl-app svg { width: 22px; height: 22px; }
+.ctl-app:hover { color: var(--ink); border-color: var(--ink); }
+.ctl-app:active { transform: scale(.95); }
+.ctl-app[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); background: var(--soft); }
+/* Real logos come as their own tiles. Inactive ones sit back in grey; the active one is in full colour with only a faint hairline, so it never shouts. */
+.ctl-apps:has(.has-logo) { gap: 6px; }
+.ctl-app.has-logo { width: 34px; height: 34px; border-color: transparent; background: none; border-radius: 9px; }
+.ctl-app.has-logo img { width: 28px; height: 28px; border-radius: 7px; filter: grayscale(1); opacity: .5; transition: filter .2s, opacity .2s; }
+.ctl-app.has-logo:hover { border-color: transparent; }
+.ctl-app.has-logo:hover img, .ctl-app.has-logo[aria-pressed='true'] img { filter: none; opacity: 1; }
+.ctl-app.has-logo[aria-pressed='true'] { border-color: var(--line); background: none; }
+.ctl-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); min-height: 1.5em; }
+@media (max-width: 640px) {
+  .ctl { flex-direction: column-reverse; align-items: stretch; }
+}
+
+/* Shared copy block */
+.h2 .sub { font-size: 18px; line-height: 1.6; color: var(--muted); margin: 0; max-width: 36ch; }
+.h2 .cta-note { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+
+/* Dark mode: the logo tiles are white, so greying them out turns them into grey blocks.
+   Keep their colour, dim the ones not in use, and mark the active one with a small green dot. */
+:root[data-theme='dark'] .ctl-app.has-logo img { filter: none; opacity: .72; }
+:root[data-theme='dark'] .ctl-app.has-logo:hover img,
+:root[data-theme='dark'] .ctl-app.has-logo[aria-pressed='true'] img { opacity: 1; }
+:root[data-theme='dark'] .ctl-app.has-logo[aria-pressed='true'] { border-color: transparent; }
+.ctl-app.has-logo { position: relative; }
+:root[data-theme='dark'] .ctl-app.has-logo[aria-pressed='true']::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }

@@ -1,0 +1,77 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { LEGAL } from '../data/legal';
+const mail = `mailto:${LEGAL.email}`;
+---
+<Legal title="Privacy policy: Sayd" description="What Sayd collects, why, who it shares it with and your rights. Sayd keeps nothing you say." heading="Privacy policy">
+  <div class="box">
+    <p><b>The short version.</b> Sayd never keeps your audio or the text it writes. On your Mac, nothing you say leaves it. With Fast, your words pass through Sayd's servers to be written and are deleted straight away. We keep only what we need to run your account, listed below. We never sell your data or use it for ads.</p>
+  </div>
+
+  <h2>Who we are</h2>
+  <p>Sayd is run by {LEGAL.name}, trading as {LEGAL.trading} ("we"). We are responsible for (the controller of) the personal data described here.{LEGAL.address ? <> Postal address: {LEGAL.address}.</> : <> Postal address: available on request from {LEGAL.email}.</>} Privacy questions and requests: <a href={mail}>{LEGAL.email}</a>.</p>
+
+  <h2>What Sayd's server stores</h2>
+  <p>Exactly this, and nothing else:</p>
+  <ul>
+    <li>your email address and your name;</li>
+    <li>how you signed in (Google or an email code);</li>
+    <li>your plan (Free, Pro or Founding);</li>
+    <li>your billing (monthly or yearly) and your renewal date;</li>
+    <li>your customer and subscription IDs from Paddle;</li>
+    <li>how many cloud words you used each week (the count, never the words);</li>
+    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use.</li>
+  </ul>
+  <p>The server never stores your audio or your text. If you sign in with Google, Google shares your name and email address with us, and we don't ask for anything else. We never see or store your card details.</p>
+  <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
+
+  <h2>What happens to what you say</h2>
+  <ul>
+    <li><b>On your Mac (the default):</b> Sayd uses Apple's speech engine, which runs on your Mac, and an AI model that also runs on your Mac, so your audio never leaves it. The on-device AI model is downloaded once from Hugging Face.</li>
+    <li><b>With Fast:</b> your audio, and the text to be tidied, are sent through Sayd's server to our AI providers, Groq and Cerebras, which turn them into text and return the result. Pro's writing runs on Cerebras when it is available. If they can't be reached, Cloudflare Workers AI does the same job as a backup, without keeping the data. Sayd's server keeps none of it. The provider processes the request under its own terms and privacy policy.</li>
+    <li><b>Your history</b> of dictations, your Dictionary, writing styles, summaries and settings are stored only on your Mac. You can clear your history any time in Settings, AI and privacy.</li>
+    <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your Mac.</li>
+  </ul>
+
+  <h2>Who we share data with</h2>
+  <p>Only with companies that help us run Sayd, and only what each one needs:</p>
+  <ul>
+    <li><b>Paddle.com</b>, our reseller and Merchant of Record, which handles checkout, payments, tax, receipts and refunds. Paddle collects your payment details itself under <a href="https://www.paddle.com/legal/privacy" rel="noopener">its own privacy policy</a>.</li>
+    <li><b>Cloudflare</b>, which hosts Sayd's server and database and forwards email sent to {LEGAL.email}.</li>
+    <li><b>Groq and Cerebras</b>, our AI providers, and <b>Cloudflare Workers AI</b> as the backup, which process audio and text when you use Fast. If we add or change a provider, we will update this list.</li>
+    <li><b>Google</b>, when you choose to sign in with Google.</li>
+    <li><b>Resend</b>, which delivers Sayd's emails. We don't send newsletters or marketing emails.</li>
+    <li><b>Hugging Face</b>, which sees the download request when the on-device model is downloaded.</li>
+    <li>Professional advisers and authorities, only where the law requires it.</li>
+  </ul>
+  <p>We never sell personal data and we don't share it for advertising.</p>
+
+  <h2>Technical logs</h2>
+  <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. They never include what you said or wrote. Cloudflare may process your IP address to keep the service secure.</p>
+
+  <h2>International transfers</h2>
+  <p>Our providers may process data in the United States and other countries. Where the law requires it, transfers are protected by safeguards such as the European Commission's Standard Contractual Clauses or the UK's International Data Transfer Addendum.</p>
+
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account), which erases it straight away, or email <a href={mail}>{LEGAL.email}</a> from your account's email address and we erase it within 30 days. Deleting cancels any Pro subscription first, so you aren't charged again.</li>
+    <li>Billing records: kept by Paddle for as long as tax law requires.</li>
+    <li>Emails to us: up to two years after the conversation ends.</li>
+    <li>Audio and text from Fast: not kept.</li>
+  </ul>
+
+  <h2>Your rights</h2>
+  <p>You can ask us to show you the personal data we hold about you, correct it, delete it, give you a copy to take elsewhere, or stop or limit using it. Where we rely on consent you can withdraw it at any time. Write to <a href={mail}>{LEGAL.email}</a> and we will reply within one month. You can also complain to the data protection authority where you live.</p>
+
+  <h2>Security</h2>
+  <p>Data is encrypted in transit, access to our systems is limited and protected, and keys are kept in secure stores rather than in code. Nothing is perfectly secure, so we keep as little as we can.</p>
+
+  <h2>Cookies</h2>
+  <p>This website doesn't use advertising or tracking cookies. The pages Paddle opens for checkout may use cookies needed to take the payment.</p>
+
+  <h2>Children</h2>
+  <p>Sayd is not meant for anyone under 16.</p>
+
+  <h2>Changes</h2>
+  <p>If we change this policy we will update the date at the top, and tell you by email if the change is important.</p>
+</Legal>

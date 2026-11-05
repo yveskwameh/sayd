@@ -1,0 +1,13 @@
+{
+  "name": "Sayd",
+  "short_name": "Sayd",
+  "description": "AI dictation for Mac.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#FFFFFF",
+  "theme_color": "#14804A",
+  "icons": [
+    { "src": "/icons/sayd-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/sayd-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

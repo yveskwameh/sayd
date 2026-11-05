@@ -1,0 +1,32 @@
+// What changed in Sayd, newest first, written for people who use it (from the app's commit history).
+// Add an entry at the top for each release. Tags: new, better, fixed.
+export type Tag = 'new' | 'better' | 'fixed';
+export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
+  {
+    date: '5 November 2026',
+    title: 'Plans, payments and your own talk key',
+    items: [
+      { tag: 'new', text: 'Pro and Founding member plans, with checkout in your browser and a 30-day money-back guarantee.' },
+      { tag: 'new', text: 'Pick any key or combination as your talk key. Sayd tells you if macOS or another app already uses it.' },
+      { tag: 'new', text: 'Emails when you join, start Pro, become a founding member and before a yearly plan renews.' },
+      { tag: 'new', text: 'Priority speed: Pro uses the fastest cloud models.' },
+      { tag: 'better', text: 'Google sign-in opens in your default browser, whichever one you use.' },
+      { tag: 'better', text: 'New email accounts are asked for a name, and you can change yours any time in Plan and account.' },
+      { tag: 'better', text: 'A flat evergreen app icon.' },
+      { tag: 'better', text: 'Send feedback now goes to hello@getsayd.xyz.' },
+    ],
+  },
+  {
+    date: '4 November 2026',
+    version: '0.1.0',
+    title: 'The first build',
+    items: [
+      { tag: 'new', text: 'Hold your talk key, talk in any app, and Sayd writes what you meant: filler out, punctuation in.' },
+      { tag: 'new', text: 'Writing styles for each app, and Pidgin to English.' },
+      { tag: 'new', text: 'Accounts with Google or an email code, a free plan with 4,000 cloud words a week, and private mode on your Mac.' },
+      { tag: 'new', text: 'Your week in brief: an AI summary of what you dictated, with the to-dos you mentioned (Pro).' },
+      { tag: 'new', text: 'Music and videos get quieter while you talk, so they stay out of your text.' },
+      { tag: 'new', text: 'A drawn keyboard to choose your talk key in setup and Settings.' },
+    ],
+  },
+];

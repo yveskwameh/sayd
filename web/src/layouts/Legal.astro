@@ -1,0 +1,34 @@
+---
+// Privacy, Terms and Refunds: the site nav and footer around one readable column of text.
+import Site from './Site.astro';
+import { LEGAL } from '../data/legal';
+import { breadcrumbs } from '../data/seo';
+interface Props { title: string; description: string; heading: string }
+const { title, description, heading } = Astro.props;
+const path = Astro.url.pathname.replace(/\.html$/, '');
+---
+<Site title={title} description={description} schema={breadcrumbs([{ name: heading, path }])}>
+  <article class="legal">
+    <header>
+      <h1>{heading}</h1>
+      <p class="upd">Last updated {LEGAL.updated}</p>
+    </header>
+    <div class="body"><slot /></div>
+  </article>
+</Site>
+
+<style>
+  .legal { max-width: 720px; margin: 0 auto; padding: clamp(40px, 7vw, 96px) var(--gutter) clamp(64px, 8vw, 120px); }
+  header { padding-bottom: 28px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font: 400 clamp(40px, 6vw, 72px)/1 var(--serif); letter-spacing: -0.035em; }
+  .upd { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  .body { font-size: 16px; line-height: 1.7; }
+  .body :global(h2) { margin: 40px 0 10px; font: 600 19px/1.35 var(--sans); }
+  .body :global(p), .body :global(ul) { margin: 0 0 14px; }
+  .body :global(ul) { padding-left: 20px; }
+  .body :global(li) { margin-bottom: 6px; }
+  .body :global(a) { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .body :global(a:hover) { text-decoration-color: var(--accent); }
+  .body :global(.box) { margin: 24px 0; padding: 18px 20px; border-radius: 16px; background: var(--soft); }
+  .body :global(.box p:last-child) { margin-bottom: 0; }
+</style>

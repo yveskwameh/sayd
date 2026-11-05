@@ -1,0 +1,183 @@
+---
+// Home page section 5, "How it compares" (Yves chose option C, The offer, 5 Nov 2026).
+// A grid of ticks for the three points people weigh (Sayd is the only one with all three, and every "no"
+// shows its honest reason), a year of each paid plan as a bar, the facts line under the grid, then the
+// offer card written with Hormozi's value equation, with the 30-day money-back guarantee.
+// Facts: data.ts (review every quarter). Prices: web/src/data/pricing.ts.
+import '../motion/motion.css';
+import { UPDATED, POINTS, SHORT, MATRIX, OFFER } from './data';
+---
+<section class="cmp-sec" id="compare" data-cmp>
+  <div class="wrap">
+    <h2>How Sayd<br />compares.</h2>
+
+      <div class="offer-wrap" data-offer>
+        <div class="mx-col">
+        <div class="mx" role="table" aria-label="Sayd compared with Wispr Flow, Superwhisper and Apple Dictation">
+          <div class="mx-row mx-head" role="row">
+            <span role="columnheader"></span>
+            {POINTS.map((p) => <span class="mx-h" role="columnheader">{p}</span>)}
+            <span class="mx-h" role="columnheader">A year of the paid plan</span>
+          </div>
+          {MATRIX.map((m) => (
+            <div class:list={['mx-row', { us: m.id === 'sayd' }]} role="row" data-mrow>
+              <span class="mx-name" role="rowheader">{m.name}{m.id === 'sayd' && <em class="stamp" data-stamp>The only one with all three</em>}</span>
+              {m.marks.map(([yes, why], k) => (
+                <span class:list={['mk', yes ? 'yes' : 'no']} role="cell" data-mk={k}>
+                  <i aria-hidden="true">{yes
+                    ? <svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" /></svg>
+                    : <svg viewBox="0 0 20 20"><path d="M6.5 10h7" /></svg>}</i>
+                  <span class="mk-t"><span class="mk-lab">{SHORT[k]}</span><span class="sr">{yes ? 'Yes' : 'No'}</span>{why && <span class="mk-why">{why}</span>}</span>
+                </span>
+              ))}
+              <span class="mx-price" role="cell" data-v={m.yearly}>
+                <span class="mx-track"><i></i></span>
+                <b data-num>{m.yearly ? `$${m.yearly}` : 'Free'}</b>{m.yearly > 0 && <span class="per"> a year</span>}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p class="facts">Facts from each app's own site, checked in <b>{UPDATED}</b>. Full comparisons: <a href="/vs/wispr-flow">Wispr Flow</a>, <a href="/vs/superwhisper">Superwhisper</a> and <a href="/vs/apple-dictation">Apple Dictation</a>.</p>
+        </div>
+
+        <aside class="deal" data-deal>
+          <h3>{OFFER.title}</h3>
+          <ul>
+            {OFFER.free.map((f) => <li data-item><i aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" /></svg></i>{f}</li>)}
+          </ul>
+          <p class="d-pro" data-item>{OFFER.pro}</p>
+          <p class="d-found" data-item><b>{OFFER.founding}</b> <span>{OFFER.anchor}</span></p>
+          <p class="d-guar" data-item><i aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 2.5l6 2.2v4.6c0 3.9-2.6 6.9-6 8.2-3.4-1.3-6-4.3-6-8.2V4.7l6-2.2z" /><path d="M7.4 10l1.9 1.9 3.4-3.6" /></svg></i><span>{OFFER.guarantee}</span></p>
+          <a class="d-btn" href="/download" data-item>Download free for Mac</a>
+        </aside>
+      </div>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .cmp-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(40px, 4.5vw, 80px) 0; }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0 0 clamp(24px, 3vw, 40px); }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  /* The facts line sits under the grid (Yves, 5 Nov 2026). */
+  .facts { margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); max-width: 52ch; }
+  .facts b { font-weight: 600; color: var(--ink); }
+  .facts a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; text-decoration-color: var(--line); }
+  .facts a:hover { text-decoration-color: var(--accent); }
+
+  /* C, round 2. The key points, then the offer */
+  .offer-wrap { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
+  .mx { border-top: 1.5px solid var(--ink); }
+  .mx-row { display: grid; grid-template-columns: minmax(118px, 1.05fr) repeat(3, minmax(0, 1fr)) minmax(96px, .95fr); column-gap: 12px; align-items: center; padding: 14px 10px; border-bottom: 1px solid var(--line); border-radius: 10px; transition: background .5s; }
+  .mx-head { padding-top: 12px; padding-bottom: 10px; align-items: end; border-radius: 0; }
+  .mx-h { font: 600 12px/1.3 var(--sans); color: var(--muted); }
+  .mx-name { position: relative; font: 600 15px/1.2 var(--sans); }
+  .us .mx-name { color: var(--accent-text); }
+  .mx-row.us.lit { background: var(--accent-soft); }
+  .stamp { display: block; margin-top: 6px; font: 600 11px/1.2 var(--sans); font-style: normal; color: var(--accent-text); opacity: 0; transform: translateY(4px); transition: opacity .4s, transform .4s var(--ease); }
+  .lit .stamp { opacity: 1; transform: none; }
+  .mk { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+  .mk i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; transform: scale(.4); opacity: 0; transition: transform .45s var(--ease), opacity .3s; }
+  .mk.on i { transform: none; opacity: 1; }
+  .mk svg { width: 16px; height: 16px; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .mk.yes i { background: var(--accent); }
+  .mk.yes svg { stroke: var(--bg); }
+  .mk.no i { border: 1.5px solid var(--line); }
+  .mk.no svg { stroke: var(--muted); }
+  .mk-t { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; min-width: 0; }
+  .mk-lab { display: none; font: 600 12px/1.2 var(--sans); }
+  .mk-why { font-size: 12px; line-height: 1.3; color: var(--muted); opacity: 0; transition: opacity .4s .15s; }
+  .mk.on .mk-why { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mx-price { display: flex; flex-direction: column; gap: 6px; }
+  .mx-price b { font: 600 15px/1 var(--sans); font-variant-numeric: tabular-nums; }
+  .per { display: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .us .mx-price b { color: var(--accent-text); }
+  .mx-track { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+  .mx-track i { display: block; height: 100%; width: 0; background: var(--muted); opacity: .4; border-radius: inherit; transition: width 1s var(--ease); }
+  .us .mx-track i { background: var(--accent); opacity: 1; }
+
+  .deal { border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 18px 20px 20px; background: var(--bg); }
+  .deal h3 { text-wrap: balance; margin: 0 0 12px; font: 400 clamp(22px, 2vw, 28px)/1.15 var(--serif); letter-spacing: -0.015em; }
+  .deal ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .deal li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+  .deal li i { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+  .deal li svg { width: 13px; height: 13px; fill: none; stroke: var(--bg); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .d-pro { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--muted); }
+  .d-found { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; line-height: 1.5; }
+  .d-found b { color: var(--accent-text); font-weight: 600; }
+  .d-found span { color: var(--muted); }
+  .d-guar { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; font-size: 14px; line-height: 1.45; font-weight: 600; }
+  .d-guar i { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+  .d-guar svg { width: 24px; height: 24px; fill: none; stroke: var(--accent-text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .d-btn { display: flex; align-items: center; justify-content: center; height: 48px; margin-top: 12px; border-radius: 12px; background: var(--accent); color: #fff; font: 600 16px/1 var(--sans); text-decoration: none; }
+  [data-theme='dark'] .d-btn { color: #06120B; }
+  .deal [data-item] { opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .4s var(--ease); }
+  .deal [data-item].on { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .offer-wrap { grid-template-columns: 1fr; }
+    .deal { max-width: 560px; }
+  }
+  @media (max-width: 700px) {
+    .cmp-sec { padding: 40px 0 48px; }
+    .mx-head { display: none; }
+    .mx-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; padding: 14px 10px; align-items: start; }
+    .mx-name { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .stamp { margin-top: 0; }
+    .mk { flex-direction: column; gap: 6px; }
+    .mk-t { padding-top: 0; }
+    .mk-lab { display: block; }
+    .mx-price { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
+    .mx-track { flex: 1; }
+    .mx-price b { min-width: 56px; text-align: right; }
+    .per { display: inline; margin-left: -6px; }
+    .deal { padding: 18px 16px; }
+  }
+</style>
+
+<script>
+  import { timeline, reduced } from '../motion/typeset';
+
+  const watch = (el: Element, on: () => void, off: () => void) => new IntersectionObserver(([e]) => (e.isIntersecting ? on() : off()), { threshold: .4 }).observe(el);
+
+  document.querySelectorAll<HTMLElement>('[data-cmp]').forEach((root) => {
+    const T = timeline();
+    let manual = false, running = false;
+    const stop = () => { if (!manual) { T.clear(); running = false; } };
+      const rows = [...root.querySelectorAll<HTMLElement>('[data-mrow]')];
+      const items = [...root.querySelectorAll<HTMLElement>('.deal [data-item]')];
+      const sayd = rows[0];
+      const grow = (r: HTMLElement, on: boolean) => {
+        const pr = r.querySelector<HTMLElement>('.mx-price')!;
+        const v = +pr.dataset.v!, num = pr.querySelector<HTMLElement>('[data-num]')!;
+        pr.querySelector<HTMLElement>('.mx-track i')!.style.width = on ? `${Math.max(v ? 3 : 0, (v / 144) * 100)}%` : '0';
+        if (!v) return;
+        if (!on) { num.textContent = '$0'; return; }
+        const t0 = performance.now();
+        const step = (now: number) => { const p = Math.min(1, (now - t0) / 1000), e = 1 - Math.pow(1 - p, 3); num.textContent = p < 1 ? `$${Math.round(v * e)}` : `$${Number.isInteger(v) ? v : v.toFixed(2)}`; if (p < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      };
+      const reset = () => { root.querySelectorAll('.mk').forEach((m) => m.classList.remove('on')); sayd.classList.remove('lit'); rows.forEach((r) => grow(r, false)); items.forEach((i) => i.classList.remove('on')); };
+      const all = () => { root.querySelectorAll('.mk').forEach((m) => m.classList.add('on')); sayd.classList.add('lit'); rows.forEach((r) => grow(r, true)); items.forEach((i) => i.classList.add('on')); };
+      const loop = () => {
+        if (manual) return;
+        running = true; T.clear(); reset();
+        // One point at a time, down the column, Sayd first.
+        let t = 400;
+        for (let k = 0; k < 3; k++) {
+          rows.forEach((r, j) => T.later(t + j * 160, () => r.querySelector(`[data-mk="${k}"]`)!.classList.add('on')));
+          t += 4 * 160 + 500;
+        }
+        T.later(t, () => sayd.classList.add('lit'));
+        rows.forEach((r, j) => T.later(t + 500 + j * 200, () => grow(r, true)));
+        t += 1700;
+        items.forEach((it, j) => T.later(t + j * 260, () => it.classList.add('on')));
+        t += items.length * 260 + 9000;
+        T.later(t, loop);
+      };
+      root.querySelector('[data-offer]')!.addEventListener('click', () => { manual = true; T.clear(); all(); });
+      if (reduced()) all();
+      else { reset(); watch(root.querySelector('[data-offer]')!, () => { if (!running) loop(); }, stop); }
+  });
+</script>

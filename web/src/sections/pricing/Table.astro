@@ -1,0 +1,66 @@
+---
+// Pricing page: Free and Pro feature by feature. Founding members get everything in the Pro column.
+// The ticks set in row by row when the table scrolls into view.
+import { price } from '../../data/pricing';
+const rows: [string, string | boolean, string | boolean][] = [
+  ['Dictation on your Mac', 'Unlimited', 'Unlimited'],
+  ['Cloud words (Fast)', `${price.freeWords} a week`, 'Unlimited'],
+  ['Works in every app you type in', true, true],
+  ['Instant writing style', true, true],
+  ['Polish and Structure styles', false, true],
+  ['Your own styles: tone, length, sign-off', false, true],
+  ['Pidgin to English', true, true],
+  ['Dictionary for your names and words', true, true],
+  ['Streaks and coach', true, true],
+  ['AI summary of your week', false, true],
+  ['Priority speed on the fastest models', false, true],
+  ['Your audio and text kept by Sayd', 'Never', 'Never'],
+];
+---
+<section class="tbl" data-tbl>
+  <div class="wrap">
+    <h2>Free and Pro, side by side.</h2>
+    <div class="grid" role="table" aria-label="Free and Pro compared">
+      <div class="row hd" role="row"><span role="columnheader"></span><span role="columnheader">Free</span><span role="columnheader">Pro</span></div>
+      {rows.map(([name, a, b], k) => (
+        <div class="row" role="row" style={`--k:${k}`}>
+          <span role="rowheader">{name}</span>
+          {[a, b].map((v) => (
+            <span role="cell" class="v">
+              {v === true ? <i class="yes" aria-label="Included"></i> : v === false ? <i class="no" aria-label="Not included"></i> : v}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+    <p class="fine">Founding members get everything in Pro, for life.</p>
+  </div>
+</section>
+
+<style>
+  .tbl { padding: clamp(56px, 8vw, 120px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: 900px; margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { margin: 0 0 clamp(24px, 3vw, 36px); text-align: center; font: 400 clamp(32px, 4vw, 52px)/1.05 var(--serif); letter-spacing: -0.03em; }
+  .grid { display: grid; }
+  .row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .hd { font-weight: 600; border-bottom-color: var(--ink); }
+  .hd span:nth-child(3) { color: var(--accent-text); }
+  .v { text-align: center; color: var(--ink); }
+  .hd span:not(:first-child) { text-align: center; }
+  .yes, .no { display: inline-block; width: 22px; height: 22px; border-radius: 50%; position: relative; vertical-align: middle; }
+  .yes { background: var(--accent); transform: scale(0); }
+  .yes::after { content: ''; position: absolute; left: 8px; top: 5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  :global([data-theme='dark']) .yes::after { border-color: var(--bg); }
+  .no::after { content: ''; position: absolute; left: 6px; right: 6px; top: 10px; height: 1.6px; background: var(--muted); opacity: .6; }
+  .on .yes { animation: pop .45s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(var(--k) * 70ms); }
+  @keyframes pop { to { transform: scale(1); } }
+  .fine { margin: 18px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+  @media (max-width: 520px) { .row { font-size: 14px; gap: 8px; } }
+  @media (prefers-reduced-motion: reduce) { .yes { transform: none; animation: none !important; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-tbl]').forEach((s) => {
+    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { s.classList.add('on'); o.disconnect(); } }, { threshold: .2 }).observe(s);
+  });
+</script>

@@ -1,0 +1,39 @@
+/* Sayd design tokens. White, flat, no gradients. Dark is only used when a page asks for it. */
+@font-face { font-family: 'Geist'; src: url('/fonts/Geist-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Geist'; src: url('/fonts/Geist-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Geist'; src: url('/fonts/Geist-SemiBold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Geist'; src: url('/fonts/Geist-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Geist Serif'; src: url('/fonts/GeistSerif-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --soft: #F5F7F6;
+  --ink: #0B110D;
+  --muted: #5B6760;
+  --line: #E6EAE7;
+  --accent: #14804A;
+  --accent-soft: #E7F5EC;
+  --accent-text: #126B3E;
+  --sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --serif: 'Geist Serif', Georgia, serif;
+  --radius: 14px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --max: 1200px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0A0D0B; --surface: #0A0D0B; --soft: #131815; --ink: #EEF3EF; --muted: #95A39A;
+  --line: #222A25; --accent: #4ADE80; --accent-soft: #12291A; --accent-text: #6EE7A0;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+img, svg, video { display: block; max-width: 100%; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

@@ -1,0 +1,19 @@
+/* Shared motion styles for the whole site (see typeset.ts and web/DESIGN-RULES.md). */
+
+/* The shared typesetting line (see typeset.ts) */
+.tsline { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: .3em .26em; font: 400 clamp(19px, 1.9vw, 27px)/1.3 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+.tsline .wd { display: inline-block; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; padding: 0; transform: rotate(0); transition: border-color .45s, color .8s, transform .45s; } /* padding changes instantly: the slide (FLIP) is the only movement, so blocks never overlap while they close up */
+.tsline[data-mode='blocks'] { gap: .45em .34em; }
+.tsline[data-mode='blocks'] .wd { border-color: var(--ink); padding: .06em .3em; transform: rotate(var(--r, 0deg)); }
+.tsline[data-mode='blocks'] .wd.f { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+.tsline .wd.drop { animation: ts-drop .42s cubic-bezier(.3, 1.4, .5, 1) both; }
+.tsline .wd.fall { animation: ts-fall .5s cubic-bezier(.5, 0, .9, .4) forwards; }
+.tsline .wd.in { animation: ts-in .5s cubic-bezier(.3, 1.4, .5, 1) both; }
+.tsline .wd.new { color: var(--accent-text); }
+.tsline .wd.gone { animation: ts-gone .15s ease-in forwards; pointer-events: none; }
+.tsline .brk { flex-basis: 100%; height: 0; }
+.tsline .brk + .brk { height: .55em; }
+@keyframes ts-drop { from { opacity: 0; transform: translateY(-.9em) rotate(calc(var(--r, 0deg) * 4)); } }
+@keyframes ts-fall { to { opacity: 0; transform: translateY(2.4em) rotate(16deg); } }
+@keyframes ts-in { from { opacity: 0; transform: translateY(-.7em) rotate(-4deg); } }
+@keyframes ts-gone { to { opacity: 0; transform: translateY(.35em) scale(.9); } }

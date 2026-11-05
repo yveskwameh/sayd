@@ -1,0 +1,273 @@
+---
+// Home page hero: "Set in type" with the headline that sets itself (lab option 2C, chosen 4 Nov 2026).
+// Spoken words drop onto the line as loose blocks, like a typesetter's metal sorts. Filler falls into
+// the "Taken out" tray, the rest close up, and the line sets as text. The card is only as tall as the
+// example playing in it, so the headline, button and whole card fit in the first screen.
+import './hero.css';
+import Cta from './Cta.astro';
+import Controls from './Controls.astro';
+---
+<section class="h2 settype" data-h2="type">
+  <div class="hero-body">
+  <div class="wrap top">
+    <h1 data-head>Every word<br />you say, set right.</h1>
+    <div class="side">
+      <p class="sub">AI dictation for Mac. Talk in any app, and Sayd keeps the words you meant and leaves out the rest.</p>
+      <div class="cta-hero"><Cta /></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="press-slot" data-slot>
+    <div class="press">
+      <div class="press-head">
+        <span class="label"><span class="lead">Composing in </span><b data-app>WhatsApp</b></span>
+        <Controls hold={false} hint={false} extra />
+      </div>
+      <div class="stage"><div class="stick" data-stick></div></div>
+      <div class="tray" aria-label="Words Sayd took out"><span>Taken out</span><div class="tray-sorts" data-tray></div></div>
+    </div>
+    <p class="ctl-hint" data-hint></p>
+    </div>
+  </div>
+  </div>
+</section>
+
+<style>
+  /* The hero owns the first screen, so the next section never peeks in, and its content sits in the
+     middle of the space under the nav: the gap above the headline matches the gap below the card.
+     When the card changes size it animates, so the block glides to its new centre. */
+  /* The site nav (72px, sticky) sits above the hero, so the hero fills the rest of the first screen. */
+  .settype { min-height: calc(100svh - 72px); box-sizing: border-box; display: flex; flex-direction: column; padding-bottom: 0; }
+  .hero-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 0; }
+  /* Flex items with auto side margins shrink to fit; keep the content full width */
+  .hero-body > .wrap { width: 100%; box-sizing: border-box; }
+  .hero-body .top { padding-top: 24px; }
+  .top { display: grid; grid-template-columns: 1.5fr 1fr; gap: 48px; align-items: end; padding-top: clamp(40px, 6vw, 88px); }
+  h1 { position: relative; isolation: isolate; font: 400 clamp(42px, 5.6vw, 88px)/0.95 var(--serif); letter-spacing: -0.04em; margin: 0; }
+  .side .sub { margin-bottom: 24px; }
+
+  /* The one loud thing on the page: bigger than the nav button and in Sayd green. */
+  .cta-hero :global(.btn-primary) { height: 60px; padding: 0 32px; font-size: 17px; background: var(--accent); color: #fff; }
+  .cta-hero :global(.btn-primary:hover) { background: var(--ink); color: var(--bg); }
+  :root[data-theme='dark'] .cta-hero :global(.btn-primary) { color: var(--bg); }
+  .cta-hero :global(.btn svg) { width: 20px; height: 20px; }
+
+  .press { container: press / inline-size; margin-top: clamp(36px, 4.5vw, 56px); border: 1px solid var(--line); border-radius: 18px; padding: 14px clamp(16px, 3vw, 28px) 18px; }
+  .press-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 6px; font-size: 13px; color: var(--muted); }
+  .press-head b { color: var(--ink); font-weight: 600; }
+  .press-head :global(.ctl) { flex-wrap: nowrap; }
+  .stage { position: relative; }
+  /* Height is set by the script for each example; it animates between examples. */
+  .stick { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px 6px; height: 120px; overflow: hidden; padding: 18px 0 14px; transition: height .45s var(--ease); border-bottom: 1.5px solid var(--ink); }
+  .tray { display: flex; align-items: center; gap: 8px 16px; min-height: 44px; padding-top: 14px; font-size: 12px; color: var(--muted); }
+  .tray > span:first-child { white-space: nowrap; }
+  .tray-sorts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  @media (max-width: 900px) {
+    .top { grid-template-columns: 1fr; gap: 20px; }
+    .cta-hero :global(.btn) { width: 100%; height: 58px; }
+  }
+  /* Phones: tighter spacing so the headline, button and the whole card sit in the first screen */
+  @media (max-width: 600px) {
+    /* Phones: centred in the visible screen too (100svh is the screen with the browser bars showing,
+       so centring never pushes the card out of the first screen) */
+    .hero-body { padding-bottom: 8px; }
+    .hero-body .top, .top { padding-top: 16px; gap: 12px; }
+    h1 { font-size: 40px; }
+    .side .sub { font-size: 16px; line-height: 1.55; margin-bottom: 16px; }
+    .cta-hero :global(.cta-note) { margin-top: 8px; }
+    .press { margin-top: 20px; padding-top: 10px; padding-bottom: 14px; }
+    .stick { padding: 12px 0 12px; }
+    .tray { padding-top: 10px; }
+  }
+  /* Narrow card: keyed to the card's own width, not the screen */
+  @container press (max-width: 560px) {
+    .press-head .lead { display: none; }
+    .press-head { gap: 8px; }
+    /* Label on top, removed words on one row underneath that scrolls sideways and follows the newest word */
+    .tray { display: grid; grid-template-columns: 1fr; gap: 8px; min-height: 0; }
+    .tray-sorts { flex-wrap: nowrap; min-height: 28px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; margin-right: calc(-1 * clamp(16px, 3vw, 28px)); padding-right: 16px; }
+    .tray-sorts::-webkit-scrollbar { display: none; }
+  }
+</style>
+
+<style is:global>
+  .settype .sort { display: inline-flex; align-items: center; flex: none; height: 1.5em; padding: 0 .32em; border: 1px solid var(--ink); border-radius: 6px; background: var(--bg); font: 400 clamp(14px, 0.9cqi + 11px, 21px)/1 var(--serif); letter-spacing: -0.01em; white-space: nowrap; animation: sort-drop .42s cubic-bezier(.3, 1.4, .5, 1) both; transform: rotate(var(--r, 0deg)); transition: transform .5s var(--ease), border-color .5s, padding .5s var(--ease), margin .5s var(--ease), opacity .3s; }
+  @keyframes sort-drop { from { opacity: 0; transform: translateY(-36px) rotate(calc(var(--r, 0deg) * 4)); } }
+  .settype .sort.f { color: var(--muted); border-style: dashed; border-color: var(--muted); }
+  .settype .sort.fall { animation: sort-fall .55s cubic-bezier(.5, 0, .9, .4) forwards; }
+  @keyframes sort-fall { to { opacity: 0; transform: translateY(90px) rotate(18deg); } }
+  .settype .sort .ins { color: var(--accent); }
+  .settype .sort .ins:empty { display: none; }
+  .settype .brk { flex-basis: 100%; height: 0; }
+
+  /* Set: blocks lose their edges and close up into a line of text, with a caret at the end */
+  .settype[data-set='1'] .stick .sort { border-color: transparent; padding: 0; margin-right: -.04em; transform: none; }
+  .settype[data-set='1'] .sort .ins { color: inherit; }
+  .settype[data-set='1'] .stick { gap: 8px .26em; }
+  .settype[data-state='done'] .stick > .sort.end::after { content: ''; width: 2px; height: 1.05em; margin-left: 3px; background: var(--accent); animation: st-caret 1s steps(1) infinite; }
+  @keyframes st-caret { 50% { opacity: 0; } }
+
+  .settype .tray .sort { position: relative; font-size: 14px; height: 26px; animation: tray-in .3s var(--ease) both; border-style: dashed; border-color: var(--muted); color: var(--muted); }
+  @keyframes tray-in { from { opacity: 0; transform: translateY(-10px); } }
+
+  /* The headline sets itself the same way each time it comes into view. Each word drops in on a soft
+     green tile (a typesetter's block), then the tiles fade and the words stay. The tiles sit inside
+     each line's height with a gap between rows, so they never overlap, and they take no space, so the
+     line breaks stay exactly the same before and after. */
+  .settype .hw { position: relative; display: inline-block; animation: hw-drop .6s cubic-bezier(.3, 1.4, .5, 1) both; }
+  .settype .hw::before { content: ''; position: absolute; z-index: -1; inset: .1em -.05em .03em; border-radius: .09em; background: var(--accent-soft); transition: opacity .8s, transform .8s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes hw-drop { from { opacity: 0; transform: translateY(-.6em) rotate(-4deg); } }
+  .settype .hw.done::before { opacity: 0; transform: scale(.96); }
+</style>
+
+<script>
+  import { direct, SCENES, PIDGIN, type Tok, type Scene } from './director';
+
+  document.querySelectorAll<HTMLElement>('[data-h2="type"]').forEach((root) => {
+    const stick = root.querySelector<HTMLElement>('[data-stick]')!;
+    const tray = root.querySelector<HTMLElement>('[data-tray]')!;
+    const press = root.querySelector<HTMLElement>('.press')!;
+    const narrow = () => press.clientWidth <= 560;
+    let sorts: HTMLElement[] = [];
+    let current: Scene | null = null;
+
+    // Headline: the words drop in as blocks, then set, every time it comes into view.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const h = root.querySelector<HTMLElement>('[data-head]')!;
+      const lines = h.innerHTML.split(/<br[^>]*>/i).map((l) => l.trim().split(/\s+/));
+      h.setAttribute('aria-label', h.textContent!.replace(/\s+/g, ' ').trim());
+      let shown = false;
+      const play = () => {
+        let k = 0;
+        h.innerHTML = lines.map((ws) => ws.map((w) => `<span class="hw" aria-hidden="true" style="animation-delay:${200 + (k++) * 160}ms">${w}</span>`).join(' ')).join('<br />');
+        setTimeout(() => h.querySelectorAll('.hw').forEach((w) => w.classList.add('done')), 200 + k * 160 + 1300);
+      };
+      new IntersectionObserver(([e]) => {
+        if (e.isIntersecting && !shown) play();
+        shown = e.isIntersecting;
+      }).observe(h);
+    }
+
+    // The card is only as tall as this example needs: lay its words out as blocks in an invisible
+    // copy of the line, measure, and size the line to that.
+    const measure = (scene: Scene) => {
+      const m = stick.cloneNode(false) as HTMLElement;
+      m.removeAttribute('data-stick');
+      m.style.cssText = 'position:absolute;left:0;right:0;top:0;height:auto;visibility:hidden;pointer-events:none;transition:none';
+      scene.toks.forEach((t) => {
+        const w = document.createElement('span');
+        w.className = 'sort';
+        w.style.animation = 'none';
+        w.textContent = (t.to && t.to.length > t.w.length ? t.to : t.w) + (t.ins ?? '');
+        m.append(w);
+        if (t.br) { const b = document.createElement('span'); b.className = 'brk'; m.append(b); }
+      });
+      stick.parentElement!.append(m);
+      const h = m.scrollHeight + 2;
+      m.remove();
+      return Math.max(h, 72);
+    };
+    const sizeLine = (scene: Scene) => {
+      current = scene;
+      stick.style.height = `${measure(scene)}px`;
+    };
+
+    // Reserve the card's slot at its tallest example, so the centred hero never shifts.
+    const slot = root.querySelector<HTMLElement>('[data-slot]')!;
+    const hint = root.querySelector<HTMLElement>('[data-hint]')!;
+    const reserve = () => {
+      const tallest = Math.max(...[PIDGIN, ...SCENES].map(measure));
+      const chrome = press.offsetHeight - stick.offsetHeight;
+      const hintH = hint.offsetHeight + parseFloat(getComputedStyle(hint).marginTop || '0');
+      slot.style.minHeight = `${Math.ceil(chrome + tallest + hintH)}px`;
+    };
+    void reserve; // kept for reference: reserving the tallest example left a gap under short ones
+    addEventListener('resize', () => { if (current) sizeLine(current); });
+
+    // Once the words close up into a sentence they take less room, so the card closes up with them.
+    const hug = () => {
+      const words = [...stick.querySelectorAll<HTMLElement>('.sort')];
+      if (!words.length) return;
+      const top = stick.getBoundingClientRect().top;
+      const bottom = Math.max(...words.map((w) => w.getBoundingClientRect().bottom));
+      const pad = parseFloat(getComputedStyle(stick).paddingBottom);
+      stick.style.height = `${Math.max(Math.ceil(bottom - top + pad + 8), 72)}px`;
+    };
+
+    // Move everything to its new place smoothly after the layout changes.
+    function flip(change: () => void) {
+      const before = new Map(sorts.map((s) => [s, s.getBoundingClientRect()]));
+      change();
+      sorts.forEach((s) => {
+        const a = before.get(s);
+        if (!a || !s.isConnected) return;
+        const b = s.getBoundingClientRect();
+        const dx = a.left - b.left, dy = a.top - b.top;
+        if (!dx && !dy) return;
+        s.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      });
+    }
+
+    const toTray = (t: Tok) => {
+      const copy = document.createElement('span');
+      copy.className = 'sort';
+      copy.textContent = t.w;
+      tray.append(copy);
+      if (narrow()) tray.scrollLeft = tray.scrollWidth;
+    };
+
+    direct(root, {
+      reset(scene) {
+        root.dataset.set = '0';
+        sizeLine(scene);
+        stick.textContent = '';
+        tray.textContent = '';
+        tray.scrollLeft = 0;
+        sorts = [];
+      },
+      word(t: Tok, i) {
+        const s = document.createElement('span');
+        s.className = t.del ? 'sort f' : 'sort';
+        s.style.setProperty('--r', `${((i * 37) % 7) - 3}deg`);
+        s.append(document.createTextNode(t.w));
+        const ins = document.createElement('span');
+        ins.className = 'ins';
+        s.append(ins);
+        s.dataset.i = String(i);
+        sorts.push(s);
+        stick.append(s);
+        if (t.br) { const b = document.createElement('span'); b.className = 'brk'; stick.append(b); }
+      },
+      edit(scene, ctx) {
+        const tok = (s: HTMLElement) => scene.toks[Number(s.dataset.i)];
+        const gone = sorts.filter((s) => tok(s).del);
+        const finish = () => {
+          sorts.forEach((s) => {
+            const t = tok(s);
+            if (t.to) s.firstChild!.textContent = t.to;
+            if (t.ins) s.querySelector('.ins')!.textContent = t.ins;
+          });
+          sorts.at(-1)?.classList.add('end');
+        };
+        if (ctx.fast) {
+          gone.forEach((s) => { toTray(tok(s)); s.remove(); });
+          sorts = sorts.filter((s) => s.isConnected);
+          finish();
+          root.dataset.set = '1';
+          hug();
+          return 0;
+        }
+        // Filler falls out first, one by one, and lands in the tray.
+        gone.forEach((s, k) => ctx.later(k * 90, () => { s.classList.add('fall'); toTray(tok(s)); }));
+        const fallEnd = gone.length * 90 + 560;
+        // Then the line closes up, capitals and punctuation go in, and the blocks become text.
+        ctx.later(fallEnd, () => flip(() => { gone.forEach((s) => s.remove()); sorts = sorts.filter((s) => s.isConnected); finish(); }));
+        ctx.later(fallEnd + 650, () => flip(() => { root.dataset.set = '1'; }));
+        ctx.later(fallEnd + 1200, hug);
+        return fallEnd + 1300;
+      },
+    }, { scenes: [PIDGIN, ...SCENES] });
+  });
+</script>

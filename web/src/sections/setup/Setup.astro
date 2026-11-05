@@ -1,0 +1,224 @@
+---
+// Home page section 6, "Ready in under a minute" (Yves chose option C, The Mac, 5 Nov 2026, from the research
+// board: Iryna Kunytska's Montra Camera window). A small Mac window plays the real first run: the download bar
+// fills, Continue with Google is pressed, Microphone and Accessibility flip to allowed, the talk key goes down
+// and the first sentence sets. Heading and line are stacked for this section (Yves's change).
+// Step times (data.ts) are a target; time a real first run before launch.
+import '../motion/motion.css';
+import { STEPS, PERMS } from './data';
+const icons: Record<string, string> = {
+  download: '<path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12" />',
+  signin: '<circle cx="10" cy="7" r="3" /><path d="M4 16.5c.8-2.6 3.2-4 6-4s5.2 1.4 6 4" />',
+  allow: '<path d="M10 2.5l6 2.2v4.6c0 3.9-2.6 6.9-6 8.2-3.4-1.3-6-4.3-6-8.2V4.7l6-2.2z" /><path d="M7.4 10l1.9 1.9 3.4-3.6" />',
+  talk: '<rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" />',
+};
+---
+<section class="set-sec" id="setup" data-setup>
+  <div class="wrap">
+    <div class="head">
+      <h2>Ready in under a minute.</h2>
+      <p class="more"><b>Download</b>, <b>sign in</b>, <b>allow two things</b>, then <b>hold your key and talk</b>. That is the whole setup.</p>
+    </div>
+
+      <div class="mac" data-mac>
+        <div class="win">
+          <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="w-title">Sayd</span><span class="clock" data-clock>0:00</span></div>
+          <div class="screens">
+            <div class="scr" data-scr="0">
+              <div class="file"><span class="f-ic" aria-hidden="true"><svg viewBox="0 0 20 20" set:html={icons.download} /></span><span>Sayd for Mac</span><span class="f-pct" data-pct>0%</span></div>
+              <div class="f-bar"><i data-fbar></i></div>
+            </div>
+            <div class="scr" data-scr="1">
+              <p class="s-h">Make your Sayd account</p>
+              <span class="btn dark" data-press>Continue with Google</span>
+              <span class="btn">Continue with email</span>
+            </div>
+            <div class="scr" data-scr="2">
+              <p class="s-h">Allow two things</p>
+              {PERMS.map((p, k) => (
+                <div class="perm" data-perm={k}>
+                  <span class="p-st" aria-hidden="true"><i class="ring"></i><i class="spin"></i><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" /></svg></span>
+                  <span class="p-ask">Allow {p}</span><span class="p-ok">{p} allowed</span>
+                </div>
+              ))}
+            </div>
+            <div class="scr" data-scr="3">
+              <div class="keyrow"><span class="key" data-key><small>option</small><b>⌥</b></span><span class="k-lab">Hold your talk key</span></div>
+              <div class="tsline" data-line></div>
+            </div>
+          </div>
+          <div class="steps" aria-hidden="true">{STEPS.map((_, i) => <i data-dot={i}></i>)}</div>
+        </div>
+        <ol class="cap">{STEPS.map((s, i) => <li data-cap={i}><b>{s.name}</b></li>)}</ol>
+      </div>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .set-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  /* Heading and line stacked, lined up with the window below (Yves, 5 Nov 2026). */
+  .head { display: flex; flex-direction: column; gap: 14px; max-width: 980px; margin: 0 auto clamp(28px, 4vw, 48px); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0; }
+  .more { margin: 0; font-size: 15px; line-height: 1.65; color: var(--muted); max-width: 66ch; }
+  .more b { font-weight: 600; color: var(--ink); }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .clock { font: 600 15px/1 var(--sans); font-variant-numeric: tabular-nums; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* C. The Mac */
+  .mac { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); align-items: center; max-width: 980px; margin: 0 auto; }
+  .win { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: 0 1px 0 var(--line); overflow: hidden; }
+  .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--soft); }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+  .w-title { font: 600 13px/1 var(--sans); }
+  .bar .clock { justify-self: end; font-size: 13px; color: var(--muted); }
+  .screens { position: relative; height: 240px; }
+  .scr { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 20px clamp(18px, 4vw, 40px); opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s var(--ease); pointer-events: none; }
+  .scr.on { opacity: 1; transform: none; }
+  .s-h { margin: 0 0 4px; font: 400 22px/1.2 var(--serif); }
+  .file { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; font: 600 15px/1 var(--sans); }
+  .f-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); }
+  .f-ic svg { width: 18px; height: 18px; }
+  .f-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .f-bar { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+  .f-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; }
+  .btn { display: flex; align-items: center; justify-content: center; height: 42px; border-radius: 10px; border: 1px solid var(--line); font: 600 14px/1 var(--sans); transition: transform .15s; }
+  .btn.dark { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn.press { transform: scale(.97); }
+  .perm { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: 500 14px/1 var(--sans); }
+  .p-st { position: relative; width: 18px; height: 18px; display: grid; place-items: center; }
+  .p-st > * { position: absolute; transition: opacity .2s; }
+  .ring { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); }
+  .p-st .spin, .p-st svg { opacity: 0; }
+  .p-st svg { width: 16px; height: 16px; stroke: var(--accent); stroke-width: 2.4; }
+  .perm.wait .ring { opacity: 0; } .perm.wait .spin { opacity: 1; }
+  .perm.ok .ring, .perm.ok .spin { opacity: 0; } .perm.ok svg { opacity: 1; }
+  .p-ok { display: none; color: var(--muted); }
+  .perm.ok .p-ask { display: none; } .perm.ok .p-ok { display: inline; }
+  .keyrow { display: flex; align-items: center; gap: 14px; }
+  .key { width: 64px; height: 56px; border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 3px 0 var(--line); display: flex; flex-direction: column; justify-content: space-between; padding: 7px 8px; box-sizing: border-box; transition: transform .12s, box-shadow .12s, background .2s, color .2s; }
+  .key small { font: 500 10px/1 var(--sans); text-align: right; }
+  .key b { font: 400 18px/1 var(--sans); }
+  .key.down { transform: translateY(3px); box-shadow: 0 0 0 var(--line); background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .k-lab { font: 600 14px/1.3 var(--sans); color: var(--muted); }
+  .scr .tsline { min-height: 2.6em; }
+  .steps { display: flex; gap: 6px; justify-content: center; padding: 12px 0 14px; border-top: 1px solid var(--line); }
+  .steps i { width: 26px; height: 5px; border-radius: 3px; background: var(--soft); transition: background .3s; }
+  .steps i.on { background: var(--accent); }
+  .cap { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: c; }
+  .cap li { counter-increment: c; display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--muted); transition: color .3s; font-size: 16px; }
+  .cap li::before { content: counter(c); font: 600 12px/1 var(--sans); width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--soft); flex: none; transform: translateY(4px); transition: background .3s, color .3s; }
+  .cap li b { font-weight: 600; }
+  .cap li.on { color: var(--ink); }
+  .cap li.on::before { background: var(--ink); color: var(--bg); }
+  .cap li.done { color: var(--ink); }
+  .cap li.done::before { background: var(--accent); color: var(--bg); }
+
+  @media (max-width: 900px) {
+    .mac { grid-template-columns: 1fr; }
+    .cap { display: none; }
+  }
+  @media (max-width: 700px) {
+    .set-sec { padding: 40px 0 48px; }
+  }
+</style>
+
+<script>
+  import { STEPS, SAY, SET } from './data';
+  import { Line, toks, spoken, timeline, reduced } from '../motion/typeset';
+
+  const watch = (el: Element, on: () => void, off: () => void) => new IntersectionObserver(([e]) => (e.isIntersecting ? on() : off()), { threshold: .4 }).observe(el);
+  const mmss = (s: number) => (s >= 60 ? '1:00' : `0:${String(Math.round(s)).padStart(2, '0')}`);
+  const dictDur = (w: { f: boolean }[], step: number) => w.length * step + 450 + w.filter((x) => x.f).length * 70 + 520 + 1100;
+  // Each step plays for this long on screen; the clock shows the real setup time.
+  const STEP_MS = 1900;
+
+  document.querySelectorAll<HTMLElement>('[data-setup]').forEach((root) => {
+    const T = timeline();
+    let manual = false, running = false, raf = 0;
+    const stop = () => { if (!manual) { T.clear(); cancelAnimationFrame(raf); running = false; } };
+    const lineEl = root.querySelector<HTMLElement>('[data-line]');
+    const line = lineEl ? new Line(lineEl) : null;
+    const clocks = [...root.querySelectorAll<HTMLElement>('[data-clock]')];
+    // Runs the clock from one setup time to the next over the step's screen time.
+    const run = (from: number, to: number, ms: number, each?: (s: number) => void) => {
+      cancelAnimationFrame(raf);
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - t0) / ms), s = from + (to - from) * p;
+        clocks.forEach((c) => (c.textContent = mmss(s)));
+        each?.(s);
+        if (p < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    const talk = (t: number) => {
+      const w = spoken(SAY);
+      T.later(t, () => { line!.el.dataset.tone = 'clean'; line!.dictate(w, T.later, 70); });
+      const d = dictDur(w, 70);
+      T.later(t + d - 300, () => line!.reset(toks(SET)));
+      return t + d;
+    };
+    const sizeLine = () => {
+      if (!line) return;
+      const m = line.el.cloneNode(false) as HTMLElement;
+      Object.assign(m.style, { position: 'absolute', visibility: 'hidden', width: `${line.el.clientWidth}px`, minHeight: '0' });
+      line.el.parentElement!.append(m);
+      let h = 0;
+      for (const [mode, words] of [['blocks', spoken(SAY).map((x) => x.w)], ['set', toks(SET)]] as const) {
+        m.dataset.mode = mode;
+        m.replaceChildren(...words.map((x) => { const s = document.createElement('span'); s.className = 'wd'; s.textContent = x; return s; }));
+        h = Math.max(h, m.offsetHeight);
+      }
+      m.remove();
+      line.el.style.minHeight = `${Math.ceil(h)}px`;
+    };
+    requestAnimationFrame(sizeLine); document.fonts?.ready.then(sizeLine); addEventListener('resize', sizeLine);
+
+      const scrs = [...root.querySelectorAll<HTMLElement>('[data-scr]')];
+      const dots = [...root.querySelectorAll<HTMLElement>('[data-dot]')];
+      const caps = [...root.querySelectorAll<HTMLElement>('[data-cap]')];
+      const perms = [...root.querySelectorAll<HTMLElement>('[data-perm]')];
+      const pct = root.querySelector<HTMLElement>('[data-pct]')!;
+      const fbar = root.querySelector<HTMLElement>('[data-fbar]')!;
+      const press = root.querySelector<HTMLElement>('[data-press]')!;
+      const key = root.querySelector<HTMLElement>('[data-key]')!;
+      const show = (i: number) => {
+        scrs.forEach((s, j) => s.classList.toggle('on', j === i));
+        dots.forEach((d, j) => d.classList.toggle('on', j <= i));
+        caps.forEach((c, j) => { c.classList.toggle('on', j === i); c.classList.toggle('done', j < i); });
+      };
+      const reset = () => { show(0); pct.textContent = '0%'; fbar.style.width = '0'; perms.forEach((p) => p.classList.remove('wait', 'ok')); key.classList.remove('down'); press.classList.remove('press'); line!.show([]); clocks.forEach((c) => (c.textContent = '0:00')); };
+      const loop = () => {
+        if (manual) return;
+        running = true; T.clear(); reset();
+        let t = 400;
+        // 1. Download
+        T.later(t, () => run(0, STEPS[0].at, 1700, (s) => { const p = Math.round((s / STEPS[0].at) * 100); pct.textContent = `${p}%`; fbar.style.width = `${p}%`; }));
+        t += 2000;
+        // 2. Sign in
+        T.later(t, () => { show(1); run(STEPS[0].at, STEPS[1].at, 1800); });
+        T.later(t + 1100, () => press.classList.add('press'));
+        T.later(t + 1300, () => press.classList.remove('press'));
+        t += 2000;
+        // 3. Allow two things
+        T.later(t, () => { show(2); run(STEPS[1].at, STEPS[2].at, 2600); });
+        perms.forEach((p, k) => { T.later(t + 500 + k * 1000, () => p.classList.add('wait')); T.later(t + 1100 + k * 1000, () => { p.classList.remove('wait'); p.classList.add('ok'); }); });
+        t += 2900;
+        // 4. Hold the talk key and talk
+        T.later(t, () => { show(3); run(STEPS[2].at, STEPS[3].at, 1500); });
+        T.later(t + 500, () => key.classList.add('down'));
+        const end = talk(t + 700);
+        T.later(end - 900, () => key.classList.remove('down'));
+        T.later(end - 600, () => caps.forEach((c) => { c.classList.remove('on'); c.classList.add('done'); }));
+        T.later(end + 3800, loop);
+      };
+      const done = () => { manual = true; T.clear(); cancelAnimationFrame(raf); show(3); caps.forEach((c) => { c.classList.remove('on'); c.classList.add('done'); }); line!.show(toks(SET)); clocks.forEach((c) => (c.textContent = mmss(STEPS.at(-1)!.at))); };
+      root.querySelector('[data-mac]')!.addEventListener('click', done);
+      if (reduced()) done(); else { reset(); watch(root.querySelector('[data-mac]')!, () => { if (!running) loop(); }, stop); }
+  });
+</script>

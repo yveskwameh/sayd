@@ -1,0 +1,116 @@
+---
+// Site footer (approved: option B, Layered card, 5 Nov 2026; from Andres Soria's Graphy and Azimute footers).
+// A dark card with the last call to action (pulsing mic, the line set as word tiles, Download and See pricing)
+// sits over a soft card that holds the logo, the link columns and the base row.
+import { FOOTER } from '../../data/links';
+const year = new Date().getFullYear();
+const line = 'Your first sentence is a minute away.';
+const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
+---
+<footer class="ft v-layer" data-footer>
+    <div class="wrap">
+      <div class="cta-card">
+        <span class="mic-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span>
+        <p class="cta-line">{line.split(' ').map((w, k) => <span class="fw" style={`--k:${k}`}>{w} </span>)}</p>
+        <p class="cta-sub">Free on your Mac with no word limit. No card needed.</p>
+        <div class="cta-btns">
+          <a class="btn-g" href="/download" set:html={dl + 'Download for Mac'} />
+          <a class="btn-o" href="/pricing">See pricing</a>
+        </div>
+      </div>
+    </div>
+
+  <div class="wrap">
+    <div class="panel">
+      <div class="top">
+        <div class="brand">
+          <a href="/" aria-label="Sayd home">
+            <img class="logo light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" />
+            <img class="logo dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" />
+          </a>
+          <p>AI dictation for Mac. Talk in any app and keep the words you meant.</p>
+        </div>
+        <nav class="cols" aria-label="Footer">
+          {FOOTER.map((c) => (
+            <div class="col">
+              <p class="c-title">{c.title}</p>
+              <ul>{c.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}</ul>
+            </div>
+          ))}
+        </nav>
+      </div>
+      <div class="base">
+        <span>© {year} Sayd. Made by Yves Kwameh.</span>
+        <span>Built for macOS 26 or later.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .ft { padding: clamp(48px, 6vw, 80px) 0 0; overflow: hidden; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 40px; }
+  .brand p { margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 30ch; }
+  .logo { height: 26px; width: auto; display: block; }
+  .logo.dark { display: none; }
+  :global([data-theme='dark']) .logo.light { display: none; }
+  :global([data-theme='dark']) .logo.dark { display: block; }
+  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+  .c-title { margin: 0 0 14px; font-size: 13px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li a { color: var(--muted); text-decoration: none; font-size: 14px; transition: color .2s; }
+  li a:hover { color: var(--ink); }
+  .base { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 56px; padding: 24px 0 28px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+  /* Buttons, the site's pills */
+  .btn-g { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border-radius: 999px; font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; transition: transform .25s var(--ease), background .2s, color .2s; }
+  .btn-g svg { width: 19px; height: 19px; }
+  .btn-g { height: 54px; padding: 0 26px; background: var(--accent); color: #fff; }
+  :global([data-theme='dark']) .btn-g { color: var(--bg); }
+  .btn-g:hover { transform: translateY(-2px); }
+
+  /* Headline words set as tiles, like the hero */
+  .fw { position: relative; display: inline-block; white-space: pre; opacity: 0; transform: translateY(-.45em); }
+  .fw::before { content: ''; position: absolute; z-index: -1; inset: .12em .2em .06em -.06em; border-radius: .1em; background: var(--tile, var(--accent-soft)); transition: opacity .8s .9s; }
+  .on .fw { animation: fw-in .55s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--k) * 90ms); }
+  .on .fw::before { opacity: 0; }
+  .fw { isolation: isolate; }
+  @keyframes fw-in { to { opacity: 1; transform: none; } }
+
+  /* Layered card */
+  .cta-card { position: relative; z-index: 1; background: #0B110D; color: #EEF3EF; border-radius: 28px; padding: clamp(40px, 6vw, 80px) clamp(24px, 5vw, 64px); text-align: center; display: grid; justify-items: center; gap: 18px; --tile: rgba(255, 255, 255, .1); }
+  :global([data-theme='dark']) .cta-card { background: #131815; box-shadow: inset 0 0 0 1px #222A25; }
+  .mic-ring { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(74, 222, 128, .14); color: #4ADE80; position: relative; }
+  .mic-ring svg { width: 24px; height: 24px; }
+  .mic-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 rgba(74, 222, 128, .35); animation: ring 2.4s ease-out infinite; }
+  @keyframes ring { to { box-shadow: 0 0 0 18px rgba(74, 222, 128, 0); } }
+  .cta-line { margin: 0; font: 400 clamp(32px, 4.6vw, 60px)/1.08 var(--serif); letter-spacing: -0.03em; max-width: 16ch; text-wrap: balance; }
+  .cta-sub { margin: 0; font-size: 15px; color: #95A39A; }
+  .cta-btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .cta-card .btn-g { background: #4ADE80; color: #06120B; }
+  .btn-o { display: inline-flex; align-items: center; height: 54px; padding: 0 24px; border-radius: 999px; color: #EEF3EF; font: 600 16px/1 var(--sans); text-decoration: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); transition: box-shadow .2s; }
+  .btn-o:hover { box-shadow: inset 0 0 0 1px #EEF3EF; }
+  .v-layer .panel { position: relative; margin-top: -56px; padding: 96px clamp(20px, 4vw, 48px) 0; background: var(--soft); border-radius: 0 0 28px 28px; margin-bottom: 24px; }
+  .v-layer .base { margin-top: 48px; }
+
+  @media (max-width: 900px) {
+    .top { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .cols { grid-template-columns: 1fr 1fr; row-gap: 32px; }
+    .base { flex-direction: column; }
+    .cta-btns { width: 100%; flex-direction: column; align-items: stretch; }
+    .btn-g, .btn-o { width: 100%; box-sizing: border-box; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { .fw { opacity: 1; transform: none; animation: none !important; } .fw::before { opacity: 0; } .mic-ring::after { animation: none; } }
+</style>
+
+<script>
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll<HTMLElement>('[data-footer]').forEach((f) => {
+    if (reduce) { f.classList.add('on'); return; }
+    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { f.classList.add('on'); o.disconnect(); } }, { threshold: .25 }).observe(f);
+  });
+</script>

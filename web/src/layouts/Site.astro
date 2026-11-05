@@ -1,0 +1,13 @@
+---
+// Public pages: the shared nav at the top, the page, then the shared footer.
+import Base from './Base.astro';
+import Nav from '../sections/nav/Nav.astro';
+import Footer from '../sections/footer/Footer.astro';
+type Props = import('./Base.astro').Props;
+const props = Astro.props;
+---
+<Base {...props}>
+  <Nav />
+  <main><slot /></main>
+  <Footer />
+</Base>

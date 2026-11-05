@@ -1,0 +1,11 @@
+---
+// Download: the app, the button, then the three steps to a first sentence. The file address lives in src/data/download.ts.
+import Site from '../layouts/Site.astro';
+import Get from '../sections/download/Get.astro';
+import Steps from '../sections/download/Steps.astro';
+import { app, breadcrumbs } from '../data/seo';
+---
+<Site title="Download Sayd for Mac" description="Download Sayd, the AI dictation app for Mac. Free with no word limit on your Mac, no card needed. macOS 26 or later." ogImage="/og/download.png" schema={[app, breadcrumbs([{ name: 'Download', path: '/download' }])]}>
+  <Get />
+  <Steps />
+</Site>

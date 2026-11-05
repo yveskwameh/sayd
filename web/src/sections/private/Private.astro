@@ -1,0 +1,196 @@
+---
+// Home page section 4, "Private and free" (Yves chose option A, The switch, 5 Nov 2026).
+// The same sentence is written on the Mac, then in Fast through Sayd's cloud, which hands it back and
+// forgets it. Clicking On this Mac or Fast plays that mode and hands control to the visitor.
+// The supporting line sits under the two cards (Yves's change to option A).
+import '../motion/motion.css';
+import { MODES } from './data';
+---
+<section class="priv-sec" id="private" data-priv>
+  <div class="wrap">
+    <h2>Private by default.<br />Free to start.</h2>
+
+    <div class="sw-row">
+      <div class="sw" role="radiogroup" aria-label="Where Sayd writes">
+        <i class="thumb" aria-hidden="true"></i>
+        {Object.entries(MODES).map(([id, m]) => <button role="radio" data-mode={id} aria-checked={String(id === 'mac')}>{m.name}</button>)}
+      </div>
+      <p class="sw-note" data-note aria-live="polite">{MODES.mac.note}</p>
+    </div>
+
+    <div class="flow" data-mode="mac">
+      <div class="node n-mac">
+        <div class="node-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>
+          <span>Your Mac</span>
+        </div>
+        <div class="tsline" data-line="mac"></div>
+      </div>
+      <div class="wire" aria-hidden="true"><i></i></div>
+      <div class="node n-cloud">
+        <div class="node-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18Z" /></svg>
+          <span>Sayd cloud</span>
+          <span class="kept" data-kept>Kept: nothing</span>
+        </div>
+        <div class="cloud-body">
+          <div class="tsline" data-line="cloud"></div>
+          <p class="idle" data-idle>Nothing sent</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="more">Dictation on your Mac is <b>free with no limit</b>. Turn on <b>Fast</b> for cloud speed, and <b>Sayd keeps nothing</b>.</p>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .priv-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0 0 clamp(28px, 4vw, 52px); }
+  /* The supporting line sits under the two cards here (Yves, 5 Nov 2026). */
+  .more { margin: 22px 0 0; font-size: 15px; line-height: 1.65; color: var(--muted); max-width: 58ch; }
+  .more b { font-weight: 600; color: var(--ink); }
+  .tsline { transition: color .5s; }
+  .tsline[data-tone='raw'] { color: var(--muted); }
+
+  /* The On this Mac / Fast switch */
+  .sw-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .sw { position: relative; display: inline-flex; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
+  .sw .thumb { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 999px; background: var(--ink); transition: transform .45s var(--ease), width .45s var(--ease); }
+  .sw button { position: relative; z-index: 1; border: 0; background: none; padding: 9px 18px; font: 600 14px/1 var(--sans); color: var(--muted); cursor: pointer; border-radius: 999px; transition: color .35s; }
+  .sw button[aria-checked='true'] { color: var(--bg); }
+  .sw-note { margin: 0; font-size: 14px; color: var(--muted); transition: opacity .25s; }
+  .sw-note.swap { opacity: 0; }
+
+  /* Your Mac and Sayd cloud, joined by a wire */
+  .flow { display: grid; grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr); align-items: stretch; }
+  .node { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); padding: 16px 18px 20px; transition: opacity .45s, border-color .45s; }
+  .node-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font: 600 14px/1 var(--sans); }
+  .node-head svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  .kept { margin-left: auto; font: 600 12px/1 var(--sans); padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); transition: transform .3s var(--ease); }
+  .kept.flash { transform: scale(1.12); }
+  .cloud-body { position: relative; }
+  .idle { position: absolute; inset: 0 auto auto 0; margin: 0; font: 400 clamp(19px, 1.9vw, 27px)/1.3 var(--serif); color: var(--muted); transition: opacity .35s; }
+  .flow[data-mode='mac'] .n-cloud { opacity: .45; }
+  .flow[data-mode='fast'] .idle, .flow .idle.hide { opacity: 0; }
+  .wire { position: relative; align-self: center; height: 0; margin: 0 10px; border-top: 2px dashed var(--line); }
+  .wire i { position: absolute; top: -1px; left: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); opacity: 0; }
+  .wire.out i { animation: wire-out .7s var(--ease) forwards; }
+  .wire.back i { animation: wire-back .7s var(--ease) forwards; }
+  @keyframes wire-out { 0% { opacity: 1; left: 0; } 90% { opacity: 1; } 100% { opacity: 0; left: 100%; } }
+  @keyframes wire-back { 0% { opacity: 1; left: 100%; } 90% { opacity: 1; } 100% { opacity: 0; left: 0; } }
+  .flow[data-mode='mac'] .wire { opacity: .5; }
+
+  @media (max-width: 700px) {
+    .priv-sec { padding: 40px 0 48px; }
+    .flow { grid-template-columns: 1fr; grid-template-rows: auto 44px auto; }
+    .wire { width: 0; height: auto; align-self: stretch; margin: 6px auto; justify-self: center; border-top: 0; border-left: 2px dashed var(--line); }
+    .wire i { left: -1px; top: 0; margin: -5px 0 0 -5px; }
+    .wire.out i { animation-name: wire-out-v; } .wire.back i { animation-name: wire-back-v; }
+    .sw button { padding: 9px 14px; }
+  }
+  @keyframes wire-out-v { 0% { opacity: 1; top: 0; } 90% { opacity: 1; } 100% { opacity: 0; top: 100%; } }
+  @keyframes wire-back-v { 0% { opacity: 1; top: 100%; } 90% { opacity: 1; } 100% { opacity: 0; top: 0; } }
+</style>
+
+<script>
+  import { SAY, SET, MODES, type Mode } from './data';
+  import { Line, toks, spoken, timeline, reduced } from '../motion/typeset';
+
+  // Tallest a line gets across its states at the current width, so nothing jumps.
+  const tallest = (el: HTMLElement, states: { mode: string; words: string[] }[]) => {
+    const m = el.cloneNode(false) as HTMLElement;
+    Object.assign(m.style, { position: 'absolute', visibility: 'hidden', left: '0', top: '0', width: `${el.clientWidth}px`, minHeight: '0' });
+    el.parentElement!.append(m);
+    let h = 0;
+    for (const s of states) {
+      m.dataset.mode = s.mode;
+      m.replaceChildren(...s.words.map((w) => { const x = document.createElement('span'); x.className = 'wd'; x.textContent = w; return x; }));
+      h = Math.max(h, m.offsetHeight);
+    }
+    m.remove();
+    return Math.ceil(h);
+  };
+  const raw = (s: string) => spoken(s).map((x) => x.w);
+  const both = (say: string, set: string) => [{ mode: 'blocks', words: raw(say) }, { mode: 'set', words: toks(set) }];
+  const watch = (el: Element, on: () => void, off: () => void) => new IntersectionObserver(([e]) => (e.isIntersecting ? on() : off()), { threshold: .5 }).observe(el);
+  const onSize = (fn: () => void) => { requestAnimationFrame(fn); document.fonts?.ready.then(fn); addEventListener('resize', fn); };
+  // Set words drop in one after another (used when a finished sentence arrives somewhere).
+  const arrive = (line: Line, text: string) => {
+    line.show(toks(text)); line.el.dataset.tone = 'clean';
+    line.nodes.forEach((n, k) => { n.classList.add('in', 'new'); n.style.animationDelay = `${k * 40}ms`; setTimeout(() => n.classList.remove('new'), 1800); });
+  };
+  // Dictation starts when its moment comes (Line.dictate clears the line the instant it is called).
+  const dictDur = (w: { f: boolean }[], step: number) => w.length * step + 450 + w.filter((x) => x.f).length * 70 + 520 + 1100;
+  const sayAt = (T: ReturnType<typeof timeline>, line: Line, s: string, at: number, step: number) => {
+    const w = spoken(s);
+    T.later(at, () => line.dictate(w, T.later, step));
+    return dictDur(w, step);
+  };
+  const fadeOut = (line: Line) => line.nodes.forEach((n, k) => { n.style.animationDelay = `${k * 35}ms`; n.classList.add('gone'); });
+
+  // The On this Mac / Fast switch with a sliding thumb.
+  function makeSwitch(root: HTMLElement, onPick: (m: Mode) => void) {
+    const sw = root.querySelector<HTMLElement>('.sw')!;
+    const thumb = sw.querySelector<HTMLElement>('.thumb')!;
+    const btns = [...sw.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+    const note = root.querySelector<HTMLElement>('[data-note]')!;
+    let cur: Mode = 'mac';
+    const place = () => { const b = btns.find((x) => x.dataset.mode === cur)!; thumb.style.width = `${b.offsetWidth}px`; thumb.style.transform = `translateX(${b.offsetLeft}px)`; };
+    const set = (m: Mode) => {
+      cur = m;
+      btns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === m)));
+      place();
+      note.classList.add('swap');
+      setTimeout(() => { note.textContent = MODES[m].note; note.classList.remove('swap'); }, 250);
+    };
+    btns.forEach((b) => b.addEventListener('click', () => onPick(b.dataset.mode as Mode)));
+    onSize(place);
+    return { set };
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-priv]').forEach((root) => {
+    const T = timeline();
+    let manual = false, running = false;
+    const stop = () => { if (!manual) { T.clear(); running = false; } };
+      const flow = root.querySelector<HTMLElement>('.flow')!;
+      const mac = new Line(root.querySelector<HTMLElement>('[data-line="mac"]')!);
+      const cloud = new Line(root.querySelector<HTMLElement>('[data-line="cloud"]')!);
+      const wire = root.querySelector<HTMLElement>('.wire')!;
+      const kept = root.querySelector<HTMLElement>('[data-kept]')!;
+      const pulse = (dir: 'out' | 'back') => { wire.classList.remove('out', 'back'); void wire.offsetWidth; wire.classList.add(dir); };
+      const size = () => { const h = `${tallest(mac.el, both(SAY, SET))}px`; mac.el.style.minHeight = h; cloud.el.style.minHeight = h; };
+      const sw = makeSwitch(root, (m) => { manual = true; T.clear(); (m === 'mac' ? runMac : runFast)(0); });
+      const runMac = (t: number) => {
+        T.later(t, () => { sw.set('mac'); flow.dataset.mode = 'mac'; cloud.show([]); mac.el.dataset.tone = 'clean'; });
+        const said = sayAt(T, mac, SAY, t + 300, 75);
+        T.later(t + 300 + said - 300, () => mac.reset(toks(SET)));
+        return t + 300 + said;
+      };
+      const runFast = (t: number) => {
+        T.later(t, () => { sw.set('fast'); flow.dataset.mode = 'fast'; fadeOut(mac); });
+        T.later(t + 450, () => { mac.show([]); pulse('out'); });
+        const said = sayAt(T, cloud, SAY, t + 900, 55);
+        const done = t + 900 + said;
+        T.later(done - 300, () => cloud.reset(toks(SET))); // Sayd sets it in the cloud
+        T.later(done + 500, () => pulse('back'));
+        T.later(done + 1100, () => arrive(mac, SET));
+        T.later(done + 1800, () => fadeOut(cloud));
+        T.later(done + 2000, () => { kept.classList.add('flash'); });
+        T.later(done + 2300, () => { kept.classList.remove('flash'); cloud.show([]); });
+        return done + 2400;
+      };
+      const loop = () => {
+        if (manual) return;
+        running = true; T.clear();
+        let t = runMac(400) + 1800;
+        t = runFast(t) + 2200;
+        T.later(t, loop);
+      };
+      if (reduced()) { mac.show(toks(SET)); }
+      else watch(flow, () => { if (!running) loop(); }, stop);
+      onSize(size);
+  });
+</script>

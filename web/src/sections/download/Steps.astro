@@ -1,0 +1,93 @@
+---
+// Download page: the three steps after downloading, each with a small looping picture of what happens.
+// 1 Sayd slides into Applications. 2 Continue with Google is pressed and turns into a tick.
+// 3 Two switches turn on, the option key goes down and a sentence sets.
+---
+<section class="steps" data-steps>
+  <div class="wrap">
+    <h2>From download to your first sentence.</h2>
+    <ol class="cards">
+      <li class="card">
+        <div class="pic p1" aria-hidden="true">
+          <span class="app"><img src="/brand/sayd-app-icon-light.svg" alt="" width="44" height="44" /></span>
+          <span class="arrow"></span>
+          <span class="folder"><span class="tab"></span><span class="f-name">Applications</span></span>
+        </div>
+        <span class="n">1</span>
+        <h3>Move Sayd to Applications</h3>
+        <p>Open the download and drag Sayd into your Applications folder, then open it.</p>
+      </li>
+      <li class="card">
+        <div class="pic p2" aria-hidden="true">
+          <span class="g-btn"><svg viewBox="0 0 48 48" width="16" height="16"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>Continue with Google</span>
+          <span class="ok">Signed in</span>
+        </div>
+        <span class="n">2</span>
+        <h3>Sign in</h3>
+        <p>Continue with Google or get a 6-digit code by email. No password, no card.</p>
+      </li>
+      <li class="card">
+        <div class="pic p3" aria-hidden="true">
+          <span class="perm"><span>Microphone</span><i class="sw"></i></span>
+          <span class="perm"><span>Accessibility</span><i class="sw"></i></span>
+          <span class="key"><span class="k-face">option</span></span>
+          <span class="said">Hey team, the demo is ready.</span>
+        </div>
+        <span class="n">3</span>
+        <h3>Allow two things, then talk</h3>
+        <p>Turn on Microphone and Accessibility, hold Right Option and say something.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<style>
+  .steps { padding: clamp(56px, 8vw, 120px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { margin: 0 0 clamp(28px, 4vw, 48px); text-align: center; font: 400 clamp(32px, 4vw, 52px)/1.05 var(--serif); letter-spacing: -0.03em; text-wrap: balance; }
+  .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .card { border-radius: 24px; padding: 14px 14px 24px; box-shadow: inset 0 0 0 1px var(--line); }
+  .n { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 20px 10px 0; border-radius: 50%; background: var(--ink); color: var(--bg); font: 600 13px/1 var(--sans); }
+  h3 { margin: 14px 10px 0; font: 600 18px/1.3 var(--sans); }
+  .card p { margin: 8px 10px 0; font-size: 15px; line-height: 1.55; color: var(--muted); }
+  .pic { position: relative; height: 170px; border-radius: 16px; background: var(--soft); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+
+  /* 1: the app slides into Applications */
+  .p1 { gap: 18px; }
+  .app { width: 52px; height: 52px; animation: drag 4s var(--ease) infinite; }
+  .app img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .12)); }
+  .arrow { width: 40px; height: 2px; background: var(--line); position: relative; }
+  .arrow::after { content: ''; position: absolute; right: 0; top: -4px; width: 8px; height: 8px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: .6; }
+  .folder { position: relative; width: 78px; height: 58px; border-radius: 10px; background: #7FB6F0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; box-sizing: border-box; }
+  .tab { position: absolute; left: 6px; top: -7px; width: 30px; height: 10px; border-radius: 4px 4px 0 0; background: #7FB6F0; }
+  .f-name { font: 600 9px/1 var(--sans); color: #fff; }
+  @keyframes drag { 0%, 15% { transform: none; opacity: 1; } 55% { transform: translateX(110px) scale(.55); opacity: 1; } 62%, 100% { transform: translateX(110px) scale(.4); opacity: 0; } }
+
+  /* 2: Continue with Google, then signed in */
+  .p2 { flex-direction: column; gap: 12px; }
+  .g-btn, .ok { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; font: 600 13px/1 var(--sans); }
+  .g-btn { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); animation: press 4s var(--ease) infinite; }
+  .ok { background: var(--accent-soft); color: var(--accent-text); animation: okay 4s var(--ease) infinite; }
+  @keyframes press { 0%, 30% { transform: none; } 36% { transform: scale(.95); } 42%, 100% { transform: none; } }
+  @keyframes okay { 0%, 45% { opacity: 0; transform: translateY(6px); } 55%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+  /* 3: two switches, the key, a sentence */
+  .p3 { flex-direction: column; gap: 8px; }
+  .perm { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 180px; height: 30px; padding: 0 10px; border-radius: 10px; background: var(--bg); font-size: 12px; box-sizing: border-box; }
+  .sw { width: 26px; height: 15px; border-radius: 999px; background: var(--line); position: relative; animation: sw-bg 5s infinite; }
+  .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); animation: sw-dot 5s var(--ease) infinite; }
+  .perm:nth-child(2) .sw, .perm:nth-child(2) .sw::after { animation-delay: .4s; }
+  @keyframes sw-bg { 0%, 12% { background: var(--line); } 18%, 100% { background: var(--accent); } }
+  @keyframes sw-dot { 0%, 12% { transform: none; } 18%, 100% { transform: translateX(11px); } }
+  .key { margin-top: 4px; padding-bottom: 4px; border-radius: 9px; background: var(--line); animation: key-d 5s infinite; }
+  .k-face { display: block; padding: 7px 14px; border-radius: 9px; background: var(--bg); font: 500 12px/1 var(--sans); box-shadow: inset 0 0 0 1px var(--line); }
+  @keyframes key-d { 0%, 34% { padding-bottom: 4px; margin-top: 4px; } 38%, 66% { padding-bottom: 1px; margin-top: 7px; } 70%, 100% { padding-bottom: 4px; margin-top: 4px; } }
+  .said { font: 400 15px/1 var(--serif); animation: said 5s infinite; }
+  @keyframes said { 0%, 62% { opacity: 0; transform: translateY(4px); } 70%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+  @media (max-width: 900px) { .cards { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; } }
+  @media (prefers-reduced-motion: reduce) {
+    .app, .g-btn, .ok, .sw, .sw::after, .key, .said { animation: none !important; }
+    .ok, .said { opacity: 1; } .sw { background: var(--accent); } .sw::after { transform: translateX(11px); }
+  }
+</style>

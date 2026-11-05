@@ -1,0 +1,115 @@
+---
+// Section 3, "What it does to your words" (Yves chose option A, Line by line, 4 Nov 2026).
+// Five rows, one per fix. Each row's raw speech sets in turn, top to bottom, then the loop repeats.
+// Clicking a row's name plays that row and hands control to the visitor.
+import '../motion/motion.css';
+import { DEMOS } from './data';
+---
+<section class="words-sec" id="words" data-words>
+  <div class="wrap">
+    <h2>Say it messy. It lands clean.</h2>
+    <ol class="rows">
+      {DEMOS.map((d) => (
+        <li class="w-row" data-demo={d.id}>
+          <button class="w-label" data-pick>{d.name}</button>
+          <div class="w-body">
+            <div class="tsline" data-line></div>
+            {d.note && <p class="w-note">{d.note}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .words-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0 0 clamp(28px, 4vw, 52px); max-width: 14ch; }
+  .w-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+
+  /* Raw speech is grey; once Sayd has set it, it turns ink. */
+  .tsline { transition: color .5s; }
+  .tsline[data-tone='raw'] { color: var(--muted); }
+
+  /* One row per fix */
+  .rows { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--ink); }
+  .w-row { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: start; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .w-label { justify-self: start; border: 0; background: none; padding: 4px 0; font: 600 14px/1.3 var(--sans); color: var(--muted); cursor: pointer; transition: color .3s; text-align: left; }
+  .w-row.on .w-label { color: var(--accent-text); }
+  .w-row .tsline { font-size: clamp(19px, 1.9vw, 26px); }
+
+  @media (max-width: 700px) {
+    .words-sec { padding: 40px 0 48px; }
+    .w-row { grid-template-columns: 1fr; gap: 6px; padding: 14px 0; }
+  }
+</style>
+
+<script>
+  import { DEMOS } from './data';
+  import { Line, toks, spoken, timeline, reduced } from '../motion/typeset';
+
+  // Tallest a line gets across its states at the current width, so rows never jump.
+  const tallest = (el: HTMLElement, states: { mode: string; words: string[] }[]) => {
+    const m = el.cloneNode(false) as HTMLElement;
+    Object.assign(m.style, { position: 'absolute', visibility: 'hidden', left: '0', top: '0', width: `${el.clientWidth}px`, minHeight: '0' });
+    el.parentElement!.append(m);
+    let h = 0;
+    for (const s of states) {
+      m.dataset.mode = s.mode;
+      m.replaceChildren(...s.words.map((w) => { const x = document.createElement('span'); x.className = w === '\n' ? 'brk' : 'wd'; if (w !== '\n') x.textContent = w; return x; }));
+      h = Math.max(h, m.offsetHeight);
+    }
+    m.remove();
+    return Math.ceil(h);
+  };
+  const rawWords = (s: string) => spoken(s).map((x) => x.w);
+  const statesOf = (raw: string, clean: string) => [{ mode: 'blocks', words: rawWords(raw) }, { mode: 'set', words: rawWords(raw) }, { mode: 'set', words: toks(clean) }];
+  const watch = (el: Element, on: () => void, off: () => void) => new IntersectionObserver(([e]) => (e.isIntersecting ? on() : off()), { threshold: .5 }).observe(el);
+
+  // One before-and-after: raw grey words, then Sayd sets them (filler falls out as blocks first).
+  const play = (line: Line, d: { raw: string; clean: string }, later: (ms: number, fn: () => void) => void, at = 0) => {
+    const hasFiller = d.raw.includes('{');
+    let t = at;
+    if (hasFiller) {
+      later(t, () => { line.el.dataset.tone = 'clean'; });
+      const said = line.dictate(spoken(d.raw), (ms, fn) => later(t + ms, fn), 70);
+      t += said + 150;
+    } else {
+      t += 700;
+    }
+    later(t, () => { line.el.dataset.tone = 'clean'; line.reset(toks(d.clean)); });
+    return t + 1300;
+  };
+  const showRaw = (line: Line, raw: string) => { line.show(rawWords(raw)); line.el.dataset.tone = 'raw'; };
+
+  document.querySelectorAll<HTMLElement>('[data-words]').forEach((root) => {
+    const T = timeline();
+    let manual = false, running = false;
+      const rows = [...root.querySelectorAll<HTMLElement>('.w-row')];
+      const lines = rows.map((r) => new Line(r.querySelector<HTMLElement>('[data-line]')!));
+      const size = () => lines.forEach((l, i) => { l.el.style.minHeight = `${tallest(l.el, statesOf(DEMOS[i].raw, DEMOS[i].clean))}px`; });
+      const reset = () => { lines.forEach((l, i) => showRaw(l, DEMOS[i].raw)); rows.forEach((r) => r.classList.remove('on')); };
+      const loop = () => {
+        if (manual) return;
+        running = true; T.clear(); reset();
+        let t = 600;
+        DEMOS.forEach((d, i) => {
+          T.later(t, () => { rows.forEach((r, j) => r.classList.toggle('on', j === i)); });
+          t = play(lines[i], d, T.later, t) + 500;
+        });
+        T.later(t, () => rows.forEach((r) => r.classList.remove('on')));
+        T.later(t + 2600, loop);
+      };
+      if (reduced()) { lines.forEach((l, i) => { l.show(toks(DEMOS[i].clean)); l.el.dataset.tone = 'clean'; }); }
+      else { reset(); watch(root.querySelector('.rows')!, () => { if (!running) loop(); }, () => { if (!manual) { T.clear(); running = false; } }); }
+      rows.forEach((r, i) => r.querySelector('[data-pick]')!.addEventListener('click', () => {
+        manual = true; T.clear();
+        rows.forEach((x, j) => x.classList.toggle('on', j === i));
+        showRaw(lines[i], DEMOS[i].raw);
+        play(lines[i], DEMOS[i], T.later, 0);
+      }));
+      requestAnimationFrame(size); document.fonts?.ready.then(size); addEventListener('resize', size);
+  });
+</script>

@@ -1,0 +1,29 @@
+---
+// 404 page (Yves picked option B, 5 Nov 2026): a big serif 404 where the 0 is Sayd's listening ring,
+// "We didn't catch that.", and two ways back.
+---
+<section class="lost">
+  <div class="wrap">
+    <div class="big" aria-hidden="true"><span>4</span><span class="ring"><i></i><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span><span>4</span></div>
+    <h1>We didn't catch that.</h1>
+    <p class="line">This page doesn't exist. Try one of these.</p>
+    <div class="acts"><a class="b-ink" href="/">Back to home</a><a class="b-ghost" href="/pricing">See pricing</a></div>
+  </div>
+</section>
+
+<style>
+  .lost { min-height: calc(100svh - 72px); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 48px 0 72px; text-align: center; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: 880px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0; font: 400 clamp(40px, 6vw, 80px)/1.02 var(--serif); letter-spacing: -0.035em; text-wrap: balance; }
+  .line { margin: 16px 0 0; max-width: 46ch; font-size: 17px; line-height: 1.6; color: var(--muted); }
+  .acts { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 28px; }
+  .b-ink, .b-ghost { display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 999px; font: 600 16px/1 var(--sans); text-decoration: none; transition: transform .25s var(--ease), background .2s, box-shadow .2s; }
+  .b-ink { background: var(--ink); color: var(--bg); } .b-ink:hover { background: var(--accent); transform: translateY(-2px); }
+  .b-ghost { box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); } .b-ghost:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+  .big { display: flex; align-items: center; gap: clamp(8px, 2vw, 20px); font: 400 clamp(120px, 22vw, 260px)/1 var(--serif); letter-spacing: -0.04em; margin-bottom: 18px; }
+  .ring { position: relative; display: grid; place-items: center; width: .8em; height: .8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
+  .ring svg { width: 34%; height: 34%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .ring i { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); animation: ping 2.2s ease-out infinite; }
+  @keyframes ping { to { box-shadow: 0 0 0 .18em transparent; } }
+  @media (prefers-reduced-motion: reduce) { .ring i { animation: none; } }
+</style>

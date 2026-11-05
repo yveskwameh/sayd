@@ -1,0 +1,59 @@
+---
+// Final download (approved: option C, Inline). The headline names the apps with their real logos set inside
+// the line; each word and logo drops in when the section comes into view, then the download button.
+import { price } from '../../data/pricing';
+const inline = [
+  { t: 'Talk' }, { t: 'into' }, { logo: 'gmail', t: 'Gmail,' }, { logo: 'slack', t: 'Slack,' }, { logo: 'whatsapp', t: 'WhatsApp,' },
+  { logo: 'cursor', t: 'Cursor' }, { t: 'and' }, { t: 'every' }, { t: 'app' }, { t: 'you' }, { t: 'type' }, { t: 'in.' },
+];
+---
+<section id="download" class="fin-sec" data-final>
+  <div class="wrap">
+    <div class="inl">
+      <h2 class="iline">{inline.map((w, k) => (
+        <span class="iw" style={`--k:${k}`}>{w.logo && <img src={`/apps/${w.logo}.svg`} alt="" width="40" height="40" />}{w.t}</span>
+      ))}</h2>
+      <div class="row">
+        <a class="dl" href="/download">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12" /></svg>
+          Download for Mac
+        </a>
+        <p class="note">Free with no word limit on your Mac.<br />No card needed. macOS 26 or later.</p>
+      </div>
+      <p class="chip"><i></i>{price.places} founding places: {price.founding} once, Pro for life.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .fin-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; overflow: hidden; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  .inl { display: flex; flex-direction: column; gap: 28px; max-width: 1040px; margin: 0 auto; }
+  .iline { margin: 0; font: 400 clamp(36px, 5.4vw, 76px)/1.12 var(--serif); letter-spacing: -0.03em; }
+  .iw { display: inline-flex; align-items: center; gap: .14em; margin-right: .22em; opacity: 0; transform: translateY(-.5em) rotate(-3deg); }
+  .iw img { width: .78em; height: .78em; border-radius: .18em; }
+  .on .iw { animation: iw-in .5s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--k) * 110ms); }
+  @keyframes iw-in { to { opacity: 1; transform: none; } }
+  .row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  /* Same button as the hero's: the large green pill. */
+  .dl { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 60px; padding: 0 32px; border-radius: 999px; background: var(--accent); color: #fff; font: 600 17px/1 var(--sans); text-decoration: none; white-space: nowrap; transition: transform .25s var(--ease), background .2s; }
+  .dl:hover { transform: translateY(-2px); background: var(--ink); color: var(--bg); }
+  .dl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  :global([data-theme='dark']) .dl { color: var(--bg); }
+  .note { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+  .chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: 600 13px/1.3 var(--sans); }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  @media (max-width: 700px) {
+    .fin-sec { padding: 40px 0 48px; }
+    .row { flex-direction: column; align-items: stretch; gap: 14px; }
+    .dl { width: 100%; box-sizing: border-box; height: 58px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .iw { opacity: 1; transform: none; animation: none !important; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-final]').forEach((s) => {
+    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { s.classList.add('on'); o.disconnect(); } }, { threshold: .35 }).observe(s);
+  });
+</script>

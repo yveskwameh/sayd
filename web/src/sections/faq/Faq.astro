@@ -1,0 +1,117 @@
+---
+// FAQ (approved: option A, The pills; heading layout A, contact as the last pill, 5 Nov 2026). Six question pills; one opens at a time and its answer sets word by word.
+// Auto-plays through the questions until a visitor clicks one. Every answer is real text in the page.
+import { FAQ } from '../../data/faq';
+import { CONTACT_EMAIL } from '../../data/contact';
+// Other pages can pass their own questions, heading and section id (the Pricing page does).
+interface Props { items?: { q: string; a: string }[]; heading?: string; id?: string; screen?: boolean }
+const { items = FAQ, heading = 'Questions, answered.', id = 'faq', screen = true } = Astro.props;
+const words = (s: string) => s.split(' ');
+const mail = `mailto:${CONTACT_EMAIL}`;
+---
+<section id={id} class:list={["faq-sec", { screen }]} data-faq>
+  <div class="wrap">
+    <div class="layout">
+      <div class="head">
+        <h2>{heading}</h2>
+      </div>
+      <ol class="pills">
+        {items.map((f, i) => (
+          <li class="pill" data-item={i}>
+            <button class="p-q" aria-expanded="false" data-q><span>{f.q}</span><i class="p-plus" aria-hidden="true"></i></button>
+            <div class="p-a"><div class="p-in"><p>{words(f.a).map((w, k) => <span class="aw" style={`--k:${k}`}>{w} </span>)}</p></div></div>
+          </li>
+        ))}
+          <li class="pill ask">
+            <a class="p-q" href={mail}><span>Have more questions? <em>{CONTACT_EMAIL}</em></span><i class="p-arrow" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M6 14 14 6M7.5 6H14v6.5" /></svg></i></a>
+          </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .faq-sec.screen { min-height: 100svh; }
+  .faq-sec { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0; text-wrap: balance; }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .pills { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; align-content: start; }
+
+  /* Pills: answers open smoothly and their words set one after another */
+  .pill { border-radius: 34px; background: var(--soft); transition: background .35s; }
+  .pill.open { background: var(--accent-soft); }
+  .p-q { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 14px 14px 28px; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; text-decoration: none; font: 400 clamp(20px, 2.1vw, 30px)/1.2 var(--serif); letter-spacing: -0.01em; }
+  .p-plus, .p-arrow { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: var(--bg); transition: transform .35s var(--ease), background .3s; }
+  .p-plus::before, .p-plus::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 1.6px; margin: -.8px 0 0 -6px; background: currentColor; border-radius: 1px; }
+  .p-plus::after { transform: rotate(90deg); transition: transform .35s var(--ease); }
+  .open .p-plus { background: var(--accent); }
+  .open .p-plus::after { transform: rotate(0); }
+  .p-a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
+  .p-in { overflow: hidden; min-height: 0; }
+  .open .p-a { grid-template-rows: 1fr; }
+  .measure .p-a, .measure .aw { transition: none !important; animation: none !important; }
+  .p-a p { margin: 0; padding: 0 28px 22px; font-size: 16px; line-height: 1.6; color: var(--ink); opacity: .82; max-width: 62ch; }
+  .aw { display: inline-block; white-space: pre; opacity: 0; transform: translateY(-.4em); }
+  .open .aw { animation: aw-in .4s var(--ease) both; animation-delay: calc(120ms + var(--k) * 28ms); }
+  @keyframes aw-in { to { opacity: 1; transform: none; } }
+
+  /* The heading alone, centred; the contact is the last pill */
+  .layout { max-width: 900px; margin: 0 auto; }
+  .head { text-align: center; margin-bottom: clamp(28px, 4vw, 44px); }
+  .ask { background: none; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .25s; }
+  .ask:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+  .ask em { font-style: normal; color: var(--accent-text); }
+  .p-arrow { display: grid; place-items: center; background: var(--accent); color: #fff; }
+  :global([data-theme='dark']) .p-arrow { color: var(--bg); }
+  .p-arrow svg { width: 18px; height: 18px; }
+  .ask:hover .p-arrow { transform: rotate(45deg); }
+
+  @media (max-width: 700px) {
+    .faq-sec { padding: 40px 0 48px; }
+    .p-q { padding: 10px 10px 10px 20px; font-size: 19px; }
+    .p-plus, .p-arrow { width: 36px; height: 36px; }
+    .p-a p { padding: 0 20px 18px; font-size: 15px; }
+    .ask .p-q { font-size: 17px; }
+    .ask em { display: block; font-size: 15px; }
+  }
+</style>
+
+<script>
+  import { timeline, reduced } from '../motion/typeset';
+  document.querySelectorAll<HTMLElement>('[data-faq]').forEach((root) => {
+    const T = timeline();
+    let manual = false, running = false;
+    const items = [...root.querySelectorAll<HTMLElement>('[data-item]')];
+    const open = (i: number) => items.forEach((it, j) => {
+      const on = j === i;
+      it.classList.toggle('open', on);
+      it.querySelector('[data-q]')!.setAttribute('aria-expanded', String(on));
+    });
+    // Reserve the list at its tallest (the longest answer open), so the section never shifts.
+    const list = root.querySelector<HTMLElement>('.pills')!;
+    const reserve = () => {
+      const was = items.map((it) => it.classList.contains('open'));
+      list.style.minHeight = '0'; root.classList.add('measure');
+      let h = 0;
+      items.forEach((_, i) => { items.forEach((x, j) => x.classList.toggle('open', i === j)); h = Math.max(h, list.offsetHeight); });
+      items.forEach((x, j) => x.classList.toggle('open', was[j]));
+      root.classList.remove('measure');
+      list.style.minHeight = `${Math.ceil(h)}px`;
+    };
+    requestAnimationFrame(reserve); document.fonts?.ready.then(reserve); addEventListener('resize', reserve);
+    items.forEach((it, i) => it.querySelector('[data-q]')!.addEventListener('click', () => {
+      manual = true; T.clear();
+      open(it.classList.contains('open') ? -1 : i);
+    }));
+    const loop = () => {
+      if (manual) return;
+      running = true; T.clear();
+      items.forEach((_, i) => T.later(i * 4200, () => open(i)));
+      T.later(items.length * 4200, loop);
+    };
+    if (reduced()) open(0);
+    else new IntersectionObserver(([e]) => { if (e.isIntersecting) { if (!running) loop(); } else if (!manual) { T.clear(); running = false; } }, { threshold: .35 }).observe(root);
+  });
+</script>

@@ -1,0 +1,31 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { LEGAL } from '../data/legal';
+import { PRICING } from '../data/pricing';
+const days = PRICING.guaranteeDays;
+const mail = `mailto:${LEGAL.email}`;
+---
+<Legal title="Refund policy: Sayd" description={`Sayd's ${days}-day money-back guarantee on Pro and Founding.`} heading="Refund policy">
+  <div class="box">
+    <p><b>{days}-day money-back guarantee.</b> If Sayd isn't right for you, ask for a refund within {days} days of paying and you get every cent back. No questions asked.</p>
+  </div>
+
+  <h2>What it covers</h2>
+  <p>Every Sayd payment: Pro monthly, Pro yearly (including each renewal) and the one-time Founding member payment. The {days} days start on the day of that payment.</p>
+
+  <h2>How to ask for a refund</h2>
+  <p>Sayd is sold through Paddle.com, our online reseller and Merchant of Record, so Paddle handles refunds. You can:</p>
+  <ul>
+    <li>go to <a href="https://paddle.net" rel="noopener">paddle.net</a>, find your order with the email you paid with, and ask for a refund there; or</li>
+    <li>email us at <a href={mail}>{LEGAL.email}</a> with the email you paid with, and we will ask Paddle to refund you.</li>
+  </ul>
+  <p>The money goes back to the card or account you paid with. Banks usually take 5 to 10 business days to show it.</p>
+
+  <h2>After a refund</h2>
+  <p>Your account moves back to the free plan straight away. Everything stays: your settings, Dictionary and history on your Mac. If you refund a founding member payment, the founding place goes back to the pool.</p>
+
+  <h2>After {days} days</h2>
+  <p>You can cancel Pro at any time from Manage billing in Sayd, so it doesn't renew. Pro stays on until the end of the period you paid for. If something went wrong, such as a charge you didn't expect, write to us anyway and we will sort it out with you.</p>
+
+  <p>This policy works alongside <a href="https://www.paddle.com/legal/buyer-terms" rel="noopener">Paddle's buyer terms</a> and does not reduce any rights you have under consumer law.</p>
+</Legal>

@@ -1,0 +1,265 @@
+---
+// Home page section 2, "Works in the apps you already use" (lab option C2, chosen 4 Nov 2026).
+// It plays itself: a sentence is said into Gmail, Sayd sets it in Gmail's style, then Slack, Claude
+// and ChatGPT each get theirs, and the preview takes the shape of each app. Click or tap anything
+// and the visitor takes over. The window is always exactly as tall as its content, and every change
+// in height animates (smoothHeight), on phones and desktop.
+import '../motion/motion.css';
+import { APPS, STYLES, MORE, type StyleId } from './data';
+const ids = Object.keys(STYLES) as StyleId[];
+const rows = APPS.slice(0, 4); // Gmail, Slack, Claude, ChatGPT
+const names = [...APPS.map((a) => a.name), ...MORE];
+---
+<section class="apps-sec" id="apps" data-apps>
+  <div class="wrap">
+    <div class="head">
+      <h2>Written the way<br />each app needs.</h2>
+      <p class="more">Works in {names.slice(0, -1).map((n, i) => <Fragment>{i > 0 && ', '}<b>{n}</b></Fragment>)} and <b>{names.at(-1)}</b>, and any app you can type in.</p>
+    </div>
+
+    <div class="stage">
+      <div class="panel" role="group" aria-label="Styles for your apps">
+        {rows.map((a) => (
+          <div class="row" data-row={a.id} data-style={a.style}>
+            <button class="who" data-focus aria-label={`Show ${a.name}`}><img class="logo" src={`/apps/${a.id}.svg`} alt="" width="28" height="28" /><span>{a.name}</span></button>
+            <div class="seg" role="radiogroup" aria-label={`${a.name} style`}>
+              <i class="thumb" aria-hidden="true"></i>
+              {ids.map((s) => <button role="radio" data-s={s} aria-checked={String(s === a.style)}>{STYLES[s].name}</button>)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div class="win-slot" data-winslot>
+      <div class="win" data-app="gmail">
+        <div class="win-clip" data-clip>
+          <div class="win-inner" data-inner>
+            <div class="win-head">
+              <span class="win-app"><img class="logo" data-logo src="/apps/gmail.svg" alt="" width="28" height="28" /><b data-title>New message</b></span>
+              <span class="tag" data-tag>Listening</span>
+            </div>
+            <div class="fields" aria-hidden="true"><div><span>To</span><b>Tolu</b></div><div><span>Subject</span><b>Design review</b></div></div>
+            <div class="body"><div class="tsline" data-line aria-live="polite"></div></div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<style>
+  /* Each section owns the screen: at least one full viewport tall, with its content in the middle.
+     The window's slot is reserved at the window's tallest size, so the block is centred once and the
+     window grows into the reserved space without moving anything. */
+  .apps-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(48px, 6vw, 96px) 0; }
+  .apps-sec > .wrap { width: 100%; box-sizing: border-box; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0; }
+  /* Heading on the left, the list of apps on the right, lined up with the two columns below */
+  .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(20px, 4vw, 56px); align-items: end; }
+  .more { margin: 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
+  /* App names in semibold ink so they stand out from the muted sentence. */
+  .more b { font-weight: 600; color: var(--ink); }
+  .logo { width: 28px; height: 28px; border-radius: 7px; flex: none; }
+
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(20px, 4vw, 56px); margin: clamp(28px, 4vw, 56px) 0 0; align-items: start; }
+
+  /* Settings list, drawn flat */
+  .panel { border: 1px solid var(--line); border-radius: 18px; padding: 6px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 12px; transition: background .35s; }
+  .row + .row { margin-top: 2px; }
+  .row.on { background: var(--soft); }
+  .who { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .3s; }
+  .row.on .who { color: var(--ink); }
+  .seg { position: relative; overflow: clip; display: inline-flex; flex: none; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+  .seg button { position: relative; z-index: 1; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: none; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; transition: color .3s; }
+  .seg button[aria-checked='true'] { color: var(--bg); }
+  .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 999px; background: var(--ink); transition: transform .45s cubic-bezier(.3, 1.3, .5, 1), width .45s cubic-bezier(.3, 1.3, .5, 1), background .3s; }
+  .row.on .thumb { background: var(--accent); }
+  .seg.bump .thumb { animation: seg-bump .5s cubic-bezier(.3, 1.3, .5, 1); }
+  @keyframes seg-bump { 40% { scale: 1.08; } }
+
+  /* The app window: takes the shape of each app, always as tall as what's in it */
+  .win-slot { position: relative; }
+  .win { border: 1px solid var(--line); border-radius: 18px; background: var(--bg); overflow: hidden; }
+  /* flow-root keeps the message box's bottom margin inside what smoothHeight measures */
+  .win-inner { display: flow-root; }
+  .win-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 14px; }
+  .win-app { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .win-app b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; }
+  .win-app .logo { transition: opacity .2s, transform .35s cubic-bezier(.3, 1.3, .5, 1); }
+  .win-head.swap .win-app b, .win-head.swap .win-app .logo { opacity: 0; }
+  .win-head.swap .win-app .logo { transform: scale(.6); }
+  .tag { display: inline-flex; align-items: center; flex: none; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); transition: opacity .2s; }
+  .tag.swap { opacity: 0; }
+
+  /* Gmail's To and Subject lines fold away for the other apps */
+  .fields > div { display: flex; gap: 12px; max-height: 40px; padding: 9px 16px; border-bottom: 1px solid var(--line); font-size: 13px; overflow: hidden; transition: max-height .45s cubic-bezier(.2, .8, .2, 1), padding .45s cubic-bezier(.2, .8, .2, 1), border-color .3s, opacity .3s; }
+  .fields span { color: var(--muted); width: 56px; flex: none; }
+  .fields b { font-weight: 500; }
+  .win:not([data-app='gmail']) .fields > div { max-height: 0; padding-top: 0; padding-bottom: 0; border-color: transparent; opacity: 0; }
+
+  /* Same inset for every app, so the text never re-wraps when the window changes shape */
+  /* One message box style for every app (the Slack style): same border, corners and inset, so the
+     cards look like one family and the text never re-wraps when the app changes. */
+  .body { margin: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+  .tsline { min-height: 1.3em; }
+
+  @media (max-width: 900px) {
+    .head { grid-template-columns: 1fr; gap: 14px; }
+    .stage { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .apps-sec { padding: 40px 0 48px; }
+    .stage { gap: 16px; margin-top: 22px; }
+    .row { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px; }
+    .seg { display: flex; }
+    .seg button { flex: 1; padding: 0 6px; }
+    .row:not(.on) .seg { display: none; }
+    .body { margin: 10px; padding: 12px; }
+    .fields > div { padding: 8px 14px; }
+    .win-head { padding: 10px 14px; }
+  }
+</style>
+
+<script>
+  import { APPS, STYLES, SPOKEN, type StyleId } from './data';
+  import { Line, toks, spoken, timeline, reduced, smoothHeight } from '../motion/typeset';
+
+  const TITLE: Record<string, string> = { gmail: 'New message', slack: '# design-team', claude: 'Reply to Claude', chatgpt: 'Message ChatGPT' };
+
+  document.querySelectorAll<HTMLElement>('[data-apps]').forEach((root) => {
+    const rows4 = APPS.slice(0, 4);
+    const win = root.querySelector<HTMLElement>('.win')!;
+    const head = root.querySelector<HTMLElement>('.win-head')!;
+    const tag = root.querySelector<HTMLElement>('[data-tag]')!;
+    const line = new Line(root.querySelector<HTMLElement>('[data-line]')!);
+    const T = timeline();
+    const style: Record<string, StyleId> = Object.fromEntries(rows4.map((a) => [a.id, a.style]));
+    let manual = false, playing = false;
+
+    smoothHeight(root.querySelector<HTMLElement>('[data-clip]')!, root.querySelector<HTMLElement>('[data-inner]')!);
+
+    // Reserve the window's slot at its tallest state (Gmail, with To and Subject, either as loose
+    // blocks while listening or set with the sign-off), measured on a hidden copy at the real width.
+    const winSlot = root.querySelector<HTMLElement>('[data-winslot]')!;
+    const reserveWindow = () => {
+      const copy = win.cloneNode(true) as HTMLElement;
+      Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', left: '0', top: '0', width: `${win.offsetWidth}px` });
+      copy.dataset.app = 'gmail';
+      copy.querySelector<HTMLElement>('[data-clip]')!.style.height = 'auto';
+      const ln = copy.querySelector<HTMLElement>('[data-line]')!;
+      const states: { mode: string; words: string[] }[] = [
+        { mode: 'blocks', words: spoken(SPOKEN).map((x) => x.w) },
+        ...(Object.keys(STYLES) as StyleId[]).map((s) => ({ mode: 'set', words: toks(STYLES[s].text) })),
+      ];
+      winSlot.append(copy);
+      let tallest = 0;
+      for (const st of states) {
+        ln.dataset.mode = st.mode;
+        ln.replaceChildren(...st.words.map((w) => { const x = document.createElement('span'); if (w === '\n') x.className = 'brk'; else { x.className = 'wd'; x.textContent = w; } return x; }));
+        tallest = Math.max(tallest, copy.offsetHeight);
+      }
+      copy.remove();
+      winSlot.style.minHeight = `${Math.ceil(tallest)}px`;
+    };
+    reserveWindow();
+    document.fonts?.ready.then(reserveWindow);
+    addEventListener('resize', reserveWindow);
+
+    // Segmented control: the thumb slides under the checked option.
+    const placeThumb = (seg: HTMLElement) => {
+      const on = seg.querySelector<HTMLElement>('[aria-checked="true"]');
+      const th = seg.querySelector<HTMLElement>('.thumb');
+      if (!on || !th) return;
+      th.style.width = `${on.offsetWidth}px`;
+      th.style.transform = `translateX(${on.offsetLeft}px)`;
+    };
+    const placeAll = () => root.querySelectorAll<HTMLElement>('.seg').forEach(placeThumb);
+    placeAll();
+    document.fonts?.ready.then(placeAll);
+    addEventListener('resize', placeAll);
+
+    const checkSeg = (seg: HTMLElement, s: StyleId) => {
+      seg.querySelectorAll('[data-s]').forEach((b) => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.s === s)));
+      placeThumb(seg);
+      seg.classList.remove('bump'); void seg.offsetWidth; seg.classList.add('bump');
+    };
+    const setTag = (t: string) => { tag.classList.add('swap'); setTimeout(() => { tag.textContent = t; tag.classList.remove('swap'); }, 180); };
+
+    // Point everything at one app: its row lights up and the window takes its name and shape.
+    const focus = (id: string) => {
+      root.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => r.classList.toggle('on', r.dataset.row === id));
+      requestAnimationFrame(placeAll);
+      head.classList.add('swap');
+      setTimeout(() => {
+        root.querySelector<HTMLImageElement>('[data-logo]')!.src = `/apps/${id}.svg`;
+        root.querySelector('[data-title]')!.textContent = TITLE[id];
+        win.dataset.app = id;
+        head.classList.remove('swap');
+      }, 200);
+    };
+
+    const apply = (id: string, s: StyleId, instant = false) => {
+      style[id] = s;
+      const row = root.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+      row.dataset.style = s;
+      checkSeg(row.querySelector<HTMLElement>('.seg')!, s);
+      setTag(STYLES[s].name);
+      line.reset(toks(STYLES[s].text), instant);
+    };
+
+    // The story, about 16 seconds: said into Gmail and set as Polish; Slack as Instant; Claude as
+    // Structure; then ChatGPT is switched from Instant to Structure to show the style can be changed.
+    const play = () => {
+      if (manual || playing) return;
+      playing = true;
+      T.clear();
+      Object.assign(style, Object.fromEntries(rows4.map((a) => [a.id, a.style])));
+      root.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { r.dataset.style = style[r.dataset.row!]; checkSeg(r.querySelector<HTMLElement>('.seg')!, style[r.dataset.row!]); });
+      focus('gmail');
+      setTag('Listening');
+      const words = spoken(SPOKEN);
+      const said = line.dictate(words, T.later, 80);
+      T.later(words.length * 80 + 300, () => setTag('Removing filler'));
+      let t = said + 500;
+      T.later(t, () => apply('gmail', 'polish')); t += 2600;
+      T.later(t, () => focus('slack')); t += 450;
+      T.later(t, () => apply('slack', 'instant')); t += 2300;
+      T.later(t, () => focus('claude')); t += 450;
+      T.later(t, () => apply('claude', 'structure')); t += 2500;
+      T.later(t, () => focus('chatgpt')); t += 450;
+      T.later(t, () => apply('chatgpt', 'instant')); t += 1500;
+      T.later(t, () => apply('chatgpt', 'structure')); t += 2800;
+      T.later(t, () => { playing = false; play(); });
+    };
+    const stop = () => { T.clear(); playing = false; };
+    const takeOver = () => {
+      if (manual) return;
+      manual = true;
+      stop();
+      if (line.el.dataset.mode !== 'set') line.show(toks(STYLES[style[win.dataset.app!]].text));
+    };
+
+    root.querySelectorAll<HTMLElement>('[data-row]').forEach((row) => {
+      const id = row.dataset.row!;
+      row.querySelector('[data-focus]')!.addEventListener('click', () => { takeOver(); focus(id); apply(id, style[id]); });
+      row.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { takeOver(); focus(id); apply(id, b.dataset.s as StyleId); }));
+    });
+
+    if (reduced()) {
+      focus('gmail');
+      line.show(toks(STYLES.polish.text));
+      tag.textContent = STYLES.polish.name;
+    } else {
+      line.show([]);
+      // Watch the window itself, so it starts on time even on short phone screens.
+      new IntersectionObserver(([e]) => {
+        if (e.isIntersecting) play();
+        else if (!manual) stop();
+      }, { threshold: .5 }).observe(win);
+    }
+  });
+</script>

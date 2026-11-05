@@ -1,0 +1,64 @@
+---
+// Every public page uses this layout, so titles, descriptions, canonical URLs, social previews
+// and structured data are set the same way everywhere.
+import '../styles/tokens.css';
+import { SITE } from '../data/seo';
+
+export interface Props {
+  title: string;
+  description: string;
+  noindex?: boolean;
+  schema?: object | object[];
+  ogImage?: string;      // path under /og/, 1200 x 630
+  ogAlt?: string;
+  type?: 'website' | 'article';
+}
+const { title, description, noindex = false, schema, ogImage = '/og/default.png', ogAlt = 'Sayd: AI dictation for Mac', type = 'website' } = Astro.props;
+// Clean address for this page: the build writes /pricing.html, but the site serves /pricing.
+const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+const canonical = new URL(path, SITE).href;
+const image = new URL(ogImage, SITE).href;
+const schemas = schema ? (Array.isArray(schema) ? schema : [schema]) : [];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1'} />
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content="Sayd" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={ogAlt} />
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0D0B" media="(prefers-color-scheme: dark)" />
+    <meta name="application-name" content="Sayd" />
+    <meta name="apple-mobile-web-app-title" content="Sayd" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/GeistSerif-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    {schemas.map((s) => <script type="application/ld+json" set:html={JSON.stringify(s)} />)}
+  </head>
+  <body>
+    <slot />
+    <script>import '../scripts/smooth-scroll';</script>
+  </body>
+</html>
