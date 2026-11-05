@@ -3,6 +3,7 @@ import { chat, modelFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
 import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle } from "./paddle";
+import { afterPlanChange, loadUser, sendRenewalReminders, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 
@@ -37,6 +38,7 @@ app.post("/v1/auth/email/start", async (c) => {
 app.post("/v1/auth/email/verify", async (c) => {
   const { email, code } = await c.req.json<{ email?: string; code?: string }>();
   const { token, user } = await verifyEmailCode(c.env, email ?? "", code ?? "");
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json({ token, ...(await account(c.env, user)) });
 });
 
@@ -44,6 +46,7 @@ app.post("/v1/auth/google", async (c) => {
   const { idToken } = await c.req.json<{ idToken?: string }>();
   if (!idToken) return c.json({ error: "bad_request", message: "Missing Google token." }, 400);
   const { token, user } = await signInWithGoogle(c.env, idToken);
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json({ token, ...(await account(c.env, user)) });
 });
 
@@ -60,6 +63,8 @@ app.get("/v1/me", requireUser, async (c) => c.json(await account(c.env, c.get("u
 app.patch("/v1/me", requireUser, async (c) => {
   const { name } = await c.req.json<{ name?: string }>();
   const user = await setName(c.env, c.get("user"), name ?? "");
+  // An email sign-up gets its welcome once it has a real name.
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json(await account(c.env, user));
 });
 
@@ -163,15 +168,20 @@ app.post("/v1/paddle/webhook", async (c) => {
   if (!(await verifyPaddle(c.env, raw, c.req.header("Paddle-Signature")))) {
     return c.json({ error: "bad_signature" }, 401);
   }
-  const outcome = await handlePaddle(c.env, JSON.parse(raw));
+  const event = JSON.parse(raw);
+  const userId = event?.data?.custom_data?.user_id as string | undefined;
+  const before = userId ? await loadUser(c.env, userId) : null;
+  const outcome = await handlePaddle(c.env, event);
+  if (before) c.executionCtx.waitUntil(afterPlanChange(c.env, before, outcome));
   console.log(JSON.stringify({ event: "paddle", outcome }));
   return c.json({ ok: true, outcome });
 });
 
 export default {
   fetch: app.fetch,
-  // Daily clean-up (see the cron in wrangler.toml).
+  // Daily: clean-up and yearly renewal reminders (see the cron in wrangler.toml).
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(cleanUp(env));
+    ctx.waitUntil(sendRenewalReminders(env));
   },
 } satisfies ExportedHandler<Env>;

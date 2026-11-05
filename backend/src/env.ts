@@ -17,8 +17,9 @@ export type Env = {
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
-  EMAIL_FROM: string;
-  PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email                // e.g. "Sayd <signin@getsayd.xyz>"
+  EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
+  PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email
+  REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;
   PRO_PROVIDER: string;              // writing model for Pro ("priority speed")
@@ -41,6 +42,8 @@ export type User = {
   plan: "free" | "pro" | "founder";
   billing: "monthly" | "yearly" | null;
   renews_at: number | null;
+  welcomed_at?: number | null;       // when the welcome email went out
+  renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;
   paddle_customer_id?: string | null;
   paddle_subscription_id?: string | null;

@@ -149,6 +149,7 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
     body: JSON.stringify({
       from: env.EMAIL_FROM,
       to: [email],
+      ...(env.REPLY_TO ? { reply_to: env.REPLY_TO } : {}),
       subject: mail.subject,
       text: mail.text,
       html: mail.html,

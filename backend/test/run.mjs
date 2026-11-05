@@ -33,6 +33,11 @@ async function call(method, path, { body, token, headers = {}, raw } = {}) {
   return { status: res.status, json };
 }
 
+function sqlRows(query) {
+  const out = execSync(`npx wrangler d1 execute sayd --local --json --command ${JSON.stringify(query)}`, { env: { ...process.env, WRANGLER_SEND_METRICS: "false" } }).toString();
+  return JSON.parse(out)[0]?.results ?? [];
+}
+
 function sql(query) {
   execSync(`npx wrangler d1 execute sayd --local --command ${JSON.stringify(query)}`, { stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
 }
@@ -63,8 +68,17 @@ check("name guessed from email", ok.json?.user?.name === "Test Person", ok.json?
 check("new users are Free with 4,000 words", ok.json?.plan?.plan === "free" && ok.json?.usage?.limit === 4000 && ok.json?.usage?.words === 0);
 const token = ok.json.token;
 check("an email sign-up asks for a name", ok.json?.needsName === true, JSON.stringify(ok.json?.needsName));
+const welcomedFor = (e) => sqlRows(`SELECT welcomed_at FROM users WHERE email = '${e.toLowerCase()}'`)[0]?.welcomed_at;
+await new Promise((r) => setTimeout(r, 300));
+check("no welcome email before the real name is known", welcomedFor(email) == null, String(welcomedFor(email)));
 const named = await call("PATCH", "/v1/me", { token, body: { name: "  Ada   Lovelace " } });
 check("name can be set", named.status === 200 && named.json?.user?.name === "Ada Lovelace" && named.json?.needsName === false, JSON.stringify(named.json));
+await new Promise((r) => setTimeout(r, 300));
+const firstWelcome = welcomedFor(email);
+check("welcome email goes out once the name is set", typeof firstWelcome === "number", String(firstWelcome));
+await call("PATCH", "/v1/me", { token, body: { name: "Ada L" } });
+await new Promise((r) => setTimeout(r, 300));
+check("welcome email is only sent once", welcomedFor(email) === firstWelcome, `${firstWelcome} vs ${welcomedFor(email)}`);
 check("empty name refused", (await call("PATCH", "/v1/me", { token, body: { name: "  " } })).status === 400);
 check("name needs a session", (await call("PATCH", "/v1/me", { body: { name: "X" } })).status === 401);
 const reuse = await call("POST", "/v1/auth/email/verify", { body: { email, code: start.json.devCode } });
@@ -174,6 +188,14 @@ const ts2 = Math.floor(Date.now() / 1000);
 const h2 = createHmac("sha256", "pdl_test_secret").update(`${ts2}:${cancel}`).digest("hex");
 await call("POST", "/v1/paddle/webhook", { raw: cancel, headers: { "Paddle-Signature": `ts=${ts2};h1=${h2}` } });
 check("Paddle: cancelled subscription goes back to Free", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
+
+// Yearly renewal reminder: once, about 7 days before.
+const renewsAt = Math.floor(Date.now() / 1000) + 6 * 86400;
+sql(`UPDATE users SET plan = 'pro', billing = 'yearly', renews_at = ${renewsAt}, renewal_reminded_for = NULL WHERE id = '${userId}'`);
+await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+await new Promise((r) => setTimeout(r, 500));
+check("renewal reminder goes out about 7 days before a yearly renewal", sqlRows(`SELECT renewal_reminded_for FROM users WHERE id = '${userId}'`)[0]?.renewal_reminded_for === renewsAt);
+sql(`UPDATE users SET plan = 'free', billing = NULL, renews_at = NULL WHERE id = '${userId}'`);
 
 // Sign out
 check("sign out", (await call("POST", "/v1/auth/signout", { token })).status === 200);
