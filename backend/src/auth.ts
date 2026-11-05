@@ -12,7 +12,7 @@ const CODE_RESEND_SECONDS = 45;
 const CODE_MAX_ATTEMPTS = 5;
 
 export class AuthError extends Error {
-  constructor(public status: 400 | 401 | 429 | 500 | 502, public code: string, message: string) {
+  constructor(public status: 400 | 401 | 403 | 409 | 429 | 500 | 502 | 503, public code: string, message: string) {
     super(message);
   }
 }

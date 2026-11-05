@@ -622,6 +622,7 @@ struct PlanAccountPane: View {
     @ObservedObject var account = Account.shared
     @State private var billing: Account.Billing = .monthly
     @State private var editingName = false
+    @State private var paying: Account.Purchase?
     @State private var draftName = ""
     @State private var savingName = false
     @State private var nameError: String?
@@ -712,6 +713,21 @@ struct PlanAccountPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
+    }
+
+    /// Opens Paddle's checkout in the browser. Test mode (Developer options) can still switch the plan on this Mac from the Developer pane.
+    private func pay(_ purchase: Account.Purchase) {
+        guard paying == nil else { return }
+        paying = purchase
+        Task {
+            do {
+                try await account.openCheckout(purchase)
+                state.flash("Checkout opened in your browser")
+            } catch {
+                state.flash(error.localizedDescription)
+            }
+            paying = nil
+        }
     }
 
     private var nameEditor: some View {
@@ -832,17 +848,20 @@ struct PlanAccountPane: View {
                 .padding(.vertical, 14)
                 CheckGrid(items: PlanCopy.pro, gold: true).padding(.bottom, 18)
                 Button {
-                    // Payments (Paddle) aren't set up yet. With Developer options on, this switches the plan on this Mac for testing.
-                    if UserDefaults.standard.bool(forKey: "developerMode") {
-                        account.setPlan(.pro, billing: billing)
-                        state.flash("Test mode: you're on Pro on this Mac")
-                    } else {
-                        state.flash("Upgrading opens soon")
-                    }
+                    pay(billing == .yearly ? .yearly : .monthly)
                 } label: {
-                    Text("Upgrade to Pro")
+                    HStack(spacing: 8) {
+                        if paying == .monthly || paying == .yearly { Spinner(color: Palette.onAccent) }
+                        Text("Upgrade to Pro")
+                    }
                 }
                 .buttonStyle(BigButton(kind: .green))
+                .disabled(paying != nil)
+                Text("Checkout opens in your browser. Paddle, our payment partner, handles the payment.")
+                    .font(.geist(11.5))
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
             }
         }
     }
@@ -897,15 +916,16 @@ struct PlanAccountPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
-                Button("See the offer") {
-                    if UserDefaults.standard.bool(forKey: "developerMode") {
-                        account.setPlan(.founder)
-                        state.flash("Test mode: you're a founding member on this Mac")
-                    } else {
-                        state.flash("Founding member opens soon")
+                Button {
+                    pay(.founder)
+                } label: {
+                    HStack(spacing: 6) {
+                        if paying == .founder { Spinner() }
+                        Text("Become a founder")
                     }
                 }
                 .buttonStyle(SecondaryButton())
+                .disabled(paying != nil)
             }
         }
     }
@@ -921,8 +941,13 @@ struct PlanAccountPane: View {
                     yourPlanTag
                     Spacer()
                     if account.plan != .founder {
-                        Button("Manage billing") {
-                            state.flash("Billing opens here once payments are set up")
+                        Button {
+                            Task {
+                                do { try await account.openBillingPortal() }
+                                catch { state.flash(error.localizedDescription) }
+                            }
+                        } label: {
+                            Text("Manage billing")
                         }
                         .buttonStyle(SecondaryButton())
                     }

@@ -16,7 +16,10 @@ You deploy it yourself. Nothing here is deployed for you.
 | `POST /v1/chat` | Polishing (`kind: "rewrite"`, counts toward cloud words) and AI summaries (`kind: "summary"`, Pro only) |
 | `POST /v1/transcribe` | Whisper on Groq, audio passed straight through |
 | `GET /v1/founding` | How many founding member seats are taken, out of 500 |
-| `POST /v1/paddle/webhook` | Paddle tells the Worker about subscriptions (only once Paddle is set up) |
+| `POST /v1/billing/checkout` | Starts a purchase (`plan`: monthly, yearly or founder) and returns the checkout link the app opens in the browser |
+| `POST /v1/billing/portal` | A one-time link to Paddle's customer portal (change card, invoices, cancel) |
+| `GET /checkout` | Sayd's checkout page: loads Paddle.js, which opens Paddle's checkout |
+| `POST /v1/paddle/webhook` | Paddle tells the Worker about subscriptions and the founding purchase |
 
 Free users get 4,000 cloud words a week (Monday to Sunday, UTC). After that the Worker answers `402 weekly_limit` and the app switches to private mode until Monday. Pro and founding members have no limit and use `PRO_MODEL`.
 
@@ -66,7 +69,8 @@ GitHub > `yveskwameh/sayd` > **Settings** > **Secrets and variables** > **Action
 | `AUTH_SECRET` | From step 3 |
 | `GROQ_API_KEY` | From step 6 |
 | `RESEND_API_KEY` | From step 5 |
-| `PADDLE_WEBHOOK_SECRET` | Later, once Paddle is set up |
+| `PADDLE_WEBHOOK_SECRET` | Payments, see "Payments with Paddle" below |
+| `PADDLE_API_KEY` | Payments, see "Payments with Paddle" below |
 
 The other provider keys (`CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `MOONSHOT_API_KEY`) are optional.
 
@@ -80,12 +84,31 @@ Then open `https://sayd-backend.<your-workers-subdomain>.workers.dev/health`. It
 
 Later you can give it a nicer address (for example `api.getsayd.xyz`): Cloudflare > Workers & Pages > sayd-backend > Settings > Domains & Routes > **Add** > Custom domain.
 
+## Payments with Paddle
+
+Start in Paddle's sandbox: it works like the real thing with test cards and no real money, and needs no approval. Switch to live once Paddle approves Sayd (they check the website, pricing and legal pages first).
+
+1. **Sandbox account.** Sign up at sandbox-login.paddle.com (separate from a live account).
+2. **Products.** Paddle > **Catalog** > **Products** > **New product**:
+   - **Sayd Pro**, tax category *Standard digital goods*. Add two prices: **$6.00 USD, recurring every 1 month** and **$48.00 USD, recurring every 1 year**.
+   - **Sayd Founding member**, same tax category. One price: **$79.00 USD, one-time**.
+   Copy the three price ids (they start with `pri_`) into `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` and `PADDLE_PRICE_FOUNDER` in `wrangler.toml`.
+3. **Client-side token.** Paddle > **Developer tools** > **Authentication** > **Client-side tokens** > **New client-side token**. Copy it (starts with `test_`) into `PADDLE_CLIENT_TOKEN` in `wrangler.toml`. It's public, so it's fine in the file.
+4. **API key.** Same page > **API keys** > **New API key**. If it asks for permissions, allow Customers (read and write), Transactions (read and write), Customer portal sessions (write) and Subscriptions (read). Add it as the GitHub secret `PADDLE_API_KEY`. Never put it in a file.
+5. **Default payment link.** Paddle > **Checkout** > **Checkout settings** > **Default payment link**: `https://sayd-backend.helloyveskwameh.workers.dev/checkout`. In live, Paddle has to approve this domain first (**Checkout** > **Website approval**).
+6. **Webhook.** Paddle > **Developer tools** > **Notifications** > **New destination**. URL: `https://sayd-backend.helloyveskwameh.workers.dev/v1/paddle/webhook`. Events: `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.canceled`, `subscription.paused`, `subscription.past_due`, `transaction.completed`. Save, then copy its **secret key** into the GitHub secret `PADDLE_WEBHOOK_SECRET`.
+7. **Push.** Commit `wrangler.toml` and push the `app` branch. The deploy runs by itself and copies the secrets in.
+
+Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with Paddle's test card `4242 4242 4242 4242`, any future date, any CVC. Come back to Sayd: it shows Pro within a few seconds.
+
+Going live later: create the same products in the live account, swap the three price ids, the client-side token (`live_`), the API key and the webhook secret, and set `PADDLE_ENV = "live"`.
+
 ## Testing on your Mac (optional)
 
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
 2. `npm run db:local`
 3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
-4. In a second Terminal tab: `npm test`. It runs 43 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
+4. In a second Terminal tab: `npm test`. It runs 48 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
 
 ## Privacy
 

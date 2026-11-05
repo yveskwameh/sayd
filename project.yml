@@ -47,6 +47,9 @@ targets:
           - CFBundleURLName: com.yveskwameh.sayd.google
             CFBundleURLSchemes:
               - com.googleusercontent.apps.6285970191-236j02465hs34j6ocfavhdp65fq47rsi
+          - CFBundleURLName: com.yveskwameh.sayd
+            CFBundleURLSchemes:
+              - sayd
         NSMicrophoneUsageDescription: "Sayd listens while you hold the hotkey so it can turn your speech into text."
         NSSpeechRecognitionUsageDescription: "Sayd turns your speech into text on your Mac."
     entitlements:

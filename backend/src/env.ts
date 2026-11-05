@@ -13,6 +13,7 @@ export type Env = {
   MOONSHOT_API_KEY?: string;
   RESEND_API_KEY?: string;           // sends the 6-digit sign-in emails
   PADDLE_WEBHOOK_SECRET?: string;    // from Paddle, Developer tools > Notifications
+  PADDLE_API_KEY?: string;           // from Paddle, Developer tools > Authentication (server-side API key)
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
@@ -25,6 +26,8 @@ export type Env = {
   PADDLE_PRICE_MONTHLY?: string;     // Paddle price ids, filled in once Paddle is set up
   PADDLE_PRICE_YEARLY?: string;
   PADDLE_PRICE_FOUNDER?: string;
+  PADDLE_ENV?: string;               // "sandbox" (test payments) or "live"
+  PADDLE_CLIENT_TOKEN?: string;      // public client-side token for Paddle.js on the checkout page
   DEV_RETURN_CODES?: string;         // "1" only in local testing: email codes come back in the reply
   GOOGLE_CERTS_URL?: string;         // local testing only; defaults to Google's real keys
 };
@@ -38,6 +41,8 @@ export type User = {
   billing: "monthly" | "yearly" | null;
   renews_at: number | null;
   created_at: number;
+  paddle_customer_id?: string | null;
+  paddle_subscription_id?: string | null;
 };
 
 export type Variables = { user: User; tokenHash: string };

@@ -29,7 +29,12 @@ FREE_WEEKLY_WORDS = "4000"
 EMAIL_FROM = "getsayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
-# Paddle price ids, once Paddle is set up.
+# Paddle (payments). None of these are secret. The API key and webhook secret are GitHub secrets.
+# "sandbox" for test payments with test cards, "live" once Paddle approves Sayd.
+PADDLE_ENV = "sandbox"
+# Paddle > Developer tools > Authentication > Client-side tokens (starts with test_ in sandbox, live_ in live).
+PADDLE_CLIENT_TOKEN = ""
+# Paddle > Catalog > Products > Sayd Pro and Sayd Founding member: the price ids (they start with pri_).
 PADDLE_PRICE_MONTHLY = ""
 PADDLE_PRICE_YEARLY = ""
 PADDLE_PRICE_FOUNDER = ""

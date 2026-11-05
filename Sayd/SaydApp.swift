@@ -39,7 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Google's sign-in page sends you back to Sayd through this link.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { GoogleAuth.handle(url) }
+        for url in urls {
+            if GoogleAuth.handle(url) { continue }
+            // sayd://upgraded from the checkout page: bring Sayd forward and pick up the new plan.
+            if url.scheme == "sayd" {
+                NSApp.activate()
+                Account.shared.refreshAfterPayment()
+            }
+        }
     }
 
     /// Quitting while the sound is lowered for dictation puts it back first.
@@ -49,6 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Closing the window never quits Sayd. It keeps listening from the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Coming back to Sayd (for example after paying in the browser) checks the plan.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Account.shared.refreshAfterPayment()
+    }
 
     /// Opening Sayd again (from Finder, Launchpad or Spotlight) while it runs shows the window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

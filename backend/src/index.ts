@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { chat, modelFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { handlePaddle, verifyPaddle } from "./paddle";
+import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle } from "./paddle";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 
@@ -12,7 +12,6 @@ import { countWords as wordsIn } from "./util";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-const FOUNDING_SEATS = 500;
 
 app.onError((err, c) => {
   if (err instanceof AuthError) return c.json({ error: err.code, message: err.message }, err.status);
@@ -66,10 +65,6 @@ app.patch("/v1/me", requireUser, async (c) => {
 
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
 
-async function foundersTaken(env: Env): Promise<number> {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder'").first<{ n: number }>();
-  return row?.n ?? 0;
-}
 
 async function account(env: Env, user: User) {
   return {
@@ -79,6 +74,24 @@ async function account(env: Env, user: User) {
     usage: await usageFor(env, user),
   };
 }
+
+// MARK: Billing (Paddle)
+
+/** Starts a purchase: { plan: "monthly" | "yearly" | "founder" }. Returns { url } to open in the browser. */
+app.post("/v1/billing/checkout", requireUser, async (c) => {
+  const { plan } = await c.req.json<{ plan?: string }>().catch(() => ({ plan: undefined }));
+  if (plan !== "monthly" && plan !== "yearly" && plan !== "founder") {
+    return c.json({ error: "bad_request", message: "Pick monthly, yearly or founder." }, 400);
+  }
+  const url = await startCheckout(c.env, c.get("user"), plan, new URL(c.req.url).origin);
+  return c.json({ url });
+});
+
+/** A one-time link to Paddle's customer portal (change card, invoices, cancel). Returns { url }. */
+app.post("/v1/billing/portal", requireUser, async (c) => c.json({ url: await portalLink(c.env, c.get("user")) }));
+
+/** The page the checkout link opens. It loads Paddle.js, which shows Paddle's checkout. */
+app.get("/checkout", (c) => c.html(checkoutPage(c.env)));
 
 // MARK: AI
 

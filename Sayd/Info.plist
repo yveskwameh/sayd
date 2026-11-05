@@ -28,6 +28,14 @@
 				<string>com.googleusercontent.apps.6285970191-236j02465hs34j6ocfavhdp65fq47rsi</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.yveskwameh.sayd</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sayd</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>

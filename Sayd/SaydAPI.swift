@@ -38,6 +38,7 @@ enum SaydAPI {
 
     struct TextReply: Decodable, Sendable { let text: String; let usage: Usage? }
     struct Sent: Decodable, Sendable { let sent: Bool }
+    struct Link: Decodable, Sendable { let url: String }
     struct OK: Decodable, Sendable { let ok: Bool }
     private struct ErrorReply: Decodable { let error: String; let message: String?; let usage: Usage? }
 

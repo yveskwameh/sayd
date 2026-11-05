@@ -211,6 +211,7 @@ final class Account: ObservableObject {
 
     /// Fetches the plan and this week's words. Called at launch and whenever the window opens.
     func refresh() async {
+        lastRefresh = Date()
         guard SaydAPI.token != nil else {
             // Signed in from before the backend existed (no session): ask for a real sign-in.
             if user != nil { signOut() }
@@ -251,6 +252,44 @@ final class Account: ObservableObject {
     private func setNeedsName(_ value: Bool) {
         needsName = value
         defaults.set(value, forKey: "account.needsName")
+    }
+
+    // MARK: Paying (Paddle)
+
+    enum Purchase: String { case monthly, yearly, founder }
+
+    /// Opens Paddle's checkout in the default browser. Sayd refreshes the plan when you come back.
+    func openCheckout(_ purchase: Purchase) async throws {
+        let link: SaydAPI.Link = try await SaydAPI.send("/v1/billing/checkout", json: ["plan": purchase.rawValue])
+        guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open the checkout. Try again.") }
+        waitingForPayment = true
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Opens Paddle's customer portal: change card, see invoices, cancel.
+    func openBillingPortal() async throws {
+        let link: SaydAPI.Link = try await SaydAPI.send("/v1/billing/portal")
+        guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open billing. Try again.") }
+        waitingForPayment = true
+        NSWorkspace.shared.open(url)
+    }
+
+    /// True between opening Paddle and the plan coming back from the server, so returning to Sayd checks again.
+    private var waitingForPayment = false
+    private var lastRefresh = Date.distantPast
+
+    /// Called when Sayd comes to the front: after a checkout, check the plan (Paddle's webhook can take a few seconds).
+    func refreshAfterPayment() {
+        guard waitingForPayment || Date().timeIntervalSince(lastRefresh) > 300 else { return }
+        let wasPro = isPro
+        Task {
+            for attempt in 0..<(waitingForPayment ? 5 : 1) {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(3)) }
+                await refresh()
+                if isPro != wasPro { break }
+            }
+            waitingForPayment = false
+        }
     }
 
     /// The server's count is the true one: use it as is.
