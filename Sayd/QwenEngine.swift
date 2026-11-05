@@ -27,8 +27,8 @@ final class QwenEngine: ObservableObject {
 
         var title: String {
             switch self {
-            case .fast: return "Fast (Qwen 3.5 2B, 1.6 GB)"
-            case .best: return "Best quality (Qwen 3.5 4B, 3 GB)"
+            case .fast: return "Smaller, 1.6 GB"
+            case .best: return "Better writing, 3 GB"
             }
         }
 

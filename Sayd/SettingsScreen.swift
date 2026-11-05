@@ -625,12 +625,13 @@ struct SettingsScreen: View {
         let on = state.cloud.enabled == cloud
         let status: String
         if cloud {
-            status = !state.cloud.isReady ? "Not connected on this Mac yet"
+            // Connected means signed in (or an admin key with developer options), whether or not Fast is the one picked.
+            status = !(SaydAPI.token != nil || state.cloud.usesOwnKey) ? "Not connected on this Mac yet"
                 : (developerMode ? state.cloud.label : "Fastest models, about a second")
         } else if state.appleAIAvailable {
             status = "Apple AI, nothing to download"
         } else {
-            status = state.qwen.isDownloaded ? "Qwen downloaded" : "Qwen, \(state.qwen.downloadSize) download"
+            status = state.qwen.isDownloaded ? "Model downloaded" : "\(state.qwen.downloadSize) download"
         }
         return Button { state.cloud.enabled = cloud } label: {
             VStack(alignment: .leading, spacing: 12) {
@@ -1061,7 +1062,7 @@ struct QwenStatusRow: View {
     @ObservedObject var qwen: QwenEngine
 
     var body: some View {
-        SettingRow(icon: "hi-download", title: "Qwen", sub: subtitle, divider: false) {
+        SettingRow(icon: "hi-download", title: "Writing model", sub: subtitle, divider: false) {
             switch qwen.status {
             case .downloading(let fraction):
                 ProgressView(value: fraction).tint(Palette.accent).frame(width: 140)
