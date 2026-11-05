@@ -47,6 +47,11 @@ async function customerFor(env: Env, user: User): Promise<string> {
   return id;
 }
 
+/** Stops a Pro subscription straight away, so nobody is charged after deleting their account. */
+export async function cancelSubscriptionNow(env: Env, subscriptionId: string): Promise<void> {
+  await paddle(env, "POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { effective_from: "immediately" });
+}
+
 export async function foundersTaken(env: Env): Promise<number> {
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder'").first<{ n: number }>();
   return row?.n ?? 0;

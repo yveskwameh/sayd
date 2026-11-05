@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "dev:test": "node -e \"const f=require('fs');f.writeFileSync('.wrangler-test.toml',f.readFileSync('wrangler.toml','utf8').replace(/\\[ai\\]\\nbinding = \\\"AI\\\"\\n/,''))\" && wrangler dev -c .wrangler-test.toml --test-scheduled",
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit",
     "db:local": "wrangler d1 migrations apply sayd --local",

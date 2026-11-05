@@ -217,6 +217,16 @@ final class Account: ObservableObject {
         setPlan(.free)
     }
 
+    private struct Deleted: Decodable, Sendable { let deleted: Bool }
+
+    /// Deletes the account and everything the server keeps about it (a Pro subscription is cancelled first),
+    /// then forgets the account on this Mac. History, Dictionary and settings stay on the Mac.
+    func deleteAccount() async throws {
+        let _: Deleted = try await SaydAPI.send("/v1/me", method: "DELETE")
+        SaydAPI.token = nil // the server has already ended every session
+        signOut()
+    }
+
     /// Fetches the plan and this week's words. Called at launch and whenever the window opens.
     func refresh() async {
         lastRefresh = Date()

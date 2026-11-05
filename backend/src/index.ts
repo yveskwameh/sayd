@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle } from "./paddle";
+import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle, cancelSubscriptionNow } from "./paddle";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
@@ -70,6 +70,27 @@ app.patch("/v1/me", requireUser, async (c) => {
   // An email sign-up gets its welcome once it has a real name.
   c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json(await account(c.env, user));
+});
+
+/**
+ * Delete your account: everything the server keeps about you, at once. A Pro subscription is cancelled first
+ * (straight away, so nobody is charged again); if Paddle can't be reached, nothing is deleted and the app says so.
+ * Paddle keeps its own payment records, as the law requires. Dictation history lives only on the Mac.
+ */
+app.delete("/v1/me", requireUser, async (c) => {
+  const user = c.get("user");
+  if (user.plan === "pro" && user.paddle_subscription_id) {
+    await cancelSubscriptionNow(c.env, user.paddle_subscription_id);
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
+    c.env.DB.prepare("DELETE FROM usage WHERE user_id = ?").bind(user.id),
+    c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+    c.env.DB.prepare("DELETE FROM email_codes WHERE email = ?").bind(user.email),
+    c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
+  ]);
+  console.log(JSON.stringify({ event: "account_deleted", plan: user.plan }));
+  return c.json({ deleted: true });
 });
 
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));

@@ -3,9 +3,9 @@
 
 import type { Env, User } from "./env";
 
-export type Provider = "groq" | "cerebras" | "gemini" | "anthropic" | "moonshot";
+export type Provider = "groq" | "cerebras" | "gemini" | "anthropic" | "moonshot" | "workers-ai";
 
-const OPENAI_ENDPOINTS: Record<Exclude<Provider, "anthropic">, string> = {
+const OPENAI_ENDPOINTS: Record<Exclude<Provider, "anthropic" | "workers-ai">, string> = {
   groq: "https://api.groq.com/openai/v1/chat/completions",
   cerebras: "https://api.cerebras.ai/v1/chat/completions",
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -34,10 +34,44 @@ function keyFor(env: Env, provider: Provider): string | undefined {
     gemini: env.GEMINI_API_KEY,
     anthropic: env.ANTHROPIC_API_KEY,
     moonshot: env.MOONSHOT_API_KEY,
+    "workers-ai": env.AI ? "binding" : undefined,
   }[provider];
 }
 
 export type ModelChoice = { provider: Provider; model: string };
+
+/** The free backup on Cloudflare Workers AI (zero data retention, 10,000 free Neurons a day). */
+const WORKERS_AI_TEXT: ModelChoice = { provider: "workers-ai", model: "@cf/openai/gpt-oss-20b" };
+const WORKERS_AI_WHISPER = "@cf/openai/whisper-large-v3-turbo";
+
+/** Pulls the answer out of a Workers AI reply, whichever shape the model returns. */
+function workersAIText(res: unknown): string {
+  const r = res as {
+    response?: string;
+    output_text?: string;
+    choices?: { message?: { content?: string } }[];
+    output?: { type?: string; content?: { type?: string; text?: string }[] }[];
+  };
+  if (typeof r?.output_text === "string") return r.output_text;
+  if (typeof r?.response === "string") return r.response;
+  const choice = r?.choices?.[0]?.message?.content;
+  if (typeof choice === "string") return choice;
+  const parts = (r?.output ?? [])
+    .filter((o) => o.type === "message")
+    .flatMap((o) => o.content ?? [])
+    .filter((c) => c.type === "output_text" && typeof c.text === "string")
+    .map((c) => c.text as string);
+  return parts.join("");
+}
+
+async function runWorkersAI(env: Env, model: string, input: Record<string, unknown>): Promise<unknown> {
+  if (!env.AI) throw new ProviderError(503);
+  try {
+    return await env.AI.run(model as Parameters<Ai["run"]>[0], input as never);
+  } catch {
+    throw new ProviderError(502);
+  }
+}
 
 /**
  * Which models to try, in order. The app can't choose.
@@ -57,6 +91,8 @@ export function modelsFor(env: Env, user: User): ModelChoice[] {
             : []),
           free,
         ];
+  // Everyone's last resort: Cloudflare's own models, free up to a daily allowance, no data kept.
+  if (env.AI) list.push(WORKERS_AI_TEXT);
   const usable = list.filter((m) => keyFor(env, m.provider));
   return usable.length ? usable : [free];
 }
@@ -93,6 +129,18 @@ export async function chat(
 ): Promise<string> {
   const key = keyFor(env, provider);
   if (!key) throw new ProviderError(503);
+
+  if (provider === "workers-ai") {
+    const res = await runWorkersAI(env, model, {
+      instructions,
+      input: prompt,
+      max_output_tokens: maxTokens,
+      reasoning: { effort: "low" },
+    });
+    const text = workersAIText(res).trim();
+    if (!text) throw new ProviderError(502);
+    return text;
+  }
 
   if (provider === "anthropic") {
     const res = await send("https://api.anthropic.com/v1/messages", {
@@ -136,7 +184,7 @@ export async function chat(
 const WHISPER_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
 
 /** Whisper on Groq. The audio is passed straight through and never stored. */
-export async function transcribe(env: Env, audio: Blob, vocabularyPrompt: string): Promise<string> {
+async function transcribeGroq(env: Env, audio: Blob, vocabularyPrompt: string): Promise<string> {
   if (!env.GROQ_API_KEY) throw new ProviderError(503);
   let lastStatus = 502;
   for (const model of WHISPER_MODELS) {
@@ -158,4 +206,26 @@ export async function transcribe(env: Env, audio: Blob, vocabularyPrompt: string
     if (res.status !== 400 && res.status !== 404) break;
   }
   throw new ProviderError(lastStatus);
+}
+
+/**
+ * Speech to text: Whisper on Groq, and if Groq is busy, out of quota or down,
+ * the same Whisper model on Cloudflare Workers AI (free daily allowance, no data kept).
+ */
+export async function transcribe(env: Env, audio: Blob, vocabularyPrompt: string): Promise<string> {
+  try {
+    return await transcribeGroq(env, audio, vocabularyPrompt);
+  } catch (err) {
+    if (!(err instanceof ProviderError) || !env.AI) throw err;
+    console.log(JSON.stringify({ event: "provider_fallback", provider: "groq", kind: "transcribe", status: err.status }));
+    const bytes = new Uint8Array(await audio.arrayBuffer());
+    let binary = "";
+    for (let k = 0; k < bytes.length; k += 0x8000) binary += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
+    const res = (await runWorkersAI(env, WORKERS_AI_WHISPER, {
+      audio: btoa(binary),
+      language: "en",
+      ...(vocabularyPrompt ? { initial_prompt: vocabularyPrompt.slice(0, 800) } : {}),
+    })) as { text?: string };
+    return (res?.text ?? "").trim();
+  }
 }

@@ -23,6 +23,7 @@ Secrets.xcconfig
 # Backend
 backend/node_modules/
 backend/.wrangler/
+backend/.wrangler-test.toml
 backend/dist/
 
 # Local backups and archives (kept on this Mac only)

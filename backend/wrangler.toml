@@ -20,6 +20,10 @@ migrations_dir = "migrations"
 [assets]
 directory = "./public"
 
+# Cloudflare Workers AI: the free backup for speech to text and writing when Groq is busy or out of quota.
+[ai]
+binding = "AI"
+
 [observability]
 enabled = true
 

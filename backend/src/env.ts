@@ -3,6 +3,7 @@
 
 export type Env = {
   DB: D1Database;
+  AI?: Ai;                           // Cloudflare Workers AI: the free backup when Groq is busy or out of quota
 
   // Secrets
   AUTH_SECRET: string;               // long random string; signs session tokens and email codes

@@ -21,6 +21,7 @@ struct SettingsScreen: View {
     /// tap Version 7 times, then confirm with Touch ID or the Mac's password.
     @AppStorage("developerMode") private var developerMode = false
     @ObservedObject private var accountState = Account.shared
+    @State private var deletingAccount = false
     @State private var versionTaps = 0
     @State private var lastVersionTap = Date.distantPast
 
@@ -693,6 +694,32 @@ struct SettingsScreen: View {
         }
     }
 
+    /// Asks once, in Sayd's own dialog, then deletes the account on the server and signs out here.
+    private func askToDeleteAccount() {
+        let plan: String
+        switch accountState.plan {
+        case .pro: plan = " Your Pro subscription stops today and you won't be charged again."
+        case .founder: plan = " You give up your founding member place and Pro for life."
+        case .free: plan = ""
+        }
+        state.confirm = ConfirmRequest(
+            title: "Delete your account?",
+            message: "This deletes your Sayd account and everything Sayd keeps about it.\(plan) Your history, Dictionary and settings stay on this Mac. This can't be undone.",
+            confirmTitle: "Delete account"
+        ) {
+            deletingAccount = true
+            Task {
+                do {
+                    try await accountState.deleteAccount()
+                    state.flash("Your account is deleted")
+                } catch {
+                    state.flash(error.localizedDescription)
+                }
+                deletingAccount = false
+            }
+        }
+    }
+
     /// Touch ID or the Mac's password, so nobody else at this Mac can open them.
     private func unlockDeveloperOptions() {
         let context = LAContext()
@@ -765,6 +792,22 @@ struct SettingsScreen: View {
                         }
                     }
                     .buttonStyle(SecondaryButton())
+                }
+            }
+
+            if accountState.user != nil {
+                SettingsGroup {
+                    SettingRow(icon: "hi-trash", title: "Delete account",
+                               sub: "Removes your account and everything Sayd keeps about it", divider: false) {
+                        Button(action: askToDeleteAccount) {
+                            HStack(spacing: 6) {
+                                if deletingAccount { Spinner() }
+                                Text("Delete")
+                            }
+                        }
+                        .buttonStyle(SecondaryButton())
+                        .disabled(deletingAccount)
+                    }
                 }
             }
 

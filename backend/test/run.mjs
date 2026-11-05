@@ -1,5 +1,7 @@
 // End-to-end checks against a local `wrangler dev` (http://localhost:8787) with DEV_RETURN_CODES=1.
-// Run: npm run dev in one terminal, then `node test/run.mjs` in another.
+// Run: `npm run dev:test` in one terminal, then `node test/run.mjs` in another.
+// dev:test uses a copy of wrangler.toml without the Workers AI binding, because that binding only works
+// against the live Cloudflare account, and these tests never call an AI model.
 // Never run against the live Worker.
 import { execSync } from "node:child_process";
 import { createHmac, createSign, generateKeyPairSync } from "node:crypto";
@@ -210,6 +212,25 @@ sql(`UPDATE users SET plan = 'free', billing = NULL, renews_at = NULL WHERE id =
 // Sign out
 check("sign out", (await call("POST", "/v1/auth/signout", { token })).status === 200);
 check("token stops working after sign out", (await call("GET", "/v1/me", { token })).status === 401);
+
+// Delete account: a fresh email account, deleted, then gone everywhere
+{
+  const gone = `delete.me+${Date.now()}@example.com`;
+  const st = await call("POST", "/v1/auth/email/start", { body: { email: gone } });
+  const vr = await call("POST", "/v1/auth/email/verify", { body: { email: gone, code: st.json?.devCode } });
+  const t = vr.json?.token;
+  const id = sqlRows(`SELECT id FROM users WHERE email = '${gone}'`)[0]?.id;
+  check("delete account needs a session", (await call("DELETE", "/v1/me")).status === 401);
+  const del = await call("DELETE", "/v1/me", { token: t });
+  check("delete account", del.status === 200 && del.json?.deleted === true, JSON.stringify(del.json));
+  check("deleted account's session stops working", (await call("GET", "/v1/me", { token: t })).status === 401);
+  check(
+    "deleted account leaves nothing behind",
+    sqlRows(`SELECT COUNT(*) AS n FROM users WHERE email = '${gone}'`)[0]?.n === 0 &&
+      sqlRows(`SELECT COUNT(*) AS n FROM sessions WHERE user_id = '${id}'`)[0]?.n === 0 &&
+      sqlRows(`SELECT COUNT(*) AS n FROM usage WHERE user_id = '${id}'`)[0]?.n === 0
+  );
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
