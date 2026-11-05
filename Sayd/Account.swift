@@ -287,6 +287,9 @@ final class Account: ObservableObject {
 
     // MARK: Paying (Polar)
 
+    /// Posted when the plan goes up after a checkout. The object is true for a founding member.
+    static let upgraded = Notification.Name("SaydUpgraded")
+
     enum Purchase: String { case monthly, yearly, founder }
 
     /// Opens Polar's checkout in the default browser. Sayd refreshes the plan when you come back.
@@ -318,14 +321,18 @@ final class Account: ObservableObject {
     /// Called when Sayd comes to the front: after a checkout, check the plan (Polar's webhook can take a few seconds).
     func refreshAfterPayment() {
         guard waitingForPayment || Date().timeIntervalSince(lastRefresh) > 300 else { return }
-        let wasPro = isPro
+        let before = plan
         Task {
             for attempt in 0..<(waitingForPayment ? 5 : 1) {
                 if attempt > 0 { try? await Task.sleep(for: .seconds(3)) }
                 await refresh()
-                if isPro != wasPro { break }
+                if plan != before { break }
             }
             waitingForPayment = false
+            // Just paid: show the welcome in the window (it stays until closed).
+            if plan != before, plan != .free {
+                NotificationCenter.default.post(name: Account.upgraded, object: plan == .founder)
+            }
         }
     }
 

@@ -458,6 +458,7 @@ final class AppState: ObservableObject {
     var cloud: CloudAI { writer.cloud }
     private var cloudWatcher: AnyCancellable?
     private var accountWatcher: AnyCancellable?
+    private var upgradeWatcher: AnyCancellable?
 
     /// Which model the AI styles use on this Mac.
     var aiEngineName: String {
@@ -516,6 +517,14 @@ final class AppState: ObservableObject {
         // Plan, sign-in and cloud word changes refresh every screen, the menu and the pill.
         accountWatcher = Account.shared.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
+        }
+        // Just upgraded: open the window and show the welcome, which stays until you close it.
+        upgradeWatcher = NotificationCenter.default.publisher(for: Account.upgraded).sink { [weak self] note in
+            guard let self else { return }
+            let founder = (note.object as? Bool) ?? false
+            self.openMainWindow?()
+            self.celebrationQueue.insert(.pro(founder: founder), at: 0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.showNextCelebration() }
         }
         // If you use an AI style and Qwen is already downloaded, load it in the background.
         if writingMode.usesAI, writer.engine == .qwen { downloadQwen() }
@@ -947,6 +956,8 @@ final class AppState: ObservableObject {
             .streak(days: 7),
             .badge(title: "Zero fillers", icon: "hi-star"),
             .goal(words: dailyGoal, streak: max(stats.streak, 1)),
+            .pro(founder: false),
+            .pro(founder: true),
         ]
         celebration = nil
         showNextCelebration()

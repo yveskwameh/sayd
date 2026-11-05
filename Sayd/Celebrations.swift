@@ -7,6 +7,8 @@ enum Celebration: Identifiable, Equatable {
     case streak(days: Int)
     case badge(title: String, icon: String)
     case goal(words: Int, streak: Int)
+    /// Just upgraded: Pro (monthly or yearly) or a founding member.
+    case pro(founder: Bool)
 
     var id: String {
         switch self {
@@ -14,13 +16,14 @@ enum Celebration: Identifiable, Equatable {
         case .streak(let days): return "streak-\(days)"
         case .badge(let title, _): return "badge-\(title)"
         case .goal(let words, _): return "goal-\(words)"
+        case .pro(let founder): return founder ? "pro-founder" : "pro"
         }
     }
 
     /// Level ups and streaks get the full-window moment. Badges and goals get a card in the corner.
     var isBig: Bool {
         switch self {
-        case .levelUp, .streak: return true
+        case .levelUp, .streak, .pro: return true
         default: return false
         }
     }
@@ -32,6 +35,7 @@ enum Celebration: Identifiable, Equatable {
         case .streak(let days): return "\(days) days in a row"
         case .badge(let title, _): return "New badge: \(title)"
         case .goal(let words, _): return "Goal hit, \(words.formatted()) words"
+        case .pro(let founder): return founder ? "You're a founding member" : "Welcome to Pro"
         }
     }
 
@@ -41,6 +45,7 @@ enum Celebration: Identifiable, Equatable {
         case .streak: return "hi-fire"
         case .badge(_, let icon): return icon
         case .goal: return "hi-target"
+        case .pro: return "hi-sparkles"
         }
     }
 }
@@ -128,7 +133,7 @@ struct CelebrationModal: View {
                     .rotationEffect(.degrees(badgePop ? 0 : -30))
                 content
                 Button { dismiss() } label: {
-                    Text("Keep going").frame(maxWidth: .infinity)
+                    Text(isPro ? "Start talking" : "Keep going").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButton())
                 .keyboardShortcut(.defaultAction)
@@ -153,9 +158,20 @@ struct CelebrationModal: View {
         }
     }
 
+    private var isPro: Bool {
+        if case .pro = celebration { return true }
+        return false
+    }
+
     @ViewBuilder
     private var hero: some View {
         switch celebration {
+        case .pro:
+            ZStack {
+                Circle().fill(Palette.accentSoft).frame(width: 128, height: 128)
+                Ring(progress: 1, color: Palette.accent, lineWidth: 8).frame(width: 112, height: 112)
+                HugeIcon("hi-sparkles", size: 44).foregroundStyle(Palette.accentText)
+            }
         case .levelUp(let level, _):
             ZStack {
                 Circle().fill(Palette.gold.opacity(0.14)).frame(width: 128, height: 128)
@@ -176,6 +192,26 @@ struct CelebrationModal: View {
     @ViewBuilder
     private var content: some View {
         switch celebration {
+        case .pro(let founder):
+            VStack(spacing: 10) {
+                ProBadge(large: true)
+                Text(founder ? "Pro for life" : "Welcome to Pro").font(.serif(36)).tracking(-0.8)
+                Text(founder
+                     ? "You're one of Sayd's founding members. Thank you for backing it from the start."
+                     : "Thank you for backing Sayd. Everything in Pro is on now.")
+                    .font(.geist(13))
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(["Unlimited cloud words", "Polish, Structure and your own styles", "AI summaries of your dictations", "Priority speed"], id: \.self) { item in
+                        HStack(spacing: 8) {
+                            HugeIcon("hi-check", size: 13).foregroundStyle(Palette.accentText)
+                            Text(item).font(.geist(13))
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
         case .levelUp(let level, let title):
             VStack(spacing: 8) {
                 SectionLabel(text: "Level up")
