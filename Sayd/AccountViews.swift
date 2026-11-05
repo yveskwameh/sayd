@@ -861,7 +861,7 @@ struct PlanAccountPane: View {
                 GuaranteeLine()
                     .frame(maxWidth: .infinity)
                     .padding(.top, 12)
-                Text("Checkout opens in your browser. Polar, our payment partner, handles the payment.")
+                Text("Checkout opens in your browser. Our payment partner handles the payment securely.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
