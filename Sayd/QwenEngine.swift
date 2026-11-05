@@ -118,9 +118,9 @@ final class QwenEngine: ObservableObject {
             container = loaded
             status = .ready
             scheduleUnload()
-            print("Sayd: Qwen is ready")
+            debugLog("Sayd: Qwen is ready")
         } catch {
-            print("Sayd: Qwen failed to load:", error)
+            debugLog("Sayd: Qwen failed to load:", error)
             status = .failed("couldn't download. Check your internet and try again")
         }
     }
@@ -147,7 +147,7 @@ final class QwenEngine: ObservableObject {
                 guard let self, self.container != nil else { return }
                 self.container = nil
                 self.status = .notDownloaded
-                print("Sayd: Qwen unloaded to save memory")
+                debugLog("Sayd: Qwen unloaded to save memory")
             }
         }
     }

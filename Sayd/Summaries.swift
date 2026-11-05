@@ -375,7 +375,7 @@ struct WeekSummaryCard: View {
                 Summaries.save(made, key: key)
                 summary = made
             } catch {
-                print("Sayd summary: week summary failed:", error)
+                debugLog("Sayd summary: week summary failed:", error)
                 self.error = state.aiAvailable
                     ? "Couldn't write the summary this time."
                     : "Summaries need an AI model. Set one up in AI and privacy."
@@ -467,7 +467,7 @@ struct NoteSummaryView: View {
                 Summaries.saveNote(made, for: id)
                 if entry.id == id { bullets = made }
             } catch {
-                print("Sayd summary: note summary failed:", error)
+                debugLog("Sayd summary: note summary failed:", error)
                 failed = true
             }
             working = false

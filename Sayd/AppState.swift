@@ -4,6 +4,14 @@ import Combine
 import Speech
 import ServiceManagement
 
+/// Console lines for development. Builds made with Product, Archive (the Release build) print nothing,
+/// so nothing about what someone says or does ends up in a log on their Mac.
+func debugLog(_ items: Any..., separator: String = " ") {
+    #if DEBUG
+    print(items.map { "\($0)" }.joined(separator: separator))
+    #endif
+}
+
 enum Phase: Equatable {
     case idle
     case listening
@@ -144,7 +152,7 @@ final class AppState: ObservableObject {
             do {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
-                print("Sayd: couldn't change open at login:", error)
+                debugLog("Sayd: couldn't change open at login:", error)
             }
             objectWillChange.send()
         }
@@ -367,7 +375,7 @@ final class AppState: ObservableObject {
             micTesting = true
             Task { for await _ in stream {} }
         } catch {
-            print("Sayd: mic test couldn't start:", error)
+            debugLog("Sayd: mic test couldn't start:", error)
         }
     }
 
@@ -710,12 +718,12 @@ final class AppState: ObservableObject {
                         }
                     } catch is CancellationError {
                     } catch {
-                        print("Sayd: Whisper failed, using Apple's words instead:", error)
+                        debugLog("Sayd: Whisper failed, using Apple's words instead:", error)
                     }
                 }
                 self.finish(id: id, text: text)
             } catch {
-                print("Sayd: transcription failed:", error)
+                debugLog("Sayd: transcription failed:", error)
                 // Ignore failures from a dictation that was already cancelled or replaced.
                 guard self.currentID == id else { return }
                 if self.phase == .listening || self.committedID == id {
@@ -775,9 +783,9 @@ final class AppState: ObservableObject {
 
         let mode = style(for: targetApp?.bundleID)
         if mode.usesAI && !writer.isAvailable {
-            print("Sayd: \(mode.title) needs an AI model. Download Qwen in Settings. Pasting the Instant version.")
+            debugLog("Sayd: \(mode.title) needs an AI model. Download Qwen in Settings. Pasting the Instant version.")
         } else {
-            print("Sayd: writing style is \(mode.title), using \(aiEngineName)")
+            debugLog("Sayd: writing style is \(mode.title), using \(aiEngineName)")
         }
         guard mode.usesAI, writer.isAvailable else {
             deliver(id: id, raw: raw, text: instant, mode: .instant, engine: nil)
@@ -801,9 +809,9 @@ final class AppState: ObservableObject {
                 let rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
                 // The model can undo dictionary spellings, so apply them again. Then your sign-off, if you set one.
                 final = tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, self.dictionary)))
-                print("Sayd: AI rewrite done (\(instant.count) → \(final.count) characters)")
+                debugLog("Sayd: AI rewrite done (\(instant.count) → \(final.count) characters)")
             } catch {
-                print("Sayd: AI rewrite skipped, pasting the instant version:", error)
+                debugLog("Sayd: AI rewrite skipped, pasting the instant version:", error)
                 usedMode = .instant
                 usedEngine = nil
             }
@@ -818,7 +826,7 @@ final class AppState: ObservableObject {
         let total = releasedAt.map { now.timeIntervalSince($0) }
         let speech = zip2(releasedAt, speechDoneAt).map { $1.timeIntervalSince($0) }
         let ai = speechDoneAt.map { now.timeIntervalSince($0) }
-        print(String(format: "Sayd: timing: speech %.2fs, cleanup + AI %.2fs, total %.2fs (%@)",
+        debugLog(String(format: "Sayd: timing: speech %.2fs, cleanup + AI %.2fs, total %.2fs (%@)",
                      speech ?? -1, ai ?? -1, total ?? -1, engine ?? "Instant"))
         committedID = nil
         phase = .idle
@@ -926,7 +934,7 @@ final class AppState: ObservableObject {
             let rewritten = try await writer.rewrite(instant, mode: mode, vocabulary: dictionary, tuning: tuning)
             return tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, dictionary)))
         } catch {
-            print("Sayd: style preview failed:", error)
+            debugLog("Sayd: style preview failed:", error)
             return nil
         }
     }

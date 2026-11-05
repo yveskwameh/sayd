@@ -62,7 +62,7 @@ enum WhisperCloud {
             let reply: SaydAPI.TextReply = try await SaydAPI.send(
                 "/v1/transcribe", body: body, contentType: "multipart/form-data; boundary=\(boundary)", timeout: 15)
             if let usage = reply.usage { await Account.shared.noteServerUsage(usage) }
-            print(String(format: "Sayd: Whisper via Sayd took %.2fs for %d KB", Date().timeIntervalSince(started), wav.count / 1024))
+            debugLog(String(format: "Sayd: Whisper via Sayd took %.2fs for %d KB", Date().timeIntervalSince(started), wav.count / 1024))
             return reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch SaydAPI.APIError.weeklyLimit(let usage) {
             if let usage { await Account.shared.syncUsage(usage) }
@@ -102,7 +102,7 @@ enum WhisperCloud {
         }
         struct Reply: Decodable { let text: String }
         let text = try JSONDecoder().decode(Reply.self, from: data).text.trimmingCharacters(in: .whitespacesAndNewlines)
-        print(String(format: "Sayd: Whisper (%@) took %.2fs for %d KB", model, Date().timeIntervalSince(started), wav.count / 1024))
+        debugLog(String(format: "Sayd: Whisper (%@) took %.2fs for %d KB", model, Date().timeIntervalSince(started), wav.count / 1024))
         return text
     }
 

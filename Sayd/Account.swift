@@ -241,7 +241,7 @@ final class Account: ObservableObject {
         } catch SaydAPI.APIError.signedOut {
             signOut()
         } catch {
-            print("Sayd account:", error)
+            debugLog("Sayd account:", error)
         }
     }
 

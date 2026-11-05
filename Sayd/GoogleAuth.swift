@@ -108,7 +108,7 @@ enum GoogleAuth {
         struct Reply: Decodable { let id_token: String? }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200, let token = (try? JSONDecoder().decode(Reply.self, from: data))?.id_token else {
-            print("Sayd Google:", status, String(data: data, encoding: .utf8) ?? "")
+            debugLog("Sayd Google:", status, String(data: data, encoding: .utf8) ?? "")
             throw Failure.failed
         }
         return token

@@ -113,11 +113,11 @@ final class AudioDucker {
     private func apply() {
         let mode = WhileTalking.saved
         guard mode != .nothing, change == nil, let device = OutputDevice.current() else {
-            print("Sayd sound: skipped (mode \(WhileTalking.saved.rawValue), already changed \(change != nil))")
+            debugLog("Sayd sound: skipped (mode \(WhileTalking.saved.rawValue), already changed \(change != nil))")
             return
         }
         let playing = OtherAudio.isPlaying()
-        print("Sayd sound: mode \(mode.rawValue), output \(device.name), speakers \(device.isSpeakers), other audio playing \(playing), volume \(device.volume.map { String($0) } ?? "unreadable")")
+        debugLog("Sayd sound: mode \(mode.rawValue), output \(device.name), speakers \(device.isSpeakers), other audio playing \(playing), volume \(device.volume.map { String($0) } ?? "unreadable")")
         if Self.speakersOnly && !device.isSpeakers { return }
         guard playing else { return }
 
@@ -163,7 +163,7 @@ final class AudioDucker {
         change.setVolume = target
         device.setVolume(target)
         loweredAt = Date()
-        print("Sayd sound: lowered \(volume) to \(target), now reads \(device.volume.map { String($0) } ?? "unreadable")")
+        debugLog("Sayd sound: lowered \(volume) to \(target), now reads \(device.volume.map { String($0) } ?? "unreadable")")
     }
 
     // MARK: Learning the level
@@ -175,7 +175,7 @@ final class AudioDucker {
               let reading = MicLevels.shared.reading(since: loweredAt.addingTimeInterval(0.4)),
               reading.seconds >= 0.8, reading.voiceHeard,
               let device = OutputDevice.current(), device.uid == current.deviceUID else { return }
-        print("Sayd sound: live check, voice \(reading.speech) dB, gaps \(reading.gap) dB, gap to voice \(reading.margin) dB")
+        debugLog("Sayd sound: live check, voice \(reading.speech) dB, gaps \(reading.gap) dB, gap to voice \(reading.margin) dB")
         guard reading.margin < 15, set > 1.5 / 16, !roomLimited.contains(device.uid) else { return }
         let lower = max(1 / 16, set - 2 / 16)
         device.setVolume(lower)
@@ -183,7 +183,7 @@ final class AudioDucker {
         change = current
         Self.savePending(current)
         self.loweredAt = Date()
-        print("Sayd sound: music still getting in, lowered to \(Int((lower * 16).rounded())) bars")
+        debugLog("Sayd sound: music still getting in, lowered to \(Int((lower * 16).rounded())) bars")
     }
 
     /// After you let go: nudge the saved level for this output one bar down or up for next time.
@@ -209,7 +209,7 @@ final class AudioDucker {
         }
         lastTry[uid] = (triedBars, reading.gap)
         Self.setSafeLevel(Float(bars) / 16, for: uid)
-        print("Sayd sound: learned \(bars) bars (tried \(triedBars), gap to voice \(reading.margin) dB, room limited \(roomLimited.contains(uid)))")
+        debugLog("Sayd sound: learned \(bars) bars (tried \(triedBars), gap to voice \(reading.margin) dB, room limited \(roomLimited.contains(uid)))")
     }
 
     // MARK: Safe level per device

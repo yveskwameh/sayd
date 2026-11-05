@@ -34,3 +34,6 @@ Backups/
 web/node_modules/
 web/dist/
 web/.astro/
+
+# Installers made by scripts/make-dmg.sh
+dist/

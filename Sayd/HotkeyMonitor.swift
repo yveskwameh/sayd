@@ -148,7 +148,7 @@ final class HotkeyMonitor {
             },
             userInfo: refcon
         ) else {
-            print("Sayd: macOS refused the keyboard listener (Accessibility not granted, or the permission is stale)")
+            debugLog("Sayd: macOS refused the keyboard listener (Accessibility not granted, or the permission is stale)")
             return false
         }
 
@@ -157,7 +157,7 @@ final class HotkeyMonitor {
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-        print("Sayd: listening for \(key.spoken)")
+        debugLog("Sayd: listening for \(key.spoken)")
         return true
     }
 
@@ -170,7 +170,7 @@ final class HotkeyMonitor {
     /// Switches the listener back on if macOS turned it off.
     func reviveIfNeeded() {
         guard let tap, !CGEvent.tapIsEnabled(tap: tap) else { return }
-        print("Sayd: keyboard listener was off, switching it back on")
+        debugLog("Sayd: keyboard listener was off, switching it back on")
         CGEvent.tapEnable(tap: tap, enable: true)
     }
 

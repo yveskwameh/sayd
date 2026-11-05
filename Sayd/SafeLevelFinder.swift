@@ -94,7 +94,7 @@ final class SafeLevelFinder: ObservableObject {
             guard await pause(0.3) else { return }
             guard let heard = await listen(0.5, loudest: false) else { return }
             let quietEnough = heard <= voice - gapDB || heard <= room + 3
-            print("Sayd level test: \(bars) bars, mic hears \(heard) dB, voice \(voice) dB, room \(room) dB, safe \(quietEnough)")
+            debugLog("Sayd level test: \(bars) bars, mic hears \(heard) dB, voice \(voice) dB, room \(room) dB, safe \(quietEnough)")
             if quietEnough {
                 safeBars = bars
                 break

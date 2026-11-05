@@ -20,7 +20,7 @@ final class SpeechEngine {
             _ = try await makeTranscriber()
             return true
         } catch {
-            print("Sayd: speech model not ready:", error)
+            debugLog("Sayd: speech model not ready:", error)
             return false
         }
     }

@@ -88,7 +88,7 @@ enum SaydAPI {
         if status == 200 { return try JSONDecoder().decode(T.self, from: data) }
 
         let reply = try? JSONDecoder().decode(ErrorReply.self, from: data)
-        print("Sayd server:", path, status, reply?.error ?? "")
+        debugLog("Sayd server:", path, status, reply?.error ?? "")
         switch (status, reply?.error) {
         case (401, "signed_out"): throw APIError.signedOut
         case (402, _): throw APIError.weeklyLimit(reply?.usage)

@@ -26,7 +26,7 @@ final class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
         var captureDevice: AVCaptureDevice?
         if let device {
             captureDevice = AVCaptureDevice(uniqueID: device.uid)
-            if captureDevice == nil { print("Sayd: couldn't open \(device.name), using the default mic") }
+            if captureDevice == nil { debugLog("Sayd: couldn't open \(device.name), using the default mic") }
         }
         if captureDevice == nil { captureDevice = AVCaptureDevice.default(for: .audio) }
         guard let captureDevice else { throw RecorderError.noMicrophone }
@@ -60,9 +60,9 @@ final class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
         sessionQueue.async {
             session.startRunning()
             if session.isRunning {
-                print("Sayd: recording from \(name)")
+                debugLog("Sayd: recording from \(name)")
             } else {
-                print("Sayd: the mic didn't start")
+                debugLog("Sayd: the mic didn't start")
                 continuation.finish()
             }
         }
