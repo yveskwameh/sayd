@@ -2,7 +2,7 @@ import Foundation
 
 /// Talks to Sayd's backend (the Cloudflare Worker). Groq and the other model keys live there, never in the app.
 enum SaydAPI {
-    static let base = URL(string: "https://sayd-backend.helloyveskwameh.workers.dev")!
+    static let base = URL(string: "https://api.getsayd.xyz")!
     private static let tokenAccount = "sayd.session"
 
     /// The dictation in progress, so Whisper and polishing for one dictation count its words once.

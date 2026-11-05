@@ -80,7 +80,7 @@ Commit the `wrangler.toml` changes (database id and Google client id), then GitH
 
 In **Run workflow**, pick the branch that has this backend: `app`, until it's merged into `main`. (The workflow already exists on `main` from the first build, so the button is there; the `main` copy is the old version.)
 
-Then open `https://sayd-backend.<your-workers-subdomain>.workers.dev/health`. It should say `{"ok":true}`.
+Then open `https://api.getsayd.xyz/health` (or the Worker's workers.dev address before the custom domain exists). It should say `{"ok":true}`.
 
 Later you can give it a nicer address (for example `api.getsayd.xyz`): Cloudflare > Workers & Pages > sayd-backend > Settings > Domains & Routes > **Add** > Custom domain.
 
@@ -95,13 +95,13 @@ Start in Paddle's sandbox: it works like the real thing with test cards and no r
    Copy the three price ids (they start with `pri_`) into `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` and `PADDLE_PRICE_FOUNDER` in `wrangler.toml`.
 3. **Client-side token.** Paddle > **Developer tools** > **Authentication** > **Client-side tokens** > **New client-side token**. Copy it (starts with `test_`) into `PADDLE_CLIENT_TOKEN` in `wrangler.toml`. It's public, so it's fine in the file.
 4. **API key.** Same page > **API keys** > **New API key**. If it asks for permissions, allow Customers (read and write), Transactions (read and write), Customer portal sessions (write) and Subscriptions (read). Add it as the GitHub secret `PADDLE_API_KEY`. Never put it in a file.
-5. **Default payment link.** Paddle > **Checkout** > **Checkout settings** > **Default payment link**: `https://sayd-backend.helloyveskwameh.workers.dev/checkout`. In live, Paddle has to approve this domain first (**Checkout** > **Website approval**).
-6. **Webhook.** Paddle > **Developer tools** > **Notifications** > **New destination**. URL: `https://sayd-backend.helloyveskwameh.workers.dev/v1/paddle/webhook`. Events: `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.canceled`, `subscription.paused`, `subscription.past_due`, `transaction.completed`. Save, then copy its **secret key** into the GitHub secret `PADDLE_WEBHOOK_SECRET`.
+5. **Default payment link.** Paddle > **Checkout** > **Checkout settings** > **Default payment link**: `https://getsayd.xyz/checkout`. That page is part of the website (web/src/pages/checkout.astro), so it sits on the domain Paddle approves; its client-side token and environment are in web/src/data/paddle.ts. The backend sends buyers there through `CHECKOUT_URL` in `wrangler.toml`.
+6. **Webhook.** Paddle > **Developer tools** > **Notifications** > **New destination**. URL: `https://api.getsayd.xyz/v1/paddle/webhook`. Events: `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.canceled`, `subscription.paused`, `subscription.past_due`, `transaction.completed`. Save, then copy its **secret key** into the GitHub secret `PADDLE_WEBHOOK_SECRET`.
 7. **Push.** Commit `wrangler.toml` and push the `app` branch. The deploy runs by itself and copies the secrets in.
 
 Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with Paddle's test card `4242 4242 4242 4242`, any future date, any CVC. Come back to Sayd: it shows Pro within a few seconds.
 
-Going live later: create the same products in the live account, swap the three price ids, the client-side token (`live_`), the API key and the webhook secret, and set `PADDLE_ENV = "live"`.
+Going live later: create the same products in the live account, swap the three price ids, the client-side token (`live_`), the API key and the webhook secret, and set `PADDLE_ENV = "live"`. On the website, set `env: 'live'` and the live client-side token in web/src/data/paddle.ts.
 
 ## Testing on your Mac (optional)
 

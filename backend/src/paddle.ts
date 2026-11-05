@@ -1,7 +1,7 @@
 // Payments with Paddle.
 // - The app asks for a checkout (/v1/billing/checkout). The Worker creates a Paddle transaction for that
 //   person, with custom_data { user_id } set here on the server so nobody can pay for someone else's account,
-//   and sends back a link to Sayd's checkout page (/checkout), which opens Paddle's checkout.
+//   and sends back a link to Sayd's checkout page (CHECKOUT_URL, getsayd.xyz/checkout), which opens Paddle's checkout.
 // - Paddle tells us when someone subscribes, renews, cancels or buys the founding offer (the webhook below).
 // - Pro members manage or cancel their subscription in Paddle's customer portal (/v1/billing/portal).
 // PADDLE_ENV is "sandbox" (test cards, no real money) until Paddle approves Sayd, then "live".
@@ -75,7 +75,9 @@ export async function startCheckout(env: Env, user: User, kind: CheckoutKind, or
     customer_id: customerId,
     custom_data: { user_id: user.id },
   });
-  return `${origin}/checkout?_ptxn=${encodeURIComponent(txn.data.id)}`;
+  // The checkout page lives on the website (Paddle approves getsayd.xyz); the Worker's own /checkout stays as a fallback.
+  const page = env.CHECKOUT_URL || `${origin}/checkout`;
+  return `${page}?_ptxn=${encodeURIComponent(txn.data.id)}`;
 }
 
 /** A one-time link to Paddle's customer portal: change card, see invoices, cancel. */
