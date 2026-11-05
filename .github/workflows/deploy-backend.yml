@@ -1,10 +1,21 @@
 # Deploys Sayd's backend (backend/) to Cloudflare.
-# Runs only when Yves starts it by hand: GitHub > Actions > "Deploy backend" > Run workflow.
+# Runs by itself whenever Yves pushes a change inside backend/ to the app or main branch.
+# It can still be started by hand: GitHub > Actions > "Deploy backend" > Run workflow.
 # Keys come from GitHub secrets and are copied into Cloudflare Worker secrets. They are never printed or committed.
 name: Deploy backend
 
 on:
+  push:
+    branches: [app, main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
+
+# One deploy at a time. A newer push waits for the one already running, then deploys on top of it.
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
 
 permissions:
   contents: read
