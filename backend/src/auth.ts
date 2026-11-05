@@ -92,6 +92,19 @@ async function findOrCreateUser(env: Env, email: string, name: string, method: "
   return user;
 }
 
+/** True when we only have a name guessed from the email address, so the app should ask for the real one. */
+export function needsName(user: User): boolean {
+  return !user.name.trim() || user.name === nameFromEmail(user.email);
+}
+
+/** Sets the name the person typed in the app. */
+export async function setName(env: Env, user: User, raw: string): Promise<User> {
+  const name = raw.replace(/\s+/g, " ").trim();
+  if (!name || name.length > 80) throw new AuthError(400, "bad_name", "Enter a name up to 80 characters.");
+  await env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, user.id).run();
+  return { ...user, name };
+}
+
 /** "yves.kwameh@x.com" becomes "Yves Kwameh" until we know better. */
 function nameFromEmail(email: string): string {
   const local = (email.split("@")[0] ?? "").split("+")[0] ?? "";

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { chat, modelFor, ProviderError, transcribe } from "./ai";
-import { AuthError, requireUser, sendEmailCode, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
+import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
 import { handlePaddle, verifyPaddle } from "./paddle";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
@@ -57,6 +57,13 @@ app.post("/v1/auth/signout", requireUser, async (c) => {
 
 app.get("/v1/me", requireUser, async (c) => c.json(await account(c.env, c.get("user"))));
 
+/** Change your name: asked once after an email sign-up, and editable in Plan and account. */
+app.patch("/v1/me", requireUser, async (c) => {
+  const { name } = await c.req.json<{ name?: string }>();
+  const user = await setName(c.env, c.get("user"), name ?? "");
+  return c.json(await account(c.env, user));
+});
+
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
 
 async function foundersTaken(env: Env): Promise<number> {
@@ -67,6 +74,7 @@ async function foundersTaken(env: Env): Promise<number> {
 async function account(env: Env, user: User) {
   return {
     user: { id: user.id, email: user.email, name: user.name, method: user.method },
+    needsName: needsName(user),
     plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at },
     usage: await usageFor(env, user),
   };

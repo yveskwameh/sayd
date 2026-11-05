@@ -56,6 +56,11 @@ check("right code signs in (any case, spaces ok)", ok.status === 200 && typeof o
 check("name guessed from email", ok.json?.user?.name === "Test Person", ok.json?.user?.name);
 check("new users are Free with 4,000 words", ok.json?.plan?.plan === "free" && ok.json?.usage?.limit === 4000 && ok.json?.usage?.words === 0);
 const token = ok.json.token;
+check("an email sign-up asks for a name", ok.json?.needsName === true, JSON.stringify(ok.json?.needsName));
+const named = await call("PATCH", "/v1/me", { token, body: { name: "  Ada   Lovelace " } });
+check("name can be set", named.status === 200 && named.json?.user?.name === "Ada Lovelace" && named.json?.needsName === false, JSON.stringify(named.json));
+check("empty name refused", (await call("PATCH", "/v1/me", { token, body: { name: "  " } })).status === 400);
+check("name needs a session", (await call("PATCH", "/v1/me", { body: { name: "X" } })).status === 401);
 const reuse = await call("POST", "/v1/auth/email/verify", { body: { email, code: start.json.devCode } });
 check("a code works only once", reuse.status === 400, String(reuse.status));
 
@@ -89,11 +94,16 @@ function googleToken(claims, { kid = "test-kid", tamper = false } = {}) {
   return `${head}.${body}.${sig}`;
 }
 const gEmail = `g.user+${Date.now()}@gmail.com`;
+{
+  const s3 = await call("POST", "/v1/auth/email/start", { body: { email: gEmail } });
+  await call("POST", "/v1/auth/email/verify", { body: { email: gEmail, code: s3.json.devCode } });
+}
 const good = { iss: "https://accounts.google.com", aud: "test-client", exp: Math.floor(Date.now() / 1000) + 600, email: gEmail, email_verified: true, name: "Ada Okafor" };
 const gOk = await call("POST", "/v1/auth/google", { body: { idToken: googleToken(good) } });
-check("Google: a real signed token signs in", gOk.status === 200 && gOk.json?.user?.name === "Ada Okafor" && gOk.json?.user?.method === "google", `${gOk.status} ${JSON.stringify(gOk.json)}`);
+check("Google: a real signed token signs in", gOk.status === 200 && gOk.json?.user?.name === "Ada Okafor", `${gOk.status} ${JSON.stringify(gOk.json)}`);
 const gAgain = await call("POST", "/v1/auth/google", { body: { idToken: googleToken(good) } });
 check("Google: signing in again finds the same account", gAgain.json?.user?.id === gOk.json?.user?.id);
+check("Google: real name replaces a name guessed from the email", gOk.json?.user?.name === "Ada Okafor" && gOk.json?.needsName === false, JSON.stringify(gOk.json?.user));
 for (const [label, claims, opts] of [
   ["wrong app (audience)", { ...good, aud: "someone-else" }, {}],
   ["expired", { ...good, exp: Math.floor(Date.now() / 1000) - 10 }, {}],

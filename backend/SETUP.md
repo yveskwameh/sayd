@@ -85,7 +85,7 @@ Later you can give it a nicer address (for example `api.getsayd.xyz`): Cloudflar
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
 2. `npm run db:local`
 3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
-4. In a second Terminal tab: `npm test`. It runs 38 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
+4. In a second Terminal tab: `npm test`. It runs 43 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
 
 ## Privacy
 
