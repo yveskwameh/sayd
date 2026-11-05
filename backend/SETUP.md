@@ -90,7 +90,7 @@ Start in Paddle's sandbox: it works like the real thing with test cards and no r
 
 1. **Sandbox account.** Sign up at sandbox-login.paddle.com (separate from a live account).
 2. **Products.** Paddle > **Catalog** > **Products** > **New product**:
-   - **Sayd Pro**, tax category *Standard digital goods*. Add two prices: **$6.00 USD, recurring every 1 month** and **$48.00 USD, recurring every 1 year**.
+   - **Sayd Pro**, tax category *Standard digital goods*. Add two prices: **$6.00 USD, recurring every 1 month** and **$54.00 USD, recurring every 1 year**.
    - **Sayd Founding member**, same tax category. One price: **$79.00 USD, one-time**.
    Copy the three price ids (they start with `pri_`) into `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` and `PADDLE_PRICE_FOUNDER` in `wrangler.toml`.
 3. **Client-side token.** Paddle > **Developer tools** > **Authentication** > **Client-side tokens** > **New client-side token**. Copy it (starts with `test_`) into `PADDLE_CLIENT_TOKEN` in `wrangler.toml`. It's public, so it's fine in the file.

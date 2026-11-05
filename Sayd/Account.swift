@@ -14,7 +14,7 @@ final class Account: ObservableObject {
     static let isTestMode = false
 
     /// Free plan: cloud words per week. Resets every Monday.
-    static let weeklyCloudWords = 4_000
+    static let weeklyCloudWords = Pricing.freeCloudWords
 
     enum Method: String, Codable {
         case google, email

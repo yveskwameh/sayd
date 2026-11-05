@@ -71,7 +71,7 @@ private struct CheckItem: View {
 private enum PlanCopy {
     static let free = [
         "Unlimited private dictation on this Mac",
-        "4,000 cloud words a week",
+        "\(Pricing.freeCloudWordsText) cloud words a week",
         "Pidgin, streaks, coach and Dictionary",
         "Instant writing style",
     ]
@@ -254,7 +254,7 @@ struct SignInFlow: View {
     private var choose: some View {
         VStack(spacing: 0) {
             title("Make your Sayd account")
-            lead(AttributedString("Free forever on this Mac: unlimited private dictation and 4,000 cloud words every week."))
+            lead(AttributedString("Free forever on this Mac: unlimited private dictation and \(Pricing.freeCloudWordsText) cloud words every week."))
             VStack(spacing: 10) {
                 Button {
                     Task {
@@ -537,7 +537,7 @@ struct SignInFlow: View {
     private func signedIn(_ user: Account.User) -> some View {
         VStack(spacing: 0) {
             title("You're signed in")
-            lead(AttributedString("Your free plan is ready: unlimited private dictation and 4,000 cloud words every week."))
+            lead(AttributedString("Your free plan is ready: unlimited private dictation and \(Pricing.freeCloudWordsText) cloud words every week."))
             HStack(spacing: 14) {
                 Avatar(initials: user.initials)
                 VStack(alignment: .leading, spacing: 2) {
@@ -838,9 +838,9 @@ struct PlanAccountPane: View {
                     billingSwitch
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(billing == .monthly ? "$6" : "$48").font(.serif(40))
+                    Text(billing == .monthly ? Pricing.monthlyPrice : Pricing.yearlyPrice).font(.serif(40))
                         .contentTransition(.numericText())
-                    Text(billing == .monthly ? "a month" : "a year, which is $4 a month")
+                    Text(billing == .monthly ? "a month" : "a year, which is \(Pricing.yearlyPerMonth) a month")
                         .font(.geist(13))
                         .foregroundStyle(Palette.muted)
                 }
@@ -857,11 +857,14 @@ struct PlanAccountPane: View {
                 }
                 .buttonStyle(BigButton(kind: .green))
                 .disabled(paying != nil)
+                GuaranteeLine()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
                 Text("Checkout opens in your browser. Paddle, our payment partner, handles the payment.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
+                    .padding(.top, 6)
             }
         }
     }
@@ -869,7 +872,7 @@ struct PlanAccountPane: View {
     private var billingSwitch: some View {
         HStack(spacing: 0) {
             billingOption(.monthly, "Monthly", note: nil)
-            billingOption(.yearly, "Yearly", note: "save 33%")
+            billingOption(.yearly, "Yearly", note: "save \(Pricing.yearlySavingPercent)%")
         }
         .padding(3)
         .background(Capsule().fill(Palette.sunken))
@@ -910,10 +913,11 @@ struct PlanAccountPane: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Founding member").font(.geist(13, .semibold))
-                    Text("Pro for life for a one-time $79. Only the first 500 people.")
+                    Text("Pro for life for a one-time \(Pricing.foundingPrice). Only the first \(Pricing.foundingPlaces) people.")
                         .font(.geist(12.5))
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    GuaranteeLine().padding(.top, 3)
                 }
                 Spacer(minLength: 12)
                 Button {
@@ -979,7 +983,7 @@ struct PlanAccountPane: View {
 
     private var proSubline: String {
         if account.plan == .founder { return "Founding member · Pro for life" }
-        let price = account.billing == .yearly ? "$48 a year" : "$6 a month"
+        let price = account.billing == .yearly ? Pricing.yearlyText : Pricing.monthlyText
         guard let renews = account.renewsOn else { return price }
         return "\(price) · Renews \(renews.longDate)"
     }
@@ -1083,7 +1087,7 @@ struct LimitSheet: View {
                     dismiss()
                     state.openSettings(.account)
                 } label: {
-                    Text("Upgrade to Pro, $6 a month")
+                    Text("Upgrade to Pro, \(Pricing.monthlyText)")
                 }
                 .buttonStyle(BigButton(kind: .green))
 
@@ -1144,6 +1148,7 @@ struct LimitSheet: View {
                 .foregroundStyle(Palette.muted)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
+            if pro { GuaranteeLine(compact: true).padding(.top, 4) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1172,5 +1177,23 @@ struct ProStyleNote: View {
             Button("See Pro") { state.openSettings(.account) }
                 .buttonStyle(SecondaryButton())
         }
+    }
+}
+
+
+/// "30-day money-back guarantee" with a shield, under every place Sayd asks for money.
+struct GuaranteeLine: View {
+    /// Smaller, for narrow cards, so it always stays on one line.
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: compact ? 4 : 5) {
+            HugeIcon("hi-shield", size: compact ? 11 : 12)
+            Text(Pricing.guaranteeText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .font(.geist(compact ? 11 : 11.5))
+        .foregroundStyle(Palette.muted)
     }
 }
