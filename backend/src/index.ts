@@ -1,6 +1,6 @@
 import { openPage } from "./emails";
 import { Hono } from "hono";
-import { chat, modelFor, ProviderError, transcribe } from "./ai";
+import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
 import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle } from "./paddle";
@@ -138,9 +138,8 @@ app.post("/v1/chat", requireUser, async (c) => {
     if (over) return c.json(limitReply(over), 402);
   }
 
-  const { provider, model } = modelFor(c.env, user);
   const started = Date.now();
-  const text = await chat(c.env, provider, model, body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000));
+  const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000));
   if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
   const ms = Date.now() - started;

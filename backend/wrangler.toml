@@ -27,8 +27,10 @@ enabled = true
 # Not secret. Change and redeploy to switch models.
 DEFAULT_PROVIDER = "groq"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
-PRO_PROVIDER = "groq"
-PRO_MODEL = "openai/gpt-oss-120b"
+PRO_PROVIDER = "cerebras"            # Priority speed: Cerebras runs gpt-oss-120b about 4 times faster than Groq
+PRO_MODEL = "gpt-oss-120b"
+PRO_FALLBACK_PROVIDER = "groq"        # used when Cerebras fails, or until CEREBRAS_API_KEY is set
+PRO_FALLBACK_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
 # Where emails load the logo and fonts from. Change to the custom domain once it exists.
 PUBLIC_URL = "https://sayd-backend.helloyveskwameh.workers.dev"

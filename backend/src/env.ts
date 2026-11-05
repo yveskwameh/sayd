@@ -23,8 +23,10 @@ export type Env = {
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;
-  PRO_PROVIDER: string;              // writing model for Pro ("priority speed")
+  PRO_PROVIDER: string;              // writing model for Pro ("priority speed"): the fastest host
   PRO_MODEL: string;
+  PRO_FALLBACK_PROVIDER?: string;    // Pro's second choice when the first host fails or has no key
+  PRO_FALLBACK_MODEL?: string;
   FREE_WEEKLY_WORDS: string;         // "4000"
   PADDLE_PRICE_MONTHLY?: string;     // Paddle price ids, filled in once Paddle is set up
   PADDLE_PRICE_YEARLY?: string;

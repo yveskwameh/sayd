@@ -664,10 +664,21 @@ struct SettingsScreen: View {
     /// Seven quick taps on Version show or hide the Developer pane, like Android's build number.
     /// For anyone who isn't an admin the taps do nothing at all, so there's nothing to find.
     private func tapVersion() {
-        guard accountState.isAdmin else { return }
         if Date().timeIntervalSince(lastVersionTap) > 2 { versionTaps = 0 }
         lastVersionTap = Date()
         versionTaps += 1
+        guard accountState.isAdmin else {
+            // Not an admin as far as this Mac knows yet. On the 7th tap, ask the server once, without
+            // showing anything, in case this account became an admin since Sayd last checked.
+            if versionTaps >= 7 {
+                versionTaps = 0
+                Task {
+                    await accountState.refresh()
+                    if accountState.isAdmin && !developerMode { unlockDeveloperOptions() }
+                }
+            }
+            return
+        }
         let left = 7 - versionTaps
         if left <= 0 {
             versionTaps = 0
@@ -732,6 +743,8 @@ struct SettingsScreen: View {
     private var account: some View {
         VStack(alignment: .leading, spacing: 20) {
             PlanAccountPane(state: state)
+                // Opening Plan and account always shows the latest plan, words and admin status.
+                .task { await accountState.refresh() }
 
             SettingsGroup {
                 SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version)") { EmptyView() }
