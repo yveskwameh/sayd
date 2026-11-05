@@ -230,25 +230,6 @@ struct SignInFlow: View {
         }
     }
 
-    private func testNote(_ text: String) -> some View {
-        Group {
-            if Account.isTestMode {
-                HStack(alignment: .top, spacing: 6) {
-                    HugeIcon("hi-info", size: 13).padding(.top, 1)
-                    Text(text)
-                        .font(.geist(11.5))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .foregroundStyle(Palette.muted)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Palette.sunken))
-                .padding(.top, 22)
-            }
-        }
-    }
-
     // Step 1: choose how to sign in
 
     private var choose: some View {
@@ -304,7 +285,6 @@ struct SignInFlow: View {
                 .foregroundStyle(Palette.muted)
                 .tint(Palette.ink)
                 .padding(.top, 18)
-            testNote("Test mode: Google uses your Mac's name until Sayd's server is live.")
         }
     }
 
@@ -435,7 +415,6 @@ struct SignInFlow: View {
             .font(.geist(13))
             .foregroundStyle(Palette.muted)
             .padding(.top, 20)
-            testNote("Test mode: no email is sent yet. Type any 6 digits.")
         }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { codeFocused = true } }
     }
@@ -1266,7 +1245,6 @@ struct ProStyleNote: View {
         }
     }
 }
-
 
 /// "30-day money-back guarantee" with a shield, under every place Sayd asks for money.
 struct GuaranteeLine: View {

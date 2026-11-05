@@ -10,9 +10,6 @@ import Foundation
 final class Account: ObservableObject {
     static let shared = Account()
 
-    /// The backend is live, so the sign-in screens no longer show test-mode notes.
-    static let isTestMode = false
-
     /// Free plan: cloud words per week. Resets every Monday.
     static let weeklyCloudWords = Pricing.freeCloudWords
 

@@ -304,8 +304,15 @@ struct HistoryScreen: View {
     private func when(_ entry: HistoryEntry) -> String {
         let day = Calendar.current.isDateInToday(entry.date) ? "Today" : entry.date.formatted(.dateTime.day().month())
         var parts = ["\(day), \(entry.date.shortTime)"]
-        if let engine = entry.engine, let provider = engine.split(separator: ",").first {
-            parts.append(String(provider).trimmingCharacters(in: .whitespaces))
+        if let engine = entry.engine {
+            // Cloud entries are saved as "Provider, model". Only admins with developer options on see the provider.
+            if engine.contains(",") {
+                parts.append(Account.developerOptionsOn
+                             ? String(engine.split(separator: ",")[0]).trimmingCharacters(in: .whitespaces)
+                             : "Cloud")
+            } else {
+                parts.append("This Mac")
+            }
         }
         return parts.joined(separator: "  ·  ")
     }

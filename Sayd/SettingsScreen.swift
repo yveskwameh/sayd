@@ -217,13 +217,12 @@ struct SettingsScreen: View {
                     }
                 }
                 SettingRow(icon: "hi-shield", title: "Accessibility access",
-                           sub: state.accessibilityGranted ? "Sayd can hear the shortcut and paste" : "Needed for the shortcut and pasting") {
+                           sub: state.accessibilityGranted ? "Sayd can hear the shortcut and paste" : "Needed for the shortcut and pasting",
+                           divider: false) {
                     if state.accessibilityGranted { StatusTag(text: "Allowed") } else {
                         Button("Allow") { state.requestAccessibility() }.buttonStyle(PrimaryButton())
                     }
                 }
-                SettingRow(icon: "hi-keyboard", title: "Shortcut", sub: tidy(state.hotkeyStatus, "Shortcut: ")) { EmptyView() }
-                SettingRow(icon: "hi-wave", title: "Speech model", sub: tidy(state.speechStatus, "Speech model: "), divider: false) { EmptyView() }
             }
         }
     }
@@ -750,6 +749,18 @@ struct SettingsScreen: View {
                 .padding(.top, -12)
             AccountTestMode()
             TestEmailsRow()
+            SettingsGroup(title: "Testing") {
+                SettingRow(icon: "hi-sparkles", title: "Preview celebrations", sub: "Level up, streak, new badge, goal hit and Welcome to Pro, one after another") {
+                    Button("Play") { state.previewCelebrations() }
+                        .buttonStyle(SecondaryButton())
+                }
+                SettingRow(icon: "hi-refresh", title: "Run setup again", sub: "Walk through access, your key, practice and styles") {
+                    Button("Start") { setupDone = false }
+                        .buttonStyle(SecondaryButton())
+                }
+                SettingRow(icon: "hi-keyboard", title: "Shortcut", sub: tidy(state.hotkeyStatus, "Shortcut: ")) { EmptyView() }
+                SettingRow(icon: "hi-wave", title: "Speech model", sub: tidy(state.speechStatus, "Speech model: "), divider: false) { EmptyView() }
+            }
             SettingsGroup {
                 SettingRow(icon: "hi-close", title: "Hide developer options",
                            sub: "Tap Version in Plan and account 7 times to bring them back", divider: false) {
@@ -777,14 +788,6 @@ struct SettingsScreen: View {
                 SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version)") { EmptyView() }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: tapVersion)
-                SettingRow(icon: "hi-sparkles", title: "Preview celebrations", sub: "Level up, streak, new badge and goal hit, one after another") {
-                    Button("Play") { state.previewCelebrations() }
-                        .buttonStyle(SecondaryButton())
-                }
-                SettingRow(icon: "hi-refresh", title: "Run setup again", sub: "Walk through access, your key, practice and styles") {
-                    Button("Start") { setupDone = false }
-                        .buttonStyle(SecondaryButton())
-                }
                 SettingRow(icon: "hi-mail", title: "Send feedback", sub: "Tell us what to fix or add", divider: false) {
                     Button("Write") {
                         if let url = URL(string: "mailto:hello@getsayd.xyz?subject=Sayd%20feedback%20(\(AppInfo.version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))") {
