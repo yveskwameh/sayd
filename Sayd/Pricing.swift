@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every price and plan number the app shows, in one place.
-/// The amount people are actually charged is set on the Paddle prices (backend/SETUP.md),
+/// The amount people are actually charged is set on the Polar products (backend/SETUP.md),
 /// and the website reads its prices from web/src/data/pricing.ts, so change all three together.
 enum Pricing {
     static let proMonthly = 6

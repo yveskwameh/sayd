@@ -3,6 +3,7 @@
 AUTH_SECRET=make-a-long-random-string
 GROQ_API_KEY=
 RESEND_API_KEY=
-PADDLE_WEBHOOK_SECRET=
+POLAR_WEBHOOK_SECRET=
+POLAR_ACCESS_TOKEN=
 # Local testing only: sign-in codes come back in the reply instead of by email.
 DEV_RETURN_CODES=1

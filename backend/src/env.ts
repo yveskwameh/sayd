@@ -13,14 +13,14 @@ export type Env = {
   ANTHROPIC_API_KEY?: string;
   MOONSHOT_API_KEY?: string;
   RESEND_API_KEY?: string;           // sends the 6-digit sign-in emails
-  PADDLE_WEBHOOK_SECRET?: string;    // from Paddle, Developer tools > Notifications
-  PADDLE_API_KEY?: string;           // from Paddle, Developer tools > Authentication (server-side API key)
+  POLAR_WEBHOOK_SECRET?: string;     // from Polar, Settings > Webhooks > Sayd backend
+  POLAR_ACCESS_TOKEN?: string;       // from Polar, Settings > Developers (organization access token)
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
   EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
   PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email
-  CHECKOUT_URL?: string;             // the website's checkout page (getsayd.xyz/checkout); falls back to this Worker's /checkout
+  SITE_URL?: string;                 // the website (https://getsayd.xyz): checkout success and return pages, portal return
   ADMIN_EMAILS?: string;             // comma-separated; these accounts can use /v1/admin routes
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
   DEFAULT_PROVIDER: string;          // writing model for Free
@@ -30,11 +30,10 @@ export type Env = {
   PRO_FALLBACK_PROVIDER?: string;    // Pro's second choice when the first host fails or has no key
   PRO_FALLBACK_MODEL?: string;
   FREE_WEEKLY_WORDS: string;         // "4000"
-  PADDLE_PRICE_MONTHLY?: string;     // Paddle price ids, filled in once Paddle is set up
-  PADDLE_PRICE_YEARLY?: string;
-  PADDLE_PRICE_FOUNDER?: string;
-  PADDLE_ENV?: string;               // "sandbox" (test payments) or "live"
-  PADDLE_CLIENT_TOKEN?: string;      // public client-side token for Paddle.js on the checkout page
+  POLAR_PRODUCT_MONTHLY?: string;    // Polar product ids (Sayd Pro Monthly, Pro Yearly, Founding Member)
+  POLAR_PRODUCT_YEARLY?: string;
+  POLAR_PRODUCT_FOUNDER?: string;
+  POLAR_ENV?: string;                // "sandbox" (test payments) or "live"
   DEV_RETURN_CODES?: string;         // "1" only in local testing: email codes come back in the reply
   GOOGLE_CERTS_URL?: string;         // local testing only; defaults to Google's real keys
 };
@@ -51,8 +50,7 @@ export type User = {
   welcomed_at?: number | null;       // when the welcome email went out
   renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;
-  paddle_customer_id?: string | null;
-  paddle_subscription_id?: string | null;
+  subscription_id?: string | null;   // the Polar subscription, for Pro
 };
 
 export type Variables = { user: User; tokenHash: string };

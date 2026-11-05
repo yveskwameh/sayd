@@ -182,31 +182,50 @@ check("empty recording refused", tTiny.status === 400, String(tTiny.status));
 const f = await call("GET", "/v1/founding");
 check("founding count", f.json?.total === 500 && typeof f.json?.taken === "number");
 
-// Paddle webhook: bad signature refused, good one applied
+// Polar webhook (Standard Webhooks): bad signature refused, good one applied.
+// The local .dev.vars must have POLAR_WEBHOOK_SECRET=whsec_c2F5ZC10ZXN0LXNlY3JldC0xMjM0NTY3ODk= (see SETUP.md).
+const WHSEC = "whsec_c2F5ZC10ZXN0LXNlY3JldC0xMjM0NTY3ODk=";
+function polarHeaders(body, secret = WHSEC) {
+  const id = `msg_${Math.random().toString(36).slice(2)}`;
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = createHmac("sha256", Buffer.from(secret.slice(6), "base64")).update(`${id}.${ts}.${body}`).digest("base64");
+  return { "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": `v1,${sig}` };
+}
+const polarSend = (obj) => { const raw = JSON.stringify(obj); return call("POST", "/v1/polar/webhook", { raw, headers: polarHeaders(raw) }); };
+const MONTHLY = "8517eda0-3a99-43b2-b5d8-d3865fdd25db";
+const FOUNDER = "d8991611-8edd-4b16-bc65-fa35137669ab";
 sql(`UPDATE users SET plan = 'free' WHERE id = '${userId}'`);
-const event = JSON.stringify({ event_type: "subscription.activated", data: { id: "sub_1", status: "active", customer_id: "ctm_1", custom_data: { user_id: userId }, next_billed_at: "2026-12-04T10:00:00Z", items: [{ price: { id: "pri_month" } }] } });
-check("Paddle: no signature refused", (await call("POST", "/v1/paddle/webhook", { raw: event })).status === 401);
-check("Paddle: wrong signature refused", (await call("POST", "/v1/paddle/webhook", { raw: event, headers: { "Paddle-Signature": `ts=${Math.floor(Date.now() / 1000)};h1=abc` } })).status === 401);
-const ts = Math.floor(Date.now() / 1000);
-const h1 = createHmac("sha256", "pdl_test_secret").update(`${ts}:${event}`).digest("hex");
-const paid = await call("POST", "/v1/paddle/webhook", { raw: event, headers: { "Paddle-Signature": `ts=${ts};h1=${h1}` } });
-check("Paddle: signed subscription makes the user Pro", paid.status === 200 && paid.json?.outcome === "pro", JSON.stringify(paid.json));
+const subActive = { type: "subscription.active", data: { id: "sub_1", status: "active", product_id: MONTHLY, cancel_at_period_end: false, current_period_end: "2026-12-04T10:00:00Z", ends_at: null, customer: { external_id: userId } } };
+const event = JSON.stringify(subActive);
+check("Polar: no signature refused", (await call("POST", "/v1/polar/webhook", { raw: event })).status === 403);
+check("Polar: wrong signature refused", (await call("POST", "/v1/polar/webhook", { raw: event, headers: { ...polarHeaders(event), "webhook-signature": "v1,abc=" } })).status === 403);
+check("Polar: wrong secret refused", (await call("POST", "/v1/polar/webhook", { raw: event, headers: polarHeaders(event, "whsec_b3RoZXItc2VjcmV0") })).status === 403);
+const paid = await polarSend(subActive);
+check("Polar: signed subscription makes the user Pro", paid.status === 200 && paid.json?.outcome === "pro", JSON.stringify(paid.json));
 const afterPay = await call("GET", "/v1/me", { token });
-check("Pro shows billing and renewal date", afterPay.json?.plan?.plan === "pro" && afterPay.json?.plan?.renewsAt === 1796378400, JSON.stringify(afterPay.json?.plan));
+check("Pro shows billing and renewal date", afterPay.json?.plan?.plan === "pro" && afterPay.json?.plan?.billing === "monthly" && afterPay.json?.plan?.renewsAt === 1796378400, JSON.stringify(afterPay.json?.plan));
 // Cancelled in the portal: still Pro until the end of the period, with the end date and no renewal date.
-const scheduled = JSON.stringify({ event_type: "subscription.updated", data: { id: "sub_1", status: "active", customer_id: "ctm_1", custom_data: { user_id: userId }, next_billed_at: null, scheduled_change: { action: "cancel", effective_at: "2026-12-04T10:00:00Z" }, items: [{ price: { id: "pri_month" } }] } });
-const tsS = Math.floor(Date.now() / 1000);
-const hS = createHmac("sha256", "pdl_test_secret").update(`${tsS}:${scheduled}`).digest("hex");
-await call("POST", "/v1/paddle/webhook", { raw: scheduled, headers: { "Paddle-Signature": `ts=${tsS};h1=${hS}` } });
+await polarSend({ type: "subscription.canceled", data: { ...subActive.data, cancel_at_period_end: true, ends_at: "2026-12-04T10:00:00Z" } });
 const ending = (await call("GET", "/v1/me", { token })).json?.plan;
-check("Paddle: a scheduled cancellation keeps Pro and shows when it ends", ending?.plan === "pro" && ending?.endsAt === 1796378400 && ending?.renewsAt === null, JSON.stringify(ending));
+check("Polar: a scheduled cancellation keeps Pro and shows when it ends", ending?.plan === "pro" && ending?.endsAt === 1796378400 && ending?.renewsAt === null, JSON.stringify(ending));
 check("resume needs a session", (await call("POST", "/v1/billing/resume")).status === 401);
-const cancel = JSON.stringify({ event_type: "subscription.canceled", data: { id: "sub_1", status: "canceled", custom_data: { user_id: userId } } });
-const ts2 = Math.floor(Date.now() / 1000);
-const h2 = createHmac("sha256", "pdl_test_secret").update(`${ts2}:${cancel}`).digest("hex");
-await call("POST", "/v1/paddle/webhook", { raw: cancel, headers: { "Paddle-Signature": `ts=${ts2};h1=${h2}` } });
+await polarSend({ type: "subscription.uncanceled", data: subActive.data });
+const kept = (await call("GET", "/v1/me", { token })).json?.plan;
+check("Polar: uncancelled subscription renews again", kept?.plan === "pro" && kept?.endsAt === null && kept?.renewsAt === 1796378400, JSON.stringify(kept));
+await polarSend({ type: "subscription.revoked", data: { ...subActive.data, status: "canceled", ended_at: "2026-12-04T10:00:00Z" } });
 const afterCancel = (await call("GET", "/v1/me", { token })).json?.plan;
-check("Paddle: cancelled subscription goes back to Free and clears the end date", afterCancel?.plan === "free" && afterCancel?.endsAt === null, JSON.stringify(afterCancel));
+check("Polar: ended subscription goes back to Free and clears the end date", afterCancel?.plan === "free" && afterCancel?.endsAt === null, JSON.stringify(afterCancel));
+// Checkout links have no Sayd id: the buyer's email finds the account.
+const byEmail = await polarSend({ type: "subscription.active", data: { ...subActive.data, id: "sub_2", customer: { external_id: null, email: email.toUpperCase() } } });
+check("Polar: a purchase without a Sayd id is matched by email", byEmail.json?.outcome === "pro", JSON.stringify(byEmail.json));
+await polarSend({ type: "subscription.revoked", data: { ...subActive.data, id: "sub_2", status: "canceled", customer: { external_id: null, email } } });
+const stranger = await polarSend({ type: "order.paid", data: { id: "ord_x", product_id: FOUNDER, customer: { external_id: null, email: "nobody@example.com" } } });
+check("Polar: a purchase from an unknown buyer changes nothing", stranger.json?.outcome?.startsWith("ignored"), JSON.stringify(stranger.json));
+const founder = await polarSend({ type: "order.paid", data: { id: "ord_1", status: "paid", product_id: FOUNDER, billing_reason: "purchase", customer: { external_id: userId } } });
+check("Polar: founding purchase makes a founding member", founder.json?.outcome === "founder" && (await call("GET", "/v1/me", { token })).json?.plan?.plan === "founder", JSON.stringify(founder.json));
+await polarSend({ type: "order.refunded", data: { id: "ord_1", status: "refunded", product_id: FOUNDER, customer: { external_id: userId } } });
+check("Polar: a refunded founding purchase gives the place back", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
+check("checkout without a Polar token says it opens soon", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "monthly" } })).status === 503);
 check("resume with nothing scheduled is refused", (await call("POST", "/v1/billing/resume", { token })).status === 409);
 
 check("test emails are admin only", (await call("POST", "/v1/admin/test-emails", { token })).status === 403);

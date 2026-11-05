@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, resumeSubscription, startCheckout, verifyPaddle, cancelSubscriptionNow } from "./paddle";
+import { cancelSubscriptionNow, FOUNDING_SEATS, foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
@@ -74,13 +74,13 @@ app.patch("/v1/me", requireUser, async (c) => {
 
 /**
  * Delete your account: everything the server keeps about you, at once. A Pro subscription is cancelled first
- * (straight away, so nobody is charged again); if Paddle can't be reached, nothing is deleted and the app says so.
- * Paddle keeps its own payment records, as the law requires. Dictation history lives only on the Mac.
+ * (straight away, so nobody is charged again); if Polar can't be reached, nothing is deleted and the app says so.
+ * Polar keeps its own payment records, as the law requires. Dictation history lives only on the Mac.
  */
 app.delete("/v1/me", requireUser, async (c) => {
   const user = c.get("user");
-  if (user.plan === "pro" && user.paddle_subscription_id) {
-    await cancelSubscriptionNow(c.env, user.paddle_subscription_id);
+  if (user.plan === "pro" && user.subscription_id) {
+    await cancelSubscriptionNow(c.env, user.subscription_id);
   }
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
@@ -113,7 +113,7 @@ async function account(env: Env, user: User) {
   };
 }
 
-// MARK: Billing (Paddle)
+// MARK: Billing (Polar)
 
 /** Starts a purchase: { plan: "monthly" | "yearly" | "founder" }. Returns { url } to open in the browser. */
 app.post("/v1/billing/checkout", requireUser, async (c) => {
@@ -121,7 +121,7 @@ app.post("/v1/billing/checkout", requireUser, async (c) => {
   if (plan !== "monthly" && plan !== "yearly" && plan !== "founder") {
     return c.json({ error: "bad_request", message: "Pick monthly, yearly or founder." }, 400);
   }
-  const url = await startCheckout(c.env, c.get("user"), plan, new URL(c.req.url).origin);
+  const url = await startCheckout(c.env, c.get("user"), plan);
   return c.json({ url });
 });
 
@@ -132,11 +132,9 @@ app.post("/v1/billing/resume", requireUser, async (c) => {
   return c.json(await account(c.env, { ...user, ends_at: null, renews_at: renews }));
 });
 
-/** A one-time link to Paddle's customer portal (change card, invoices, cancel). Returns { url }. */
+/** A short-lived link to Polar's customer portal (change card, invoices, cancel). Returns { url }. */
 app.post("/v1/billing/portal", requireUser, async (c) => c.json({ url: await portalLink(c.env, c.get("user")) }));
 
-/** The page the checkout link opens. It loads Paddle.js, which shows Paddle's checkout. */
-app.get("/checkout", (c) => c.html(checkoutPage(c.env)));
 
 // MARK: AI
 
@@ -213,17 +211,20 @@ app.post("/v1/admin/test-emails", requireUser, async (c) => {
 
 // MARK: Payments
 
-app.post("/v1/paddle/webhook", async (c) => {
+app.post("/v1/polar/webhook", async (c) => {
   const raw = await c.req.text();
-  if (!(await verifyPaddle(c.env, raw, c.req.header("Paddle-Signature")))) {
-    return c.json({ error: "bad_signature" }, 401);
-  }
-  const event = JSON.parse(raw);
-  const userId = event?.data?.custom_data?.user_id as string | undefined;
+  const signed = await verifyPolar(c.env, raw, {
+    id: c.req.header("webhook-id"),
+    timestamp: c.req.header("webhook-timestamp"),
+    signature: c.req.header("webhook-signature"),
+  });
+  if (!signed) return c.json({ error: "bad_signature" }, 403);
+  const event = JSON.parse(raw) as PolarEvent;
+  const userId = await userIdFor(c.env, event);
   const before = userId ? await loadUser(c.env, userId) : null;
-  const outcome = await handlePaddle(c.env, event);
+  const outcome = await handlePolar(c.env, event, before ? userId : null);
   if (before) c.executionCtx.waitUntil(afterPlanChange(c.env, before, outcome));
-  console.log(JSON.stringify({ event: "paddle", outcome }));
+  console.log(JSON.stringify({ event: "polar", type: event.type, outcome }));
   return c.json({ ok: true, outcome });
 });
 

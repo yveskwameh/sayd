@@ -17,9 +17,9 @@ You deploy it yourself. Nothing here is deployed for you.
 | `POST /v1/transcribe` | Whisper on Groq, audio passed straight through |
 | `GET /v1/founding` | How many founding member seats are taken, out of 500 |
 | `POST /v1/billing/checkout` | Starts a purchase (`plan`: monthly, yearly or founder) and returns the checkout link the app opens in the browser |
-| `POST /v1/billing/portal` | A one-time link to Paddle's customer portal (change card, invoices, cancel) |
-| `GET /checkout` | Sayd's checkout page: loads Paddle.js, which opens Paddle's checkout |
-| `POST /v1/paddle/webhook` | Paddle tells the Worker about subscriptions and the founding purchase |
+| `POST /v1/billing/resume` | Keeps Pro after a cancellation that hasn't taken effect yet |
+| `POST /v1/billing/portal` | A short-lived link to Polar's customer portal (change card, invoices, cancel) |
+| `POST /v1/polar/webhook` | Polar tells the Worker about subscriptions, the founding purchase and refunds |
 
 Free users get 4,000 cloud words a week (Monday to Sunday, UTC). After that the Worker answers `402 weekly_limit` and the app switches to private mode until Monday. Pro and founding members have no limit and use `PRO_MODEL`.
 
@@ -69,8 +69,8 @@ GitHub > `yveskwameh/sayd` > **Settings** > **Secrets and variables** > **Action
 | `AUTH_SECRET` | From step 3 |
 | `GROQ_API_KEY` | From step 6 |
 | `RESEND_API_KEY` | From step 5 |
-| `PADDLE_WEBHOOK_SECRET` | Payments, see "Payments with Paddle" below |
-| `PADDLE_API_KEY` | Payments, see "Payments with Paddle" below |
+| `POLAR_ACCESS_TOKEN` | Payments, see "Payments with Polar" below |
+| `POLAR_WEBHOOK_SECRET` | Payments, see "Payments with Polar" below |
 
 The other provider keys (`CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `MOONSHOT_API_KEY`) are optional.
 
@@ -84,31 +84,32 @@ Then open `https://api.getsayd.xyz/health` (or the Worker's workers.dev address 
 
 Later you can give it a nicer address (for example `api.getsayd.xyz`): Cloudflare > Workers & Pages > sayd-backend > Settings > Domains & Routes > **Add** > Custom domain.
 
-## Payments with Paddle
+## Payments with Polar
 
-Start in Paddle's sandbox: it works like the real thing with test cards and no real money, and needs no approval. Switch to live once Paddle approves Sayd (they check the website, pricing and legal pages first).
+Polar is Sayd's merchant of record: it sells Sayd to the buyer, charges the card, and collects and pays sales tax and VAT. Start in Polar's sandbox (test cards, no real money, no review), then switch to live once Polar approves Sayd.
 
-1. **Sandbox account.** Sign up at sandbox-login.paddle.com (separate from a live account).
-2. **Products.** Paddle > **Catalog** > **Products** > **New product**:
-   - **Sayd Pro**, tax category *Standard digital goods*. Add two prices: **$6.00 USD, recurring every 1 month** and **$54.00 USD, recurring every 1 year**.
-   - **Sayd Founding member**, same tax category. One price: **$79.00 USD, one-time**.
-   Copy the three price ids (they start with `pri_`) into `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` and `PADDLE_PRICE_FOUNDER` in `wrangler.toml`.
-3. **Client-side token.** Paddle > **Developer tools** > **Authentication** > **Client-side tokens** > **New client-side token**. Copy it (starts with `test_`) into `PADDLE_CLIENT_TOKEN` in `wrangler.toml`. It's public, so it's fine in the file.
-4. **API key.** Same page > **API keys** > **New API key**. If it asks for permissions, allow Customers (read and write), Transactions (read and write), Customer portal sessions (write) and Subscriptions (read). Add it as the GitHub secret `PADDLE_API_KEY`. Never put it in a file.
-5. **Default payment link.** Paddle > **Checkout** > **Checkout settings** > **Default payment link**: `https://getsayd.xyz/checkout`. That page is part of the website (web/src/pages/checkout.astro), so it sits on the domain Paddle approves; its client-side token and environment are in web/src/data/paddle.ts. The backend sends buyers there through `CHECKOUT_URL` in `wrangler.toml`.
-6. **Webhook.** Paddle > **Developer tools** > **Notifications** > **New destination**. URL: `https://api.getsayd.xyz/v1/paddle/webhook`. Events: `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.canceled`, `subscription.paused`, `subscription.past_due`, `transaction.completed`. Save, then copy its **secret key** into the GitHub secret `PADDLE_WEBHOOK_SECRET`.
-7. **Push.** Commit `wrangler.toml` and push the `app` branch. The deploy runs by itself and copies the secrets in.
+1. **Sandbox account.** Sign up at sandbox.polar.sh (separate from the live account) and create the organization **Sayd**.
+2. **Products.** Polar > **Products** > **New product**, all fixed prices in USD:
+   - **Sayd Pro Monthly**: recurring every 1 month, $6. Visibility Public.
+   - **Sayd Pro Yearly**: recurring every 1 year, $54. Visibility Public.
+   - **Sayd Founding Member**: one-time purchase, $79. Visibility Private (only sold through Sayd, so the 500-place limit holds).
+   Copy the three product ids into `POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY` and `POLAR_PRODUCT_FOUNDER` in `wrangler.toml`.
+3. **Access token.** Polar > **Settings** > **Developers** > **New token**, named Sayd backend, scopes: checkouts write, customers read and write, customer sessions write, subscriptions read and write, orders read, products read. Add it as the GitHub secret `POLAR_ACCESS_TOKEN`. Never put it in a file.
+4. **Webhook.** Polar > **Settings** > **Webhooks** > **Add endpoint**. URL: `https://api.getsayd.xyz/v1/polar/webhook`, format Raw, API version 2027-01. Events: `order.paid`, `order.refunded`, `subscription.created`, `subscription.updated`, `subscription.active`, `subscription.canceled`, `subscription.uncanceled`, `subscription.revoked`, `subscription.past_due`. Copy its **secret** into the GitHub secret `POLAR_WEBHOOK_SECRET`.
+5. **Push.** Commit `wrangler.toml` and push the `app` branch. The deploy runs by itself, updates the database and copies the secrets in.
 
-Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with Paddle's test card `4242 4242 4242 4242`, any future date, any CVC. Come back to Sayd: it shows Pro within a few seconds.
+How a purchase works: Sayd asks the Worker for a checkout. The Worker creates a Polar checkout session with `external_customer_id` set to the Sayd user id (so nobody can pay for someone else's account) and returns Polar's checkout address, which the app opens in the browser. After paying, Polar sends the buyer to `https://getsayd.xyz/checkout/success`, which opens Sayd again. The webhook sets Pro, founder or Free. Checkout links made in the Polar dashboard have no Sayd user id, so the webhook falls back to matching the buyer's email to an account.
 
-Going live later: create the same products in the live account, swap the three price ids, the client-side token (`live_`), the API key and the webhook secret, and set `PADDLE_ENV = "live"`. On the website, set `env: 'live'` and the live client-side token in web/src/data/paddle.ts.
+Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with the test card `4242 4242 4242 4242`, any future date, any CVC. Come back to Sayd: it shows Pro within a few seconds.
+
+Going live later: in the live account (polar.sh) make the access token and webhook the same way, swap the three product ids for the live ones, update the two GitHub secrets, and set `POLAR_ENV = "live"`.
 
 ## Testing on your Mac (optional)
 
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
 2. `npm run db:local`
 3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
-4. In a second Terminal tab: `npm test`. It runs 48 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Paddle and sign out.
+4. In a second Terminal tab: `npm test`. It runs 48 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Polar payments and sign out.
 
 ## Privacy
 

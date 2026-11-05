@@ -194,7 +194,7 @@ export function welcomeEmail(env: Env, name: string): Email {
   };
 }
 
-/** Sent when a Pro subscription starts (monthly or yearly). Paddle sends the receipt itself. */
+/** Sent when a Pro subscription starts (monthly or yearly). Polar sends the receipt itself. */
 export function proStartedEmail(env: Env, name: string, billing: "monthly" | "yearly", renewsAt: number): Email {
   const f = first(name);
   const price = billing === "yearly" ? "$54 a year" : "$6 a month";

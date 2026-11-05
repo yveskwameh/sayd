@@ -1,11 +1,11 @@
 // When Sayd sends its own emails (approved by Yves, 5 Nov 2026). The emails themselves are in emails.ts.
-// Paddle sends receipts, invoices and failed-payment emails itself, so Sayd never does.
+// Polar sends receipts, invoices and failed-payment emails itself, so Sayd never does.
 // Every send here is best effort: a failed email never breaks a sign-in, a payment or the daily job.
 
 import { needsName } from "./auth";
 import { type Email, founderEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
 import type { Env, User } from "./env";
-import { foundersTaken } from "./paddle";
+import { foundersTaken } from "./polar";
 import { now } from "./util";
 
 /**
@@ -27,8 +27,8 @@ export async function loadUser(env: Env, id: string): Promise<User | null> {
 }
 
 /**
- * After a Paddle webhook changed someone's plan: Pro started, founding member, or Pro ended.
- * Paddle sends the same subscription event several times (created, activated, updated),
+ * After a Polar webhook changed someone's plan: Pro started, founding member, or Pro ended.
+ * Polar sends several events for one change (created, active, updated),
  * so an email only goes out when the plan actually changed.
  */
 export async function afterPlanChange(env: Env, before: User, outcome: string): Promise<void> {

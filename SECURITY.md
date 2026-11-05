@@ -9,11 +9,12 @@ Anything inside the Mac app can be extracted by anyone who downloads it.
 | Production provider keys (`GROQ_API_KEY` and the optional others) | GitHub repo > Settings > Secrets and variables > Actions. The deploy workflow copies them into Cloudflare Worker secrets | GitHub Actions and the Worker. Never the app |
 | `AUTH_SECRET` | Same GitHub secret, then Worker secret | The Worker. Signs sessions and sign-in codes |
 | `RESEND_API_KEY` | Same GitHub secret, then Worker secret | The Worker, to send sign-in emails |
-| `PADDLE_WEBHOOK_SECRET` | Same GitHub secret, then Worker secret (once Paddle is set up) | The Worker, to check Paddle's messages |
+| `POLAR_ACCESS_TOKEN` | Same GitHub secret, then Worker secret | The Worker, to create checkouts and manage subscriptions in Polar |
+| `POLAR_WEBHOOK_SECRET` | Same GitHub secret, then Worker secret | The Worker, to check Polar's messages |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions secrets | GitHub Actions only, to deploy |
 | Local backend testing | `backend/.dev.vars` (git-ignored). Copy from `.dev.vars.example` | Only your Mac |
 
-Not secret, so they live in `backend/wrangler.toml`: the D1 database id, the Google OAuth client id, model names, the email sender address and Paddle price ids.
+Not secret, so they live in `backend/wrangler.toml`: the D1 database id, the Google OAuth client id, model names, the email sender address and Polar product ids.
 
 ## Deploying
 

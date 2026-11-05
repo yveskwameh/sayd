@@ -716,7 +716,7 @@ struct PlanAccountPane: View {
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
     }
 
-    /// Opens Paddle's checkout in the browser. Test mode (Developer options) can still switch the plan on this Mac from the Developer pane.
+    /// Opens Polar's checkout in the browser. Test mode (Developer options) can still switch the plan on this Mac from the Developer pane.
     private func pay(_ purchase: Account.Purchase) {
         guard paying == nil else { return }
         paying = purchase
@@ -861,7 +861,7 @@ struct PlanAccountPane: View {
                 GuaranteeLine()
                     .frame(maxWidth: .infinity)
                     .padding(.top, 12)
-                Text("Checkout opens in your browser. Paddle, our payment partner, handles the payment.")
+                Text("Checkout opens in your browser. Polar, our payment partner, handles the payment.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
@@ -994,7 +994,7 @@ struct PlanAccountPane: View {
         return "\(price) · Renews \(renews.longDate)"
     }
 
-    /// Shown after a cancellation in Paddle's portal: Pro stays on until the paid period ends, and can be kept.
+    /// Shown after a cancellation in Polar's portal: Pro stays on until the paid period ends, and can be kept.
     private func endingNotice(_ ends: Date) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -1052,14 +1052,14 @@ struct PlanAccountPane: View {
 
 }
 
-/// Test mode controls (only until the backend and Paddle exist). Shown in Settings, Developer.
+/// Test mode controls, for development. Shown in Settings, Developer.
 struct AccountTestMode: View {
     @ObservedObject var account = Account.shared
 
     var body: some View {
         SettingsGroup(title: "Test mode") {
             SettingRow(icon: "hi-crown", title: "Plan",
-                       sub: "Switch plans to try both. Real payments come later with Paddle.") {
+                       sub: "Switch plans to try both. This only changes the plan on this Mac.") {
                 Segmented(options: [(value: Account.Plan.free, label: "Free", icon: String?.none),
                                     (value: Account.Plan.pro, label: "Pro", icon: String?.none),
                                     (value: Account.Plan.founder, label: "Founding", icon: String?.none)],

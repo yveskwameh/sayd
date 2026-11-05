@@ -38,8 +38,8 @@ PRO_FALLBACK_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
 # This Worker's public address. Emails load the logo and fonts from here, and email buttons go to PUBLIC_URL/open.
 PUBLIC_URL = "https://api.getsayd.xyz"
-# The checkout page on the website (Paddle's default payment link). Checkout links are CHECKOUT_URL?_ptxn=<transaction>.
-CHECKOUT_URL = "https://getsayd.xyz/checkout"
+# The website. After paying, Polar sends the buyer to SITE_URL/checkout/success; the back button goes to SITE_URL/pricing.
+SITE_URL = "https://getsayd.xyz"
 # Accounts allowed to use admin routes (for now: sending test emails). Comma-separate to add more.
 ADMIN_EMAILS = "kvonsaata@gmail.com"
 # Replies to Sayd's emails go here (forwarded to Yves by Cloudflare Email Routing).
@@ -47,12 +47,10 @@ REPLY_TO = "hello@getsayd.xyz"
 EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
-# Paddle (payments). None of these are secret. The API key and webhook secret are GitHub secrets.
-# "sandbox" for test payments with test cards, "live" once Paddle approves Sayd.
-PADDLE_ENV = "sandbox"
-# Paddle > Developer tools > Authentication > Client-side tokens (starts with test_ in sandbox, live_ in live).
-PADDLE_CLIENT_TOKEN = "test_c91a6c7defd49c9258016c4c275"
-# Paddle > Catalog > Products > Sayd Pro and Sayd Founding member: the price ids (they start with pri_).
-PADDLE_PRICE_MONTHLY = "pri_01m6p0717p8j5xfnryts94s9cs"   # Sayd Pro, $6 a month
-PADDLE_PRICE_YEARLY = "pri_01m6p071c85j1h1msjdxd8p0a6"    # Sayd Pro, $54 a year
-PADDLE_PRICE_FOUNDER = "pri_01m6p071gsy4bj0q7v249wgbj9"   # Sayd Founding member, $79 once
+# Polar (payments, merchant of record). None of these are secret. The access token and webhook secret are GitHub secrets.
+# "sandbox" for test payments with test cards (sandbox.polar.sh), "live" once Polar approves Sayd (polar.sh).
+POLAR_ENV = "sandbox"
+# Polar > Products: the product ids (sandbox ids until the live switch).
+POLAR_PRODUCT_MONTHLY = "8517eda0-3a99-43b2-b5d8-d3865fdd25db"   # Sayd Pro Monthly, $6 a month
+POLAR_PRODUCT_YEARLY = "25011cae-2a5b-4b89-8140-46ba3fa23816"    # Sayd Pro Yearly, $54 a year
+POLAR_PRODUCT_FOUNDER = "d8991611-8edd-4b16-bc65-fa35137669ab"   # Sayd Founding Member, $79 once

@@ -69,9 +69,9 @@ final class Account: ObservableObject {
     @Published private(set) var cloudWords: Int
     /// Shown over the main window once per week, the first time the limit is reached.
     @Published var limitSheetShowing = false
-    /// Renewal date from the server (Paddle), when there is one.
+    /// Renewal date from the server (Polar), when there is one.
     @Published private(set) var serverRenewsAt: Date?
-    /// Pro was cancelled but runs until the end of the paid period: the day it stops (from Paddle).
+    /// Pro was cancelled but runs until the end of the paid period: the day it stops (from Polar).
     @Published private(set) var serverEndsAt: Date?
     /// An email sign-up still has to give their name (shown once, right after the code).
     @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
@@ -285,11 +285,11 @@ final class Account: ObservableObject {
         defaults.set(value, forKey: "account.needsName")
     }
 
-    // MARK: Paying (Paddle)
+    // MARK: Paying (Polar)
 
     enum Purchase: String { case monthly, yearly, founder }
 
-    /// Opens Paddle's checkout in the default browser. Sayd refreshes the plan when you come back.
+    /// Opens Polar's checkout in the default browser. Sayd refreshes the plan when you come back.
     func openCheckout(_ purchase: Purchase) async throws {
         let link: SaydAPI.Link = try await SaydAPI.send("/v1/billing/checkout", json: ["plan": purchase.rawValue])
         guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open the checkout. Try again.") }
@@ -303,7 +303,7 @@ final class Account: ObservableObject {
         apply(reply)
     }
 
-    /// Opens Paddle's customer portal: change card, see invoices, cancel.
+    /// Opens Polar's customer portal: change card, see invoices, cancel.
     func openBillingPortal() async throws {
         let link: SaydAPI.Link = try await SaydAPI.send("/v1/billing/portal")
         guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open billing. Try again.") }
@@ -311,11 +311,11 @@ final class Account: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
-    /// True between opening Paddle and the plan coming back from the server, so returning to Sayd checks again.
+    /// True between opening the checkout and the plan coming back from the server, so returning to Sayd checks again.
     private var waitingForPayment = false
     private var lastRefresh = Date.distantPast
 
-    /// Called when Sayd comes to the front: after a checkout, check the plan (Paddle's webhook can take a few seconds).
+    /// Called when Sayd comes to the front: after a checkout, check the plan (Polar's webhook can take a few seconds).
     func refreshAfterPayment() {
         guard waitingForPayment || Date().timeIntervalSince(lastRefresh) > 300 else { return }
         let wasPro = isPro
@@ -351,7 +351,7 @@ final class Account: ObservableObject {
         defaults.set(try? JSONEncoder().encode(newUser), forKey: "account.user")
     }
 
-    // MARK: Plan (test mode switches it by hand; Paddle will do it later)
+    // MARK: Plan (the server sets it from Polar's webhook; test mode switches it by hand)
 
     func setPlan(_ newPlan: Plan, billing newBilling: Billing? = nil) {
         if newPlan != .free && plan == .free { proSince = Date() }
