@@ -1,5 +1,4 @@
 import SwiftUI
-import GoogleSignIn
 
 @main
 struct SaydApp: App {
@@ -40,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Google's sign-in page sends you back to Sayd through this link.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { GIDSignIn.sharedInstance.handle(url) }
+        for url in urls { GoogleAuth.handle(url) }
     }
 
     /// Quitting while the sound is lowered for dictation puts it back first.

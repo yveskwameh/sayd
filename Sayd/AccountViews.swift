@@ -145,7 +145,7 @@ struct SignInFlow: View {
     var onDone: () -> Void
 
     private enum Step { case choose, email, code }
-    private enum Busy { case google, send, verify }
+    private enum Busy { case google, send, verify, name }
 
     @State private var step: Step = .choose
     @State private var email = ""
@@ -155,11 +155,13 @@ struct SignInFlow: View {
     @State private var shake = 0
     @FocusState private var emailFocused: Bool
     @FocusState private var codeFocused: Bool
+    @State private var name = ""
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
         Group {
             if let user = account.user {
-                signedIn(user)
+                if account.needsName { nameStep } else { signedIn(user) }
             } else {
                 switch step {
                 case .choose: choose
@@ -170,7 +172,7 @@ struct SignInFlow: View {
         }
         .frame(width: 420)
         .multilineTextAlignment(.center)
-        .id(account.user == nil ? "\(step)" : "signed-in")
+        .id(account.user == nil ? "\(step)" : (account.needsName ? "name" : "signed-in"))
         // The old step fades out quickly, then the new one rises in, so the two never overlap.
         .transition(.asymmetric(
             insertion: AnyTransition.opacity.combined(with: .offset(y: 12))
@@ -178,6 +180,7 @@ struct SignInFlow: View {
             removal: AnyTransition.opacity.animation(.easeOut(duration: 0.1))))
         .animation(.spring(duration: 0.4, bounce: 0.2), value: step)
         .animation(.spring(duration: 0.4, bounce: 0.2), value: account.user)
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: account.needsName)
     }
 
     private func title(_ text: String) -> some View {
@@ -263,8 +266,9 @@ struct SignInFlow: View {
                             if account.signedIn { onDone() }
                         } catch let failure {
                             busy = nil
-                            // Closing Google's window isn't worth an error message (code -5 is "cancelled").
-                            if (failure as NSError).code != -5 { error = failure.localizedDescription }
+                            // Starting over or backing out of Google isn't worth an error message.
+                            if case GoogleAuth.Failure.cancelled = failure { return }
+                            error = failure.localizedDescription
                         }
                     }
                 } label: {
@@ -276,7 +280,7 @@ struct SignInFlow: View {
                     }
                 }
                 .buttonStyle(BigButton(kind: .white))
-                .disabled(busy != nil)
+                .disabled(busy != nil && busy != .google)
 
                 Button {
                     error = nil
@@ -458,11 +462,71 @@ struct SignInFlow: View {
             do {
                 try await account.verify(code: digits, email: email)
                 busy = nil
-                onDone()
+                // New email accounts give their name first (the next step shows by itself).
+                if !account.needsName { onDone() }
             } catch {
                 busy = nil
                 self.error = error.localizedDescription
                 code = ""
+                withAnimation(.easeOut(duration: 0.45)) { shake += 1 }
+            }
+        }
+    }
+
+    // Step 4 (new email accounts only): your name
+
+    private var nameOK: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var nameStep: some View {
+        VStack(spacing: 0) {
+            title("What should we call you?")
+            lead(AttributedString("Your name shows on your account. You can change it any time in Plan and account."))
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    HugeIcon("hi-user", size: 18).foregroundStyle(Palette.muted)
+                    TextField("", text: $name, prompt: Text(verbatim: "Full name").foregroundColor(Palette.muted))
+                        .textFieldStyle(.plain)
+                        .font(.geist(15))
+                        .multilineTextAlignment(.leading)
+                        .textContentType(.name)
+                        .focused($nameFocused)
+                        .onSubmit(saveName)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(nameFocused ? Palette.accent : Palette.line, lineWidth: nameFocused ? 2 : 1))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft).padding(nameFocused ? -4 : 0))
+                .animation(.easeOut(duration: 0.15), value: nameFocused)
+                .modifier(Shake(count: shake))
+
+                Button(action: saveName) {
+                    HStack(spacing: 8) {
+                        if busy == .name { Spinner(color: Palette.onAccent) }
+                        Text("Continue")
+                    }
+                }
+                .buttonStyle(BigButton(kind: .green, enabled: nameOK))
+                .disabled(!nameOK || busy != nil)
+            }
+            errorLine
+        }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { nameFocused = true } }
+    }
+
+    private func saveName() {
+        guard nameOK, busy == nil else { return }
+        error = nil
+        Task {
+            busy = .name
+            do {
+                try await account.setName(name)
+                busy = nil
+                onDone()
+            } catch {
+                busy = nil
+                self.error = error.localizedDescription
                 withAnimation(.easeOut(duration: 0.45)) { shake += 1 }
             }
         }
@@ -557,6 +621,11 @@ struct PlanAccountPane: View {
     @ObservedObject var state: AppState
     @ObservedObject var account = Account.shared
     @State private var billing: Account.Billing = .monthly
+    @State private var editingName = false
+    @State private var draftName = ""
+    @State private var savingName = false
+    @State private var nameError: String?
+    @FocusState private var nameFieldFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -595,11 +664,27 @@ struct PlanAccountPane: View {
         HStack(spacing: 14) {
             if let user = account.user {
                 Avatar(initials: user.initials)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(user.name).font(.geist(14, .semibold))
-                    Text(user.signedInLine).font(.geist(12)).foregroundStyle(Palette.muted)
+                if editingName {
+                    nameEditor
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(user.name).font(.geist(14, .semibold))
+                            Button("Edit") {
+                                draftName = user.name
+                                nameError = nil
+                                editingName = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { nameFieldFocused = true }
+                            }
+                            .buttonStyle(.pointer)
+                            .font(.geist(12, .semibold))
+                            .foregroundStyle(Palette.accentText)
+                        }
+                        Text(user.signedInLine).font(.geist(12)).foregroundStyle(Palette.muted)
+                    }
                 }
                 Spacer()
+                if !editingName {
                 Button {
                     state.confirm = ConfirmRequest(
                         icon: "hi-logout",
@@ -615,6 +700,7 @@ struct PlanAccountPane: View {
                     }
                 }
                 .buttonStyle(SecondaryButton())
+                }
             } else {
                 Avatar(initials: "?")
                 Text("Not signed in").font(.geist(14, .semibold))
@@ -626,6 +712,55 @@ struct PlanAccountPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
+    }
+
+    private var nameEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("", text: $draftName, prompt: Text(verbatim: "Full name").foregroundColor(Palette.muted))
+                    .textFieldStyle(.plain)
+                    .font(.geist(14, .semibold))
+                    .textContentType(.name)
+                    .focused($nameFieldFocused)
+                    .onSubmit(saveDraftName)
+                    .onExitCommand { editingName = false }
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Palette.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.accent, lineWidth: 2))
+                    .frame(maxWidth: 260)
+                Button(action: saveDraftName) {
+                    HStack(spacing: 6) {
+                        if savingName { Spinner() }
+                        Text("Save")
+                    }
+                }
+                .buttonStyle(SecondaryButton())
+                .disabled(savingName || draftName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Cancel") { editingName = false }
+                    .buttonStyle(.pointer)
+                    .font(.geist(12.5, .semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+            if let nameError {
+                Text(nameError).font(.geist(12)).foregroundStyle(Palette.warnText)
+            }
+        }
+    }
+
+    private func saveDraftName() {
+        guard !savingName, !draftName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Task {
+            savingName = true
+            do {
+                try await account.setName(draftName)
+                editingName = false
+                state.flash("Name saved")
+            } catch {
+                nameError = error.localizedDescription
+            }
+            savingName = false
+        }
     }
 
     // Free

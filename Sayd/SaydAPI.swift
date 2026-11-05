@@ -29,6 +29,8 @@ enum SaydAPI {
         struct User: Decodable, Sendable { let id: String; let email: String; let name: String; let method: String }
         struct PlanInfo: Decodable, Sendable { let plan: String; let billing: String?; let renewsAt: Double? }
         let token: String?
+        /// True when Sayd only has a name guessed from the email address, so the app asks for the real one.
+        let needsName: Bool?
         let user: User
         let plan: PlanInfo
         let usage: Usage

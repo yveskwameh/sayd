@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import Foundation
-import GoogleSignIn
 
 /// Who is signed in, which plan they're on, and how many cloud words they've used this week.
 ///
@@ -72,6 +71,8 @@ final class Account: ObservableObject {
     @Published var limitSheetShowing = false
     /// Renewal date from the server (Paddle), when there is one.
     @Published private(set) var serverRenewsAt: Date?
+    /// An email sign-up still has to give their name (shown once, right after the code).
+    @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
     /// The week's count from the last Whisper or polishing reply. Used so a dictation isn't counted twice.
     private var serverWords: Int?
 
@@ -91,7 +92,8 @@ final class Account: ObservableObject {
 
     // MARK: State
 
-    var signedIn: Bool { user != nil }
+    /// Signed in and finished: someone who still has to give their name (email sign-ups) isn't done yet.
+    var signedIn: Bool { user != nil && !needsName }
     var isPro: Bool { plan != .free }
 
     var cloudLeft: Int { max(0, Self.weeklyCloudWords - cloudWords) }
@@ -172,13 +174,9 @@ final class Account: ObservableObject {
 
     // MARK: Sign in
 
-    /// Opens Google's sign-in, then swaps Google's token for a Sayd session.
+    /// Opens Google in the default browser, then swaps Google's token for a Sayd session.
     func signInWithGoogle() async throws {
-        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible) else { return }
-        let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: window)
-        guard let idToken = result.user.idToken?.tokenString else {
-            throw SaydAPI.APIError.server("Google sign-in didn't work. Try again.")
-        }
+        let idToken = try await GoogleAuth.signIn()
         let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/auth/google", json: ["idToken": idToken])
         apply(reply)
     }
@@ -204,9 +202,9 @@ final class Account: ObservableObject {
                 SaydAPI.token = nil
             }
         }
-        GIDSignIn.sharedInstance.signOut()
         user = nil
         serverRenewsAt = nil
+        setNeedsName(false)
         defaults.removeObject(forKey: "account.user")
         setPlan(.free)
     }
@@ -232,6 +230,7 @@ final class Account: ObservableObject {
 
     private func apply(_ reply: SaydAPI.AccountReply) {
         if let token = reply.token { SaydAPI.token = token }
+        setNeedsName(reply.needsName ?? false)
         setUser(User(name: reply.user.name, email: reply.user.email, method: Method(rawValue: reply.user.method) ?? .email))
         plan = Plan(rawValue: reply.plan.plan) ?? .free
         billing = Billing(rawValue: reply.plan.billing ?? "") ?? .monthly
@@ -239,6 +238,19 @@ final class Account: ObservableObject {
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         syncUsage(reply.usage)
+    }
+
+    /// Saves your name (after an email sign-up, or edited in Plan and account).
+    func setName(_ name: String) async throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw SaydAPI.APIError.server("Enter your name.") }
+        let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/me", method: "PATCH", json: ["name": name])
+        apply(reply)
+    }
+
+    private func setNeedsName(_ value: Bool) {
+        needsName = value
+        defaults.set(value, forKey: "account.needsName")
     }
 
     /// The server's count is the true one: use it as is.

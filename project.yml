@@ -19,9 +19,6 @@ packages:
   SwiftTransformers:
     url: https://github.com/huggingface/swift-transformers
     from: 1.3.0
-  GoogleSignIn:
-    url: https://github.com/google/GoogleSignIn-iOS
-    from: 10.0.0
 targets:
   Sayd:
     type: application
@@ -37,8 +34,6 @@ targets:
         product: HuggingFace
       - package: SwiftTransformers
         product: Tokenizers
-      - package: GoogleSignIn
-        product: GoogleSignIn
     info:
       path: Sayd/Info.plist
       properties:
@@ -48,7 +43,6 @@ targets:
         CFBundleVersion: "1"
         LSUIElement: true
         LSMinimumSystemVersion: "26.0"
-        GIDClientID: "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
         CFBundleURLTypes:
           - CFBundleURLName: com.yveskwameh.sayd.google
             CFBundleURLSchemes:
@@ -60,8 +54,6 @@ targets:
       properties:
         com.apple.security.app-sandbox: false
         com.apple.security.device.audio-input: true
-        keychain-access-groups:
-          - $(AppIdentifierPrefix)com.google.GIDSignIn
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd
