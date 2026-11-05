@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers config for the Sayd website (static, no server code).
+  // The Worker name must match the project name typed in the Cloudflare dashboard.
+  "name": "sayd-web",
+  "compatibility_date": "2026-11-05",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash"
+  }
+}
