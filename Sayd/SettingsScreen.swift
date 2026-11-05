@@ -588,7 +588,7 @@ struct SettingsScreen: View {
         switch state.speechChoice {
         case .whisper:
             return WhisperCloud.isReady
-                ? "Whisper large-v3-turbo on Groq. Best with accents, names and fast speech. Apple's engine runs alongside as a backup if the internet drops."
+                ? "Whisper large-v3-turbo in the cloud. Best with accents, names and fast speech. Apple's engine runs alongside as a backup if the internet drops."
                 : "Not connected on this Mac yet, so Sayd uses Apple's engine for now."
         case .apple:
             return "Apple's engine on this Mac. Private and works offline, but weaker with accents and names."
