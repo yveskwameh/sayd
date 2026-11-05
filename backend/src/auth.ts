@@ -2,6 +2,7 @@
 
 import type { Context, Next } from "hono";
 import type { Env, User, Variables } from "./env";
+import { signInEmail } from "./emails";
 import { fromBase64url, hmac, looksLikeEmail, now, randomId, randomToken, safeEqual, sixDigitCode } from "./util";
 
 type C = Context<{ Bindings: Env; Variables: Variables }>;
@@ -140,7 +141,7 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
   if (env.DEV_RETURN_CODES === "1" && !env.RESEND_API_KEY) return { devCode: code };
 
   if (!env.RESEND_API_KEY) throw new AuthError(500, "email_not_set_up", "Sign-in emails aren't set up yet.");
-  const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+  const mail = signInEmail(env, code, CODE_MINUTES);
   const failed = new AuthError(502, "email_failed", "Couldn't send the email. Try again in a moment.");
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -148,9 +149,9 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
     body: JSON.stringify({
       from: env.EMAIL_FROM,
       to: [email],
-      subject: `${spaced} is your Sayd code`,
-      text: `Your Sayd sign-in code is ${spaced}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.\n\nSayd`,
-      html: emailHtml(spaced),
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
     }),
   }).catch(() => {
     throw failed;
@@ -160,18 +161,6 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
     throw failed;
   }
   return {};
-}
-
-function emailHtml(code: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#F7FAF7;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#0F1A14">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 16px">
-<table width="420" cellpadding="0" cellspacing="0" style="max-width:420px;background:#FFFFFF;border:1px solid #DFE8E1;border-radius:16px">
-<tr><td style="padding:32px">
-<p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:-0.3px">sayd</p>
-<p style="margin:0 0 8px;font-size:15px;color:#4F5F56">Your sign-in code</p>
-<p style="margin:0 0 20px;font-size:34px;font-weight:700;letter-spacing:6px">${code}</p>
-<p style="margin:0;font-size:13px;line-height:1.6;color:#4F5F56">It works for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>
-</td></tr></table></td></tr></table></body></html>`;
 }
 
 export async function verifyEmailCode(env: Env, rawEmail: string, rawCode: string): Promise<{ token: string; user: User }> {

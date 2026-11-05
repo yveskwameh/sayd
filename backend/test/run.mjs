@@ -42,6 +42,12 @@ const email = `test.person+${Date.now()}@example.com`;
 // Health
 check("health", (await call("GET", "/health")).json?.ok === true);
 
+// Email images and fonts are served from public/email
+for (const [file, type] of [["logo-ink.png", "image/png"], ["logo-light.png", "image/png"], ["Geist-Regular.woff2", "font/woff2"], ["GeistSerif-Regular.woff2", "font/woff2"]]) {
+  const r = await fetch(`${BASE}/email/${file}`);
+  check(`email asset ${file}`, r.status === 200 && (r.headers.get("content-type") ?? "").startsWith(type), `${r.status} ${r.headers.get("content-type")}`);
+}
+
 // Email code: bad email, send, too soon, wrong code, right code
 check("bad email rejected", (await call("POST", "/v1/auth/email/start", { body: { email: "nope" } })).status === 400);
 const start = await call("POST", "/v1/auth/email/start", { body: { email } });

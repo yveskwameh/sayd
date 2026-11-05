@@ -17,7 +17,8 @@ export type Env = {
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
-  EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
+  EMAIL_FROM: string;
+  PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email                // e.g. "Sayd <signin@getsayd.xyz>"
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;
   PRO_PROVIDER: string;              // writing model for Pro ("priority speed")

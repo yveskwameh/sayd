@@ -16,6 +16,10 @@ database_name = "sayd"
 database_id = "45ded836-2268-4052-bfc2-af9ef0a29be4"
 migrations_dir = "migrations"
 
+# Logo and fonts for emails, served at /email/... (public/email).
+[assets]
+directory = "./public"
+
 [observability]
 enabled = true
 
@@ -26,6 +30,8 @@ DEFAULT_MODEL = "openai/gpt-oss-20b"
 PRO_PROVIDER = "groq"
 PRO_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
+# Where emails load the logo and fonts from. Change to the custom domain once it exists.
+PUBLIC_URL = "https://sayd-backend.helloyveskwameh.workers.dev"
 EMAIL_FROM = "getsayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
