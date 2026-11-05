@@ -523,7 +523,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             let founder = (note.object as? Bool) ?? false
             self.openMainWindow?()
-            self.celebrationQueue.insert(.pro(founder: founder), at: 0)
+            self.celebrationQueue.insert(.pro(founder: founder, seat: Account.shared.founderSeat), at: 0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.showNextCelebration() }
         }
         // If you use an AI style and Qwen is already downloaded, load it in the background.
@@ -956,8 +956,8 @@ final class AppState: ObservableObject {
             .streak(days: 7),
             .badge(title: "Zero fillers", icon: "hi-star"),
             .goal(words: dailyGoal, streak: max(stats.streak, 1)),
-            .pro(founder: false),
-            .pro(founder: true),
+            .pro(founder: false, seat: nil),
+            .pro(founder: true, seat: 12),
         ]
         celebration = nil
         showNextCelebration()
@@ -966,6 +966,13 @@ final class AppState: ObservableObject {
     func showNextCelebration() {
         guard celebration == nil, !celebrationQueue.isEmpty else { return }
         celebration = celebrationQueue.removeFirst()
+    }
+
+    /// "Try Polish now" on the Welcome to Pro screen: switch to Polish and close it.
+    func tryPolishAfterUpgrade() {
+        writingMode = .polish
+        celebrationDone()
+        flash("Polish is on. Hold your talk key and try it.")
     }
 
     func celebrationDone() {

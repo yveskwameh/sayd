@@ -100,7 +100,10 @@ struct MainWindow: View {
         }
         .animation(.easeOut(duration: 0.18), value: state.confirm?.id)
         .overlay {
-            if let moment = state.celebration, moment.isBig {
+            if let moment = state.celebration, case .pro(let founder, let seat) = moment {
+                ProWelcomeModal(founder: founder, seat: seat, tryPolish: { state.tryPolishAfterUpgrade() }) { state.celebrationDone() }
+                    .transition(.opacity)
+            } else if let moment = state.celebration, moment.isBig {
                 CelebrationModal(celebration: moment, stats: stats) { state.celebrationDone() }
                     .transition(.opacity)
             }

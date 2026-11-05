@@ -7,8 +7,8 @@ enum Celebration: Identifiable, Equatable {
     case streak(days: Int)
     case badge(title: String, icon: String)
     case goal(words: Int, streak: Int)
-    /// Just upgraded: Pro (monthly or yearly) or a founding member.
-    case pro(founder: Bool)
+    /// Just paid: Pro (monthly or yearly), or a founding member with their place number when known.
+    case pro(founder: Bool, seat: Int?)
 
     var id: String {
         switch self {
@@ -16,7 +16,7 @@ enum Celebration: Identifiable, Equatable {
         case .streak(let days): return "streak-\(days)"
         case .badge(let title, _): return "badge-\(title)"
         case .goal(let words, _): return "goal-\(words)"
-        case .pro(let founder): return founder ? "pro-founder" : "pro"
+        case .pro(let founder, _): return founder ? "pro-founder" : "pro"
         }
     }
 
@@ -35,7 +35,7 @@ enum Celebration: Identifiable, Equatable {
         case .streak(let days): return "\(days) days in a row"
         case .badge(let title, _): return "New badge: \(title)"
         case .goal(let words, _): return "Goal hit, \(words.formatted()) words"
-        case .pro(let founder): return founder ? "You're a founding member" : "Welcome to Pro"
+        case .pro(let founder, _): return founder ? "You're a founding member" : "Welcome to Pro"
         }
     }
 
@@ -133,7 +133,7 @@ struct CelebrationModal: View {
                     .rotationEffect(.degrees(badgePop ? 0 : -30))
                 content
                 Button { dismiss() } label: {
-                    Text(isPro ? "Start talking" : "Keep going").frame(maxWidth: .infinity)
+                    Text("Keep going").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButton())
                 .keyboardShortcut(.defaultAction)
@@ -158,20 +158,9 @@ struct CelebrationModal: View {
         }
     }
 
-    private var isPro: Bool {
-        if case .pro = celebration { return true }
-        return false
-    }
-
     @ViewBuilder
     private var hero: some View {
         switch celebration {
-        case .pro:
-            ZStack {
-                Circle().fill(Palette.accentSoft).frame(width: 128, height: 128)
-                Ring(progress: 1, color: Palette.accent, lineWidth: 8).frame(width: 112, height: 112)
-                HugeIcon("hi-sparkles", size: 44).foregroundStyle(Palette.accentText)
-            }
         case .levelUp(let level, _):
             ZStack {
                 Circle().fill(Palette.gold.opacity(0.14)).frame(width: 128, height: 128)
@@ -192,26 +181,6 @@ struct CelebrationModal: View {
     @ViewBuilder
     private var content: some View {
         switch celebration {
-        case .pro(let founder):
-            VStack(spacing: 10) {
-                ProBadge(large: true)
-                Text(founder ? "Pro for life" : "Welcome to Pro").font(.serif(36)).tracking(-0.8)
-                Text(founder
-                     ? "You're one of Sayd's founding members. Thank you for backing it from the start."
-                     : "Thank you for backing Sayd. Everything in Pro is on now.")
-                    .font(.geist(13))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(["Unlimited cloud words", "Polish, Structure and your own styles", "AI summaries of your dictations", "Priority speed"], id: \.self) { item in
-                        HStack(spacing: 8) {
-                            HugeIcon("hi-check", size: 13).foregroundStyle(Palette.accentText)
-                            Text(item).font(.geist(13))
-                        }
-                    }
-                }
-                .padding(.top, 4)
-            }
         case .levelUp(let level, let title):
             VStack(spacing: 8) {
                 SectionLabel(text: "Level up")
@@ -417,5 +386,148 @@ struct ShareCard: View {
         let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         let url = folder.appendingPathComponent("Sayd week \(formatter.string(from: Date())).png")
         return (try? png.write(to: url)) != nil
+    }
+}
+
+// MARK: Welcome to Pro
+
+/// Shown once after paying (Yves chose option B, "Set in type", 5 Nov 2026): a green band where filler words
+/// fade and the words that matter are set in white blocks, like Sayd's emails, then what Pro unlocks and two
+/// ways to start: try Polish straight away, or just start talking. Stays until closed.
+struct ProWelcomeModal: View {
+    let founder: Bool
+    let seat: Int?
+    let tryPolish: () -> Void
+    let close: () -> Void
+    @State private var shown = false
+    @State private var set = false
+    @FocusState private var focused: Bool
+
+    private var words: [(String, Bool)] {
+        let kept = founder ? ["Pro", "for", "life"] : ["You're", "on", "Pro"]
+        return [("um", false), (kept[0], true), ("so", false), (kept[1], true), ("like", false), (kept[2], true)]
+    }
+
+    private let features: [(String, String)] = [
+        ("hi-cloud", "Unlimited cloud words"),
+        ("hi-styles", "Polish, Structure and your own styles"),
+        ("hi-note", "AI summaries of your dictations"),
+        ("hi-flash", "Priority speed"),
+    ]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.45 : 0)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { dismiss(then: close) }
+
+            Confetti()
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                band
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        ProBadge()
+                        if founder, let seat {
+                            Text("Founding member No. \(seat)")
+                                .font(.geist(12, .medium))
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Text(founder ? "You're a founding member" : "Welcome to Pro")
+                        .font(.serif(30))
+                        .tracking(-0.8)
+                        .padding(.top, 12)
+                    Text(founder ? "Pro is yours for life. Thank you for backing Sayd from the start."
+                                 : "Thank you for backing Sayd. Everything in Pro is on now.")
+                        .font(.geist(13))
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(features, id: \.1) { icon, text in
+                            HStack(spacing: 12) {
+                                HugeIcon(icon, size: 15)
+                                    .foregroundStyle(Palette.accentText)
+                                    .frame(width: 30, height: 30)
+                                    .background(RoundedRectangle(cornerRadius: 9).fill(Palette.accentSoft))
+                                Text(text).font(.geist(13, .medium))
+                            }
+                        }
+                    }
+                    .padding(.top, 18)
+                    HStack(spacing: 10) {
+                        Button { dismiss(then: tryPolish) } label: {
+                            Text("Try Polish now").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SecondaryButton())
+                        Button { dismiss(then: close) } label: {
+                            Text("Start talking").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryButton())
+                        .keyboardShortcut(.defaultAction)
+                    }
+                    .padding(.top, 22)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 24)
+                .padding(.bottom, 26)
+            }
+            .frame(width: 440)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line))
+            .shadow(color: .black.opacity(0.35), radius: 50, y: 30)
+            .scaleEffect(shown ? 1 : 0.9)
+            .offset(y: shown ? 0 : 30)
+            .opacity(shown ? 1 : 0)
+        }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.escape) { dismiss(then: close); return .handled }
+        .onAppear {
+            focused = true
+            withAnimation(.spring(duration: 0.5, bounce: 0.25)) { shown = true }
+            withAnimation(.spring(duration: 0.6, bounce: 0.35).delay(0.25)) { set = true }
+        }
+    }
+
+    /// Filler words fade and tilt; the kept words drop in as white blocks, one after another.
+    private var band: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(words.enumerated()), id: \.offset) { index, item in
+                let (word, kept) = item
+                if kept {
+                    Text(word)
+                        .font(.serif(28))
+                        .tracking(-0.6)
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Palette.surface))
+                        .offset(y: set ? 0 : -18)
+                        .opacity(set ? 1 : 0)
+                        .animation(.spring(duration: 0.5, bounce: 0.4).delay(0.25 + Double(index) * 0.07), value: set)
+                } else {
+                    Text(word)
+                        .font(.serif(22))
+                        .foregroundStyle(Palette.accentText)
+                        .opacity(set ? 0.35 : 0.8)
+                        .rotationEffect(.degrees(word == "so" ? 6 : -5))
+                        .animation(.easeOut(duration: 0.6).delay(0.2), value: set)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 150)
+        .background(Palette.accentSoft)
+    }
+
+    private func dismiss(then action: @escaping () -> Void) {
+        withAnimation(.easeIn(duration: 0.16)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { action() }
     }
 }

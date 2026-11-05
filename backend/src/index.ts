@@ -108,7 +108,7 @@ async function account(env: Env, user: User) {
     needsName: needsName(user),
     // Only admins can open the app's developer options; the app hides them for everyone else.
     isAdmin: isAdmin(env, user),
-    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null },
+    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null, founderSeat: user.plan === "founder" ? user.founder_seat ?? null : null },
     usage: await usageFor(env, user),
   };
 }

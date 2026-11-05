@@ -223,6 +223,10 @@ const stranger = await polarSend({ type: "order.paid", data: { id: "ord_x", prod
 check("Polar: a purchase from an unknown buyer changes nothing", stranger.json?.outcome?.startsWith("ignored"), JSON.stringify(stranger.json));
 const founder = await polarSend({ type: "order.paid", data: { id: "ord_1", status: "paid", product_id: FOUNDER, billing_reason: "purchase", customer: { external_id: userId } } });
 check("Polar: founding purchase makes a founding member", founder.json?.outcome === "founder" && (await call("GET", "/v1/me", { token })).json?.plan?.plan === "founder", JSON.stringify(founder.json));
+const seatPlan = (await call("GET", "/v1/me", { token })).json?.plan;
+check("Polar: a founding member gets a place number", Number.isInteger(seatPlan?.founderSeat) && seatPlan.founderSeat >= 1, JSON.stringify(seatPlan));
+await polarSend({ type: "order.paid", data: { id: "ord_1", status: "paid", product_id: FOUNDER, customer: { external_id: userId } } });
+check("Polar: the place number stays the same if the event comes twice", (await call("GET", "/v1/me", { token })).json?.plan?.founderSeat === seatPlan?.founderSeat);
 await polarSend({ type: "order.refunded", data: { id: "ord_1", status: "refunded", product_id: FOUNDER, customer: { external_id: userId } } });
 check("Polar: a refunded founding purchase gives the place back", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
 check("checkout without a Polar token says it opens soon", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "monthly" } })).status === 503);

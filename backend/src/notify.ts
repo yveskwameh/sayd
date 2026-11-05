@@ -35,7 +35,7 @@ export async function afterPlanChange(env: Env, before: User, outcome: string): 
   const after = await loadUser(env, before.id);
   if (!after) return;
   if (outcome === "founder" && before.plan !== "founder") {
-    await sendEmail(env, after.email, founderEmail(env, after.name, Math.max(1, await foundersTaken(env))));
+    await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env))));
   } else if (outcome === "pro" && before.plan === "free" && after.plan === "pro" && after.renews_at) {
     await sendEmail(env, after.email, proStartedEmail(env, after.name, after.billing === "yearly" ? "yearly" : "monthly", after.renews_at));
   } else if (outcome === "free" && before.plan === "pro" && after.plan === "free") {

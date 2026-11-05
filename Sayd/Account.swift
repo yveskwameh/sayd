@@ -73,6 +73,8 @@ final class Account: ObservableObject {
     @Published private(set) var serverRenewsAt: Date?
     /// Pro was cancelled but runs until the end of the paid period: the day it stops (from Polar).
     @Published private(set) var serverEndsAt: Date?
+    /// Founding members: their place, 1 to 500 (from the server).
+    @Published private(set) var founderSeat: Int?
     /// An email sign-up still has to give their name (shown once, right after the code).
     @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
     /// Sayd's admins only, as the server says. Developer options can't be opened without it.
@@ -215,6 +217,7 @@ final class Account: ObservableObject {
         user = nil
         serverRenewsAt = nil
         serverEndsAt = nil
+        founderSeat = nil
         setNeedsName(false)
         setAdmin(false)
         defaults.removeObject(forKey: "account.user")
@@ -260,6 +263,7 @@ final class Account: ObservableObject {
         billing = Billing(rawValue: reply.plan.billing ?? "") ?? .monthly
         serverRenewsAt = reply.plan.renewsAt.map { Date(timeIntervalSince1970: $0) }
         serverEndsAt = reply.plan.endsAt.map { Date(timeIntervalSince1970: $0) }
+        founderSeat = reply.plan.founderSeat
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         syncUsage(reply.usage)

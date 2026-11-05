@@ -182,7 +182,11 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
 
   // Founding member: a one-time purchase, Pro for life.
   if (event.type === "order.paid" && env.POLAR_PRODUCT_FOUNDER && d.product_id === env.POLAR_PRODUCT_FOUNDER) {
-    await env.DB.prepare("UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, ends_at = NULL WHERE id = ?").bind(userId).run();
+    // The founding place number is given once, in order of purchase, and kept if the webhook comes again.
+    await env.DB.prepare(
+      `UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, ends_at = NULL,
+       founder_seat = COALESCE(founder_seat, (SELECT COUNT(*) FROM users WHERE plan = 'founder' AND id != ?1) + 1) WHERE id = ?1`
+    ).bind(userId).run();
     return "founder";
   }
 

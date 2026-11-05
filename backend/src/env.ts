@@ -51,6 +51,7 @@ export type User = {
   renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;
   subscription_id?: string | null;   // the Polar subscription, for Pro
+  founder_seat?: number | null;      // founding members: their place, 1 to 500, in order of purchase
 };
 
 export type Variables = { user: User; tokenHash: string };
