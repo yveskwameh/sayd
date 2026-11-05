@@ -32,6 +32,8 @@ PRO_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
 # Where emails load the logo and fonts from. Change to the custom domain once it exists.
 PUBLIC_URL = "https://sayd-backend.helloyveskwameh.workers.dev"
+# Accounts allowed to use admin routes (for now: sending test emails). Comma-separate to add more.
+ADMIN_EMAILS = "kvonsaata@gmail.com"
 # Replies to Sayd's emails go here (forwarded to Yves by Cloudflare Email Routing).
 REPLY_TO = "hello@getsayd.xyz"
 EMAIL_FROM = "getsayd <signin@noreply.getsayd.xyz>"

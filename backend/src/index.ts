@@ -3,7 +3,7 @@ import { chat, modelFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
 import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle } from "./paddle";
-import { afterPlanChange, loadUser, sendRenewalReminders, welcomeIfNew } from "./notify";
+import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 
@@ -159,6 +159,18 @@ app.post("/v1/transcribe", requireUser, async (c) => {
   const ms = Date.now() - started;
   console.log(JSON.stringify({ event: "transcribe", ms, kb: Math.round(file.size / 1024), plan: user.plan }));
   return c.json({ text, ms, usage: await usageFor(c.env, user) });
+});
+
+// MARK: Admin
+
+/** Sends every email Sayd can send to the signed-in admin, so they can see them in a real inbox. */
+app.post("/v1/admin/test-emails", requireUser, async (c) => {
+  const user = c.get("user");
+  const admins = (c.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!admins.includes(user.email)) return c.json({ error: "not_admin", message: "Only Sayd's admins can send test emails." }, 403);
+  if (!c.env.RESEND_API_KEY) return c.json({ error: "email_not_set_up", message: "Emails aren't set up on the server." }, 503);
+  const sent = await sendTestEmails(c.env, user);
+  return c.json({ sent, total: 6 });
 });
 
 // MARK: Payments

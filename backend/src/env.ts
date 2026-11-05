@@ -19,6 +19,7 @@ export type Env = {
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
   EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
   PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email
+  ADMIN_EMAILS?: string;             // comma-separated; these accounts can use /v1/admin routes
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;

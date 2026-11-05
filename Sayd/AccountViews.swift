@@ -1034,6 +1034,49 @@ struct AccountTestMode: View {
     }
 }
 
+/// Admins only: asks the server to send one of every Sayd email to your own inbox, marked [Test].
+struct TestEmailsRow: View {
+    @State private var status: String?
+    @State private var sending = false
+
+    private struct Reply: Decodable { let sent: Int; let total: Int }
+
+    var body: some View {
+        SettingsGroup(title: "Emails") {
+            SettingRow(icon: "hi-mail", title: "Send test emails",
+                       sub: status ?? "Sends one of every Sayd email to your address, marked [Test]. Admins only.",
+                       divider: false) {
+                Button {
+                    send()
+                } label: {
+                    HStack(spacing: 6) {
+                        if sending { Spinner() }
+                        Text(sending ? "Sending" : "Send")
+                    }
+                }
+                .buttonStyle(SecondaryButton())
+                .disabled(sending)
+            }
+        }
+    }
+
+    private func send() {
+        sending = true
+        status = "Sending six emails. This takes a few seconds."
+        Task {
+            do {
+                let reply: Reply = try await SaydAPI.send("/v1/admin/test-emails", timeout: 30)
+                status = reply.sent == reply.total
+                    ? "Sent all \(reply.total). Check your inbox."
+                    : "Sent \(reply.sent) of \(reply.total). Check your inbox, and Resend's logs for the rest."
+            } catch {
+                status = error.localizedDescription
+            }
+            sending = false
+        }
+    }
+}
+
 // MARK: - 3. Weekly limit reached
 
 struct LimitSheet: View {

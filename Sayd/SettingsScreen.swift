@@ -682,6 +682,7 @@ struct SettingsScreen: View {
                 .padding(.leading, 4)
                 .padding(.top, -12)
             AccountTestMode()
+            TestEmailsRow()
             SettingsGroup {
                 SettingRow(icon: "hi-close", title: "Hide developer options",
                            sub: "Tap Version in Plan and account 7 times to bring them back", divider: false) {

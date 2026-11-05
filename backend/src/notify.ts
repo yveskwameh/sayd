@@ -3,7 +3,7 @@
 // Every send here is best effort: a failed email never breaks a sign-in, a payment or the daily job.
 
 import { needsName } from "./auth";
-import { founderEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, welcomeEmail } from "./emails";
+import { type Email, founderEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
 import type { Env, User } from "./env";
 import { foundersTaken } from "./paddle";
 import { now } from "./util";
@@ -60,6 +60,26 @@ export async function sendRenewalReminders(env: Env): Promise<number> {
       .bind(user.id)
       .run();
     if (claimed.meta.changes && user.renews_at && (await sendEmail(env, user.email, renewalSoonEmail(env, user.name, user.renews_at)))) sent++;
+  }
+  return sent;
+}
+
+/** Admin only: one of every email, marked [Test], to the admin's own address. Returns how many went out. */
+export async function sendTestEmails(env: Env, admin: User): Promise<number> {
+  const name = admin.name || "there";
+  const renews = now() + 365 * 86_400;
+  const mails: Email[] = [
+    signInEmail(env, "482913", 10),
+    welcomeEmail(env, name),
+    proStartedEmail(env, name, "yearly", renews),
+    founderEmail(env, name, 12),
+    renewalSoonEmail(env, name, now() + 7 * 86_400),
+    proEndedEmail(env, name),
+  ];
+  let sent = 0;
+  for (const mail of mails) {
+    if (await sendEmail(env, admin.email, { ...mail, subject: `[Test] ${mail.subject}` })) sent++;
+    await new Promise((r) => setTimeout(r, 600)); // Resend allows about 2 emails a second
   }
   return sent;
 }

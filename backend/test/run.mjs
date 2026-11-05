@@ -189,6 +189,8 @@ const h2 = createHmac("sha256", "pdl_test_secret").update(`${ts2}:${cancel}`).di
 await call("POST", "/v1/paddle/webhook", { raw: cancel, headers: { "Paddle-Signature": `ts=${ts2};h1=${h2}` } });
 check("Paddle: cancelled subscription goes back to Free", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
 
+check("test emails are admin only", (await call("POST", "/v1/admin/test-emails", { token })).status === 403);
+
 // Yearly renewal reminder: once, about 7 days before.
 const renewsAt = Math.floor(Date.now() / 1000) + 6 * 86400;
 sql(`UPDATE users SET plan = 'pro', billing = 'yearly', renews_at = ${renewsAt}, renewal_reminded_for = NULL WHERE id = '${userId}'`);
