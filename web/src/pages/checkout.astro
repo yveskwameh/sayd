@@ -1,0 +1,77 @@
+---
+// The page Paddle opens for a Sayd purchase. The Mac app asks the backend for a checkout, the backend creates a
+// Paddle transaction and sends the browser here with ?_ptxn=<transaction id>; Paddle.js reads it and opens the
+// checkout over this page. This is also Paddle's default payment link, so it must stay at /checkout.
+import Base from '../layouts/Base.astro';
+import { PADDLE } from '../data/paddle';
+const sandbox = PADDLE.env !== 'live';
+---
+<Base title="Checkout: Sayd" description="Secure checkout for Sayd Pro and founding membership, handled by Paddle." noindex>
+  <main class="co">
+    <div class="card" data-state="waiting">
+      <p class="logo"><img class="lg light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" /><img class="lg dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" /></p>
+      <div class="spin" aria-hidden="true"></div>
+      <h1>Opening checkout</h1>
+      <p>Paddle, Sayd's payment partner, handles the payment securely.{sandbox && ' This is a test checkout, so use a Paddle test card. No real money is taken.'}</p>
+    </div>
+    <div class="card" data-state="done" hidden>
+      <p class="logo"><img class="lg light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" /><img class="lg dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" /></p>
+      <div class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></div>
+      <h1>You're on Pro</h1>
+      <p>Thank you for backing Sayd. Your Mac picks up the change on its own.</p>
+      <a class="btn" href="sayd://upgraded">Back to Sayd</a>
+      <p class="note">You can close this tab.</p>
+    </div>
+    <div class="card" data-state="closed" hidden>
+      <p class="logo"><img class="lg light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" /><img class="lg dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" /></p>
+      <h1>Checkout closed</h1>
+      <p>Nothing was charged. You can upgrade any time in Sayd, under Settings, Plan and account.</p>
+      <a class="btn" href="sayd://checkout-closed">Back to Sayd</a>
+    </div>
+    <div class="card" data-state="error" hidden>
+      <p class="logo"><img class="lg light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" /><img class="lg dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" /></p>
+      <h1>Checkout didn't open</h1>
+      <p>This link may have expired. Start again in Sayd, under Settings, Plan and account.</p>
+      <a class="btn ghost" href="/pricing">See pricing</a>
+    </div>
+  </main>
+  <script is:inline src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script is:inline define:vars={{ token: PADDLE.clientToken, sandbox }}>
+    const show = (s) => document.querySelectorAll('.co .card').forEach((c) => (c.hidden = c.dataset.state !== s));
+    let paid = false;
+    try {
+      if (!new URLSearchParams(location.search).get('_ptxn')) throw new Error('no transaction');
+      if (sandbox) Paddle.Environment.set('sandbox');
+      Paddle.Initialize({
+        token,
+        checkout: { settings: { displayMode: 'overlay', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', allowLogout: false } },
+        eventCallback(e) {
+          if (e.name === 'checkout.completed') { paid = true; show('done'); setTimeout(() => (location.href = 'sayd://upgraded'), 1200); }
+          else if (e.name === 'checkout.closed' && !paid) show('closed');
+          else if (e.name === 'checkout.error') show('error');
+        },
+      });
+    } catch (_) { show('error'); }
+  </script>
+</Base>
+
+<style>
+  .co { min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 24px var(--gutter); box-sizing: border-box; }
+  .card { width: 100%; max-width: 440px; box-sizing: border-box; background: var(--surface, var(--bg)); border: 1px solid var(--line); border-radius: 20px; padding: 36px 28px; text-align: center; }
+  .card[hidden] { display: none; }
+  .logo { margin: 0 0 22px; display: flex; justify-content: center; }
+  .lg { height: 26px; width: auto; display: block; }
+  .lg.dark { display: none; }
+  :global([data-theme='dark']) .lg.light { display: none; }
+  :global([data-theme='dark']) .lg.dark { display: block; }
+  h1 { margin: 0 0 10px; font: 400 32px/1.1 var(--serif); letter-spacing: -0.03em; }
+  p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .note { margin-top: 14px; font-size: 13px; }
+  .badge { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 16px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-text); }
+  .spin { width: 28px; height: 28px; margin: 0 auto 18px; border-radius: 50%; border: 2.5px solid var(--accent-soft); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+  .btn { display: inline-flex; align-items: center; height: 48px; margin-top: 22px; padding: 0 22px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 15px/1 var(--sans); text-decoration: none; }
+  .btn:hover { background: var(--accent); }
+  .btn.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+</style>

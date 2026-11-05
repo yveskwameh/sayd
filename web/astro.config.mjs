@@ -8,5 +8,5 @@ export default defineConfig({
   build: { format: 'file' },
   // Share the dev server on the local network, so the site can be tested on a phone on the same WiFi.
   server: { host: true },
-  integrations: [sitemap({ filter: (page) => !page.includes('/404') })],
+  integrations: [sitemap({ filter: (page) => !page.includes('/404') && !page.includes('/checkout') })],
 });
