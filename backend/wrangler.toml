@@ -36,7 +36,7 @@ PUBLIC_URL = "https://sayd-backend.helloyveskwameh.workers.dev"
 ADMIN_EMAILS = "kvonsaata@gmail.com"
 # Replies to Sayd's emails go here (forwarded to Yves by Cloudflare Email Routing).
 REPLY_TO = "hello@getsayd.xyz"
-EMAIL_FROM = "getsayd <signin@noreply.getsayd.xyz>"
+EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
 # Paddle (payments). None of these are secret. The API key and webhook secret are GitHub secrets.

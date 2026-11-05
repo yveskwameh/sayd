@@ -1,3 +1,4 @@
+import { openPage } from "./emails";
 import { Hono } from "hono";
 import { chat, modelFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
@@ -26,6 +27,9 @@ app.onError((err, c) => {
 });
 
 app.get("/health", (c) => c.json({ ok: true }));
+
+// Every email button lands here, because Gmail removes sayd:// links from emails.
+app.get("/open", (c) => c.html(openPage(c.env)));
 
 // MARK: Sign in
 

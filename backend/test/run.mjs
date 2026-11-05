@@ -53,6 +53,13 @@ for (const [file, type] of [["logo-ink.png", "image/png"], ["logo-light.png", "i
   check(`email asset ${file}`, r.status === 200 && (r.headers.get("content-type") ?? "").startsWith(type), `${r.status} ${r.headers.get("content-type")}`);
 }
 
+// Email buttons land on /open, which hands over to the app (Gmail strips sayd:// links)
+{
+  const r = await fetch(`${BASE}/open`);
+  const html = await r.text();
+  check("open page hands over to the app", r.status === 200 && html.includes('href="sayd://open"') && html.includes('location.href="sayd://open"'), String(r.status));
+}
+
 // Email code: bad email, send, too soon, wrong code, right code
 check("bad email rejected", (await call("POST", "/v1/auth/email/start", { body: { email: "nope" } })).status === 400);
 const start = await call("POST", "/v1/auth/email/start", { body: { email } });

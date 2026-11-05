@@ -22,6 +22,13 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/** Where people can write to Sayd; shown in every email's footer. */
+const CONTACT = "hello@getsayd.xyz";
+
+/** Invisible characters after the preview line, so inbox previews stop there
+ *  instead of running on into the panel's words ("um so like 4 8 2"). */
+const PREVIEW_STOP = "&#847;&zwnj;&nbsp;".repeat(90);
+
 function base(env: Env): string {
   return (env.PUBLIC_URL || "").replace(/\/+$/, "");
 }
@@ -93,7 +100,7 @@ img{border:0;display:block}
 @media (prefers-color-scheme:dark){${dark}}
 @media (max-width:520px){.pad{padding-left:24px!important;padding-right:24px!important}.h1{font-size:28px!important}}
 </style></head><body>
-<div style="display:none;max-height:0;overflow:hidden">${escapeHtml(l.preheader)}</div>
+<div style="display:none;max-height:0;overflow:hidden">${escapeHtml(l.preheader)}${PREVIEW_STOP}</div>
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" style="background:#F7FAF7">
 <tr><td align="center" style="padding:40px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%">
@@ -116,13 +123,13 @@ ${button}
 </td></tr>
 </table></td></tr>
 ${note}
-<tr><td class="t-muted" align="center" style="padding:14px 28px 0;font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED}">${link("getsayd.xyz", SITE)} &nbsp;·&nbsp; ${link("Help", `${SITE}/help`)} &nbsp;·&nbsp; ${link("Privacy", `${SITE}/privacy`)}</td></tr>
+<tr><td class="t-muted" align="center" style="padding:14px 28px 0;font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED}">${link("getsayd.xyz", SITE)} &nbsp;·&nbsp; ${link(CONTACT, `mailto:${CONTACT}`)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 /** Plain-text version: same words, same sign-off. */
 function plain(lines: string[]): string {
-  return [...lines, "", SIGN_OFF[0], SIGN_OFF[1], "", "getsayd.xyz"].join("\n");
+  return [...lines, "", SIGN_OFF[0], SIGN_OFF[1], "", `getsayd.xyz · ${CONTACT}`].join("\n");
 }
 
 // MARK: The emails
@@ -147,7 +154,9 @@ export function signInEmail(env: Env, code: string, minutes: number): Email {
 
 // MARK: Emails Sayd sends on its own (approved by Yves, 5 Nov 2026). Sent from notify.ts.
 
-const OPEN = { label: "Open Sayd", url: "sayd://open" };
+// Gmail removes app links from emails, so buttons go to the Worker's /open page,
+// which hands over to the app.
+const openUrl = (env: Env) => `${base(env)}/open`;
 const first = (name: string) => escapeHtml((name.trim().split(/\s+/)[0] || "there"));
 const date = (unix: number) => new Date(unix * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const GUARANTEE = "Not happy in the first 30 days? Reply to this email and you'll get every cent back.";
@@ -164,7 +173,7 @@ export function welcomeEmail(env: Env, name: string): Email {
       art: blocks(["Welcome", "to", "Sayd"], { size: 22 }),
       heading: `You're all set, ${f}`,
       body: "Hold your talk key and talk in any app. Let go, and Sayd writes it the way you meant it.<br><br>Free gives you unlimited private dictation on your Mac and 4,000 cloud words every week.",
-      button: OPEN,
+      button: { label: "Open Sayd", url: openUrl(env) },
     }),
     text: plain([`You're all set, ${f}.`, "", "Hold your talk key and talk in any app. Let go, and Sayd writes it the way you meant it.", "", "Free gives you unlimited private dictation on your Mac and 4,000 cloud words every week."]),
   };
@@ -183,7 +192,7 @@ export function proStartedEmail(env: Env, name: string, billing: "monthly" | "ye
       art: blocks(["You're", "on", "Pro"], { size: 22 }),
       heading: `Thanks for going Pro, ${f}`,
       body: `Unlimited cloud words, Polish, Structure, your own styles, your week in brief and the fastest models are all on now.<br><br>${price}, renews on ${date(renewsAt)}. You can change or cancel any time in Plan and account.`,
-      button: OPEN,
+      button: { label: "Open Sayd", url: openUrl(env) },
       note: GUARANTEE,
     }),
     text: plain([`Thanks for going Pro, ${f}.`, "", "Unlimited cloud words, Polish, Structure, your own styles, your week in brief and the fastest models are all on now.", "", `${price}, renews on ${date(renewsAt)}. You can change or cancel any time in Plan and account.`, "", GUARANTEE]),
@@ -202,7 +211,7 @@ export function founderEmail(env: Env, name: string, seat: number): Email {
       art: blocks(["No.", String(seat)], { size: 26 }),
       heading: `Thank you, ${f}`,
       body: `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time $79, and every new Pro feature comes to you too.<br><br>You're one of the people who made Sayd possible. I won't forget it.`,
-      button: OPEN,
+      button: { label: "Open Sayd", url: openUrl(env) },
       note: GUARANTEE,
     }),
     text: plain([`Thank you, ${f}.`, "", `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time $79, and every new Pro feature comes to you too.`, "", "You're one of the people who made Sayd possible. I won't forget it.", "", GUARANTEE]),
@@ -221,7 +230,7 @@ export function renewalSoonEmail(env: Env, name: string, renewsAt: number): Emai
       art: blocks(["7", "days"], { size: 22 }),
       heading: "Your Pro year renews soon",
       body: `Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for $54. If you'd like to keep it, there's nothing to do.<br><br>To change or cancel, open Plan and account in Sayd and click Manage billing.`,
-      button: OPEN,
+      button: { label: "Open Sayd", url: openUrl(env) },
     }),
     text: plain([`Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for $54. If you'd like to keep it, there's nothing to do.`, "", "To change or cancel, open Plan and account in Sayd and click Manage billing."]),
   };
@@ -239,7 +248,7 @@ export function proEndedEmail(env: Env, name: string): Email {
       art: blocks(["Back", "to", "Free"], { size: 22 }),
       heading: `You're on Free now, ${f}`,
       body: "You still have unlimited private dictation on your Mac and 4,000 cloud words a week. Your history, Dictionary and settings are all still there.<br><br>If Sayd missed something you needed, reply and tell me. I read every email.",
-      button: { label: "See Pro", url: "sayd://open" },
+      button: { label: "See Pro", url: openUrl(env) },
     }),
     text: plain([`You're on Free now, ${f}.`, "", "You still have unlimited private dictation on your Mac and 4,000 cloud words a week. Your history, Dictionary and settings are all still there.", "", "If Sayd missed something you needed, reply and tell me. I read every email."]),
   };
@@ -271,4 +280,31 @@ export async function sendEmail(env: Env, to: string, mail: Email): Promise<bool
     console.log(JSON.stringify({ event: "email_failed", subject: mail.subject }));
     return false;
   }
+}
+
+/** The page every email button opens (/open). Gmail strips sayd:// links, so the page hands over to the app. */
+export function openPage(env: Env): string {
+  const b = base(env);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Opening Sayd</title>
+<style>
+@font-face{font-family:'Geist';src:url(${b}/email/Geist-Regular.woff2) format('woff2');font-weight:400}
+@font-face{font-family:'Geist';src:url(${b}/email/Geist-SemiBold.woff2) format('woff2');font-weight:600}
+@font-face{font-family:'Geist Serif';src:url(${b}/email/GeistSerif-Regular.woff2) format('woff2');font-weight:400}
+:root{--bg:#F7FAF7;--surface:#FFFFFF;--ink:#0F1A14;--muted:#4F5F56;--line:#DFE8E1;--btn:#14804A;--btn-ink:#FFFFFF}
+@media (prefers-color-scheme:dark){:root{--bg:#09100C;--surface:#101913;--ink:#EEF6F0;--muted:#9DB1A4;--line:#223127;--btn:#4ADE80;--btn-ink:#08130C}
+.light{display:none}.dark{display:inline-block!important}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:'Geist',-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif}
+.wrap{width:100%;max-width:420px;text-align:center}.logo{margin:0 auto 24px;height:26px}.dark{display:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:36px 28px}
+h1{font-family:'Geist Serif',Georgia,serif;font-weight:400;font-size:30px;letter-spacing:-.5px;margin:0 0 10px}
+p{margin:0;color:var(--muted);font-size:15px;line-height:1.6}
+a.btn{display:inline-block;margin-top:24px;background:var(--btn);color:var(--btn-ink);text-decoration:none;font-weight:600;font-size:15px;padding:13px 26px;border-radius:999px}
+.foot{margin-top:24px;font-size:13px}.foot a{color:var(--muted)}
+</style></head><body><div class="wrap">
+<img class="logo light" src="${b}/email/logo-ink.png" alt="Sayd" width="66" height="26"><img class="logo dark" src="${b}/email/logo-light.png" alt="Sayd" width="66" height="26">
+<div class="card"><h1>Opening Sayd</h1><p>If your browser asks, choose Open Sayd.<br>Nothing happened? Click the button.</p><a class="btn" href="sayd://open">Open Sayd</a></div>
+<p class="foot">Don't have Sayd yet? Get it at <a href="${SITE}">getsayd.xyz</a>.</p>
+</div><script>location.href="sayd://open"</script></body></html>`;
 }
