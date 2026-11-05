@@ -6,5 +6,5 @@ export const BILLING_FAQ = [
   { q: 'How do I upgrade?', a: 'Open Sayd, go to Plan and account, and pick monthly, yearly or founding. Checkout opens in your browser.' },
   { q: 'Can I cancel any time?', a: 'Yes. Cancel from Manage billing in Sayd and Pro stays on until the end of the period you paid for. Nothing renews after that.' },
   { q: 'What if Sayd is not for me?', a: `Ask for a refund within ${PRICING.guaranteeDays} days of paying and you get every cent back, no questions asked. See the refund policy for how.` },
-  { q: 'Who handles the payment?', a: 'Polar, our online reseller and Merchant of Record. Polar takes the payment, adds any sales tax or VAT and sends your receipt.' },
+  { q: 'Who handles the payment?', a: 'Our online reseller, which is the Merchant of Record. It takes the payment, adds any sales tax or VAT and sends your receipt.' },
 ];
