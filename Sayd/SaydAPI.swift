@@ -31,6 +31,8 @@ enum SaydAPI {
         let token: String?
         /// True when Sayd only has a name guessed from the email address, so the app asks for the real one.
         let needsName: Bool?
+        /// True only for Sayd's admins (set on the server). Developer options stay hidden for everyone else.
+        let isAdmin: Bool?
         let user: User
         let plan: PlanInfo
         let usage: Usage

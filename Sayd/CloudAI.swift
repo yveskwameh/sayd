@@ -121,7 +121,7 @@ final class CloudAI: ObservableObject {
     var isReady: Bool { enabled && (usesOwnKey || SaydAPI.token != nil) }
 
     /// Your own key is used only with Developer options on. Everyone else goes through Sayd's server.
-    var usesOwnKey: Bool { UserDefaults.standard.bool(forKey: "developerMode") && hasKey(provider) }
+    var usesOwnKey: Bool { Account.developerOptionsOn && hasKey(provider) }
 
     var label: String { "\(provider.title), \(model(for: provider))" }
 

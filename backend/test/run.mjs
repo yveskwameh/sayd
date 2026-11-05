@@ -100,6 +100,7 @@ check("locked after 5 wrong tries, even with the right code", locked.status === 
 
 // Sessions
 check("/v1/me needs a session", (await call("GET", "/v1/me")).status === 401);
+check("ordinary accounts are not admins (developer options stay locked)", (await call("GET", "/v1/me", { token })).json?.isAdmin === false);
 check("/v1/me rejects a made-up token", (await call("GET", "/v1/me", { token: "made-up" })).status === 401);
 const me = await call("GET", "/v1/me", { token });
 check("/v1/me returns the account", me.status === 200 && me.json?.user?.email === email.toLowerCase(), JSON.stringify(me.json));

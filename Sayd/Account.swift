@@ -73,6 +73,13 @@ final class Account: ObservableObject {
     @Published private(set) var serverRenewsAt: Date?
     /// An email sign-up still has to give their name (shown once, right after the code).
     @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
+    /// Sayd's admins only, as the server says. Developer options can't be opened without it.
+    @Published private(set) var isAdmin = UserDefaults.standard.bool(forKey: "account.isAdmin")
+
+    /// Developer options are on and this account is an admin. Your own API keys are used only then.
+    nonisolated static var developerOptionsOn: Bool {
+        UserDefaults.standard.bool(forKey: "developerMode") && UserDefaults.standard.bool(forKey: "account.isAdmin")
+    }
     /// The week's count from the last Whisper or polishing reply. Used so a dictation isn't counted twice.
     private var serverWords: Int?
 
@@ -205,6 +212,7 @@ final class Account: ObservableObject {
         user = nil
         serverRenewsAt = nil
         setNeedsName(false)
+        setAdmin(false)
         defaults.removeObject(forKey: "account.user")
         setPlan(.free)
     }
@@ -232,6 +240,7 @@ final class Account: ObservableObject {
     private func apply(_ reply: SaydAPI.AccountReply) {
         if let token = reply.token { SaydAPI.token = token }
         setNeedsName(reply.needsName ?? false)
+        setAdmin(reply.isAdmin ?? false)
         setUser(User(name: reply.user.name, email: reply.user.email, method: Method(rawValue: reply.user.method) ?? .email))
         plan = Plan(rawValue: reply.plan.plan) ?? .free
         billing = Billing(rawValue: reply.plan.billing ?? "") ?? .monthly
@@ -247,6 +256,13 @@ final class Account: ObservableObject {
         guard !name.isEmpty else { throw SaydAPI.APIError.server("Enter your name.") }
         let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/me", method: "PATCH", json: ["name": name])
         apply(reply)
+    }
+
+    /// Anyone who isn't an admin has developer options switched off, even if they were on before.
+    private func setAdmin(_ value: Bool) {
+        isAdmin = value
+        defaults.set(value, forKey: "account.isAdmin")
+        if !value { defaults.set(false, forKey: "developerMode") }
     }
 
     private func setNeedsName(_ value: Bool) {

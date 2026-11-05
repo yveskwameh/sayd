@@ -75,10 +75,18 @@ app.patch("/v1/me", requireUser, async (c) => {
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
 
 
+/** True for the accounts listed in ADMIN_EMAILS (wrangler.toml). */
+function isAdmin(env: Env, user: User): boolean {
+  const admins = (env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return admins.includes(user.email.toLowerCase());
+}
+
 async function account(env: Env, user: User) {
   return {
     user: { id: user.id, email: user.email, name: user.name, method: user.method },
     needsName: needsName(user),
+    // Only admins can open the app's developer options; the app hides them for everyone else.
+    isAdmin: isAdmin(env, user),
     plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at },
     usage: await usageFor(env, user),
   };
@@ -170,8 +178,7 @@ app.post("/v1/transcribe", requireUser, async (c) => {
 /** Sends every email Sayd can send to the signed-in admin, so they can see them in a real inbox. */
 app.post("/v1/admin/test-emails", requireUser, async (c) => {
   const user = c.get("user");
-  const admins = (c.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!admins.includes(user.email)) return c.json({ error: "not_admin", message: "Only Sayd's admins can send test emails." }, 403);
+  if (!isAdmin(c.env, user)) return c.json({ error: "not_admin", message: "Only Sayd's admins can send test emails." }, 403);
   if (!c.env.RESEND_API_KEY) return c.json({ error: "email_not_set_up", message: "Emails aren't set up on the server." }, 503);
   const sent = await sendTestEmails(c.env, user);
   return c.json({ sent, total: 6 });

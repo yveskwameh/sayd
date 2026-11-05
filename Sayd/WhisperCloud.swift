@@ -27,7 +27,7 @@ enum WhisperCloud {
     /// Your Groq key from the Keychain, the same one the Groq writing model uses.
     static var apiKey: String? { KeychainStore.get("cloud.groq") }
     /// Your own Groq key is used only with Developer options on. Everyone else goes through Sayd's server.
-    static var usesOwnKey: Bool { UserDefaults.standard.bool(forKey: "developerMode") && apiKey != nil }
+    static var usesOwnKey: Bool { Account.developerOptionsOn && apiKey != nil }
     static var isReady: Bool { usesOwnKey || SaydAPI.token != nil }
 
     /// `samples` are 16 kHz mono, 16-bit. `vocabulary` helps Whisper spell your names and brands.

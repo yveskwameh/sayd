@@ -25,6 +25,17 @@ export function escapeHtml(s: string): string {
 /** Where people can write to Sayd; shown in every email's footer. */
 const CONTACT = "hello@getsayd.xyz";
 
+/** Links in every email's footer. The pages live on the website (web/src/data/links.ts uses the same paths). */
+const LEGAL: [string, string][] = [
+  ["getsayd.xyz", SITE],
+  ["Privacy", `${SITE}/privacy`],
+  ["Terms", `${SITE}/terms`],
+  ["Refunds", `${SITE}/refunds`],
+];
+
+/** Why someone gets Sayd's emails, under the links (every email except the sign-in code, which has its own note). */
+const WHY = "You're getting this because you have a Sayd account.";
+
 /** Invisible characters after the preview line, so inbox previews stop there
  *  instead of running on into the panel's words ("um so like 4 8 2"). */
 const PREVIEW_STOP = "&#847;&zwnj;&nbsp;".repeat(90);
@@ -63,6 +74,7 @@ type Layout = {
   body: string; // HTML, already escaped
   button?: { label: string; url: string };
   note?: string; // plain text under the card
+  why?: string; // small line at the very bottom; WHY unless set ("" hides it)
 };
 
 function layout(env: Env, l: Layout): string {
@@ -123,13 +135,15 @@ ${button}
 </td></tr>
 </table></td></tr>
 ${note}
-<tr><td class="t-muted" align="center" style="padding:14px 28px 0;font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED}">${link("getsayd.xyz", SITE)} &nbsp;·&nbsp; ${link(CONTACT, `mailto:${CONTACT}`)}</td></tr>
+<tr><td class="t-muted" align="center" style="padding:${l.note ? 14 : 28}px 28px 0;font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED}">Questions? Write to ${link(CONTACT, `mailto:${CONTACT}`)}</td></tr>
+<tr><td class="t-muted" align="center" style="padding:10px 28px 0;font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED}">${LEGAL.map(([label, url]) => link(label, url)).join(" &nbsp;·&nbsp; ")}</td></tr>
+${(l.why ?? WHY) ? `<tr><td class="t-muted" align="center" style="padding:10px 28px 0;font-family:${SANS};font-size:11.5px;line-height:1.6;color:${MUTED}">${escapeHtml(l.why ?? WHY)}</td></tr>` : ""}
 </table></td></tr></table></body></html>`;
 }
 
 /** Plain-text version: same words, same sign-off. */
 function plain(lines: string[]): string {
-  return [...lines, "", SIGN_OFF[0], SIGN_OFF[1], "", `getsayd.xyz · ${CONTACT}`].join("\n");
+  return [...lines, "", SIGN_OFF[0], SIGN_OFF[1], "", `Questions? Write to ${CONTACT}`, "", ...LEGAL.map(([label, url]) => `${label}: ${url}`)].join("\n");
 }
 
 // MARK: The emails
@@ -147,6 +161,7 @@ export function signInEmail(env: Env, code: string, minutes: number): Email {
       heading: "Your sign-in code",
       body: `Enter it in Sayd to finish signing in.<br>It works for ${minutes} minutes.`,
       note,
+      why: "",
     }),
     text: plain([`Your Sayd sign-in code is ${spaced}.`, "", `Enter it in Sayd to finish signing in. It works for ${minutes} minutes.`, "", note]),
   };

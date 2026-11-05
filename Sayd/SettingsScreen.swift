@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import Combine
+import LocalAuthentication
 
 /// Settings: seven sections down the left, the chosen one on the right.
 struct SettingsScreen: View {
@@ -16,8 +17,10 @@ struct SettingsScreen: View {
     @AppStorage("openWindowAtLaunch") private var openWindowAtLaunch = false
     @AppStorage(AudioDucker.modeKey) private var whileTalking = WhileTalking.lower.rawValue
     @AppStorage(AudioDucker.speakersOnlyKey) private var whileTalkingSpeakersOnly = true
-    /// Hidden developer options: your own API keys and test mode. Tap Version 7 times to show or hide.
+    /// Hidden developer options: your own API keys and test mode. Only Sayd's admins can open them:
+    /// tap Version 7 times, then confirm with Touch ID or the Mac's password.
     @AppStorage("developerMode") private var developerMode = false
+    @ObservedObject private var accountState = Account.shared
     @State private var versionTaps = 0
     @State private var lastVersionTap = Date.distantPast
 
@@ -102,7 +105,7 @@ struct SettingsScreen: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionLabel(text: "Settings").padding(.horizontal, 10).padding(.bottom, 6)
-            ForEach(Pane.allCases.filter { $0 != .developer || developerMode }) { item in
+            ForEach(Pane.allCases.filter { $0 != .developer || (developerMode && accountState.isAdmin) }) { item in
                 let on = item == pane
                 Button {
                     withAnimation(.snappy(duration: 0.25)) { pane = item }
@@ -659,17 +662,43 @@ struct SettingsScreen: View {
     // MARK: Developer (hidden)
 
     /// Seven quick taps on Version show or hide the Developer pane, like Android's build number.
+    /// For anyone who isn't an admin the taps do nothing at all, so there's nothing to find.
     private func tapVersion() {
+        guard accountState.isAdmin else { return }
         if Date().timeIntervalSince(lastVersionTap) > 2 { versionTaps = 0 }
         lastVersionTap = Date()
         versionTaps += 1
         let left = 7 - versionTaps
         if left <= 0 {
             versionTaps = 0
-            withAnimation(.snappy(duration: 0.25)) { developerMode.toggle() }
-            state.flash(developerMode ? "Developer options are on" : "Developer options are hidden")
+            if developerMode {
+                withAnimation(.snappy(duration: 0.25)) { developerMode = false }
+                state.flash("Developer options are hidden")
+            } else {
+                unlockDeveloperOptions()
+            }
         } else if left <= 3 {
             state.flash("\(left) more \(left == 1 ? "tap" : "taps") to \(developerMode ? "hide" : "show") developer options")
+        }
+    }
+
+    /// Touch ID or the Mac's password, so nobody else at this Mac can open them.
+    private func unlockDeveloperOptions() {
+        let context = LAContext()
+        var problem: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {
+            state.flash("Set a password on this Mac to use developer options")
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "turn on developer options") { ok, _ in
+            Task { @MainActor in
+                if ok {
+                    withAnimation(.snappy(duration: 0.25)) { developerMode = true }
+                    state.flash("Developer options are on")
+                } else {
+                    state.flash("Developer options stay off")
+                }
+            }
         }
     }
 
