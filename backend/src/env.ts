@@ -47,6 +47,7 @@ export type User = {
   plan: "free" | "pro" | "founder";
   billing: "monthly" | "yearly" | null;
   renews_at: number | null;
+  ends_at?: number | null;           // cancelled Pro: when it stops (end of the paid period)
   welcomed_at?: number | null;       // when the welcome email went out
   renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;

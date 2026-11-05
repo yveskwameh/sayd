@@ -80,6 +80,17 @@ export async function startCheckout(env: Env, user: User, kind: CheckoutKind, or
   return `${page}?_ptxn=${encodeURIComponent(txn.data.id)}`;
 }
 
+/** Undoes a cancellation that hasn't taken effect yet, so Pro renews again. Returns the new renewal date. */
+export async function resumeSubscription(env: Env, user: User): Promise<number | null> {
+  if (!user.paddle_subscription_id || !user.ends_at) throw new AuthError(409, "nothing_to_resume", "Your plan isn't set to end.");
+  const reply = await paddle<{ data: { next_billed_at?: string | null } }>(env, "PATCH", `/subscriptions/${user.paddle_subscription_id}`, {
+    scheduled_change: null,
+  });
+  const renews = reply.data.next_billed_at ? Math.floor(Date.parse(reply.data.next_billed_at) / 1000) : null;
+  await env.DB.prepare("UPDATE users SET ends_at = NULL, renews_at = ? WHERE id = ?").bind(renews, user.id).run();
+  return renews;
+}
+
 /** A one-time link to Paddle's customer portal: change card, see invoices, cancel. */
 export async function portalLink(env: Env, user: User): Promise<string> {
   if (!user.paddle_customer_id) throw new AuthError(409, "no_billing", "There's no subscription on this account yet.");
@@ -148,6 +159,7 @@ type PaddleEvent = {
     customer_id?: string;
     custom_data?: { user_id?: string } | null;
     next_billed_at?: string | null;
+    scheduled_change?: { action?: string; effective_at?: string } | null;
     items?: { price?: { id?: string } }[];
   };
 };
@@ -157,10 +169,15 @@ export async function handlePaddle(env: Env, event: PaddleEvent): Promise<string
   if (!userId) return "ignored: no user_id";
   const priceIds = (event.data.items ?? []).map((i) => i.price?.id).filter(Boolean) as string[];
   const renews = event.data.next_billed_at ? Math.floor(Date.parse(event.data.next_billed_at) / 1000) : null;
+  // Cancelled in the portal: Paddle keeps the subscription active until the paid period ends and says when.
+  const change = event.data.scheduled_change;
+  const ends = change && (change.action === "cancel" || change.action === "pause") && change.effective_at
+    ? Math.floor(Date.parse(change.effective_at) / 1000)
+    : null;
 
   // Founding member: a one-time purchase, Pro for life.
   if (event.event_type === "transaction.completed" && env.PADDLE_PRICE_FOUNDER && priceIds.includes(env.PADDLE_PRICE_FOUNDER)) {
-    await env.DB.prepare("UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, paddle_customer_id = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, ends_at = NULL, paddle_customer_id = ? WHERE id = ?")
       .bind(event.data.customer_id ?? null, userId)
       .run();
     return "founder";
@@ -173,16 +190,16 @@ export async function handlePaddle(env: Env, event: PaddleEvent): Promise<string
       // A founding member keeps "founder" even if they also subscribe.
       await env.DB.prepare(
         `UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'pro' END,
-         billing = ?, renews_at = ?, paddle_customer_id = ?, paddle_subscription_id = ? WHERE id = ?`
+         billing = ?, renews_at = ?, ends_at = ?, paddle_customer_id = ?, paddle_subscription_id = ? WHERE id = ?`
       )
-        .bind(billing, renews, event.data.customer_id ?? null, event.data.id, userId)
+        .bind(billing, ends ? null : renews, ends, event.data.customer_id ?? null, event.data.id, userId)
         .run();
       return "pro";
     }
     // past_due keeps Pro while Paddle retries the payment; Paddle cancels it if the retries fail.
     if (event.data.status === "canceled" || event.data.status === "paused") {
       await env.DB.prepare(
-        "UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'free' END, renews_at = NULL WHERE id = ? AND paddle_subscription_id = ?"
+        "UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'free' END, renews_at = NULL, ends_at = NULL WHERE id = ? AND paddle_subscription_id = ?"
       )
         .bind(userId, event.data.id)
         .run();

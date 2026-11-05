@@ -193,11 +193,21 @@ const paid = await call("POST", "/v1/paddle/webhook", { raw: event, headers: { "
 check("Paddle: signed subscription makes the user Pro", paid.status === 200 && paid.json?.outcome === "pro", JSON.stringify(paid.json));
 const afterPay = await call("GET", "/v1/me", { token });
 check("Pro shows billing and renewal date", afterPay.json?.plan?.plan === "pro" && afterPay.json?.plan?.renewsAt === 1796378400, JSON.stringify(afterPay.json?.plan));
+// Cancelled in the portal: still Pro until the end of the period, with the end date and no renewal date.
+const scheduled = JSON.stringify({ event_type: "subscription.updated", data: { id: "sub_1", status: "active", customer_id: "ctm_1", custom_data: { user_id: userId }, next_billed_at: null, scheduled_change: { action: "cancel", effective_at: "2026-12-04T10:00:00Z" }, items: [{ price: { id: "pri_month" } }] } });
+const tsS = Math.floor(Date.now() / 1000);
+const hS = createHmac("sha256", "pdl_test_secret").update(`${tsS}:${scheduled}`).digest("hex");
+await call("POST", "/v1/paddle/webhook", { raw: scheduled, headers: { "Paddle-Signature": `ts=${tsS};h1=${hS}` } });
+const ending = (await call("GET", "/v1/me", { token })).json?.plan;
+check("Paddle: a scheduled cancellation keeps Pro and shows when it ends", ending?.plan === "pro" && ending?.endsAt === 1796378400 && ending?.renewsAt === null, JSON.stringify(ending));
+check("resume needs a session", (await call("POST", "/v1/billing/resume")).status === 401);
 const cancel = JSON.stringify({ event_type: "subscription.canceled", data: { id: "sub_1", status: "canceled", custom_data: { user_id: userId } } });
 const ts2 = Math.floor(Date.now() / 1000);
 const h2 = createHmac("sha256", "pdl_test_secret").update(`${ts2}:${cancel}`).digest("hex");
 await call("POST", "/v1/paddle/webhook", { raw: cancel, headers: { "Paddle-Signature": `ts=${ts2};h1=${h2}` } });
-check("Paddle: cancelled subscription goes back to Free", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
+const afterCancel = (await call("GET", "/v1/me", { token })).json?.plan;
+check("Paddle: cancelled subscription goes back to Free and clears the end date", afterCancel?.plan === "free" && afterCancel?.endsAt === null, JSON.stringify(afterCancel));
+check("resume with nothing scheduled is refused", (await call("POST", "/v1/billing/resume", { token })).status === 409);
 
 check("test emails are admin only", (await call("POST", "/v1/admin/test-emails", { token })).status === 403);
 

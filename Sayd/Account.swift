@@ -71,6 +71,8 @@ final class Account: ObservableObject {
     @Published var limitSheetShowing = false
     /// Renewal date from the server (Paddle), when there is one.
     @Published private(set) var serverRenewsAt: Date?
+    /// Pro was cancelled but runs until the end of the paid period: the day it stops (from Paddle).
+    @Published private(set) var serverEndsAt: Date?
     /// An email sign-up still has to give their name (shown once, right after the code).
     @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
     /// Sayd's admins only, as the server says. Developer options can't be opened without it.
@@ -121,6 +123,7 @@ final class Account: ObservableObject {
     }
 
     var renewsOn: Date? {
+        if serverEndsAt != nil { return nil } // cancelled: it won't renew
         if let serverRenewsAt { return serverRenewsAt }
         guard isPro, plan != .founder, let proSince else { return nil }
         let step: Calendar.Component = billing == .yearly ? .year : .month
@@ -211,6 +214,7 @@ final class Account: ObservableObject {
         }
         user = nil
         serverRenewsAt = nil
+        serverEndsAt = nil
         setNeedsName(false)
         setAdmin(false)
         defaults.removeObject(forKey: "account.user")
@@ -255,6 +259,7 @@ final class Account: ObservableObject {
         plan = Plan(rawValue: reply.plan.plan) ?? .free
         billing = Billing(rawValue: reply.plan.billing ?? "") ?? .monthly
         serverRenewsAt = reply.plan.renewsAt.map { Date(timeIntervalSince1970: $0) }
+        serverEndsAt = reply.plan.endsAt.map { Date(timeIntervalSince1970: $0) }
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         syncUsage(reply.usage)
@@ -290,6 +295,12 @@ final class Account: ObservableObject {
         guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open the checkout. Try again.") }
         waitingForPayment = true
         NSWorkspace.shared.open(url)
+    }
+
+    /// Undoes a cancellation that hasn't taken effect yet, so Pro renews again.
+    func resumePro() async throws {
+        let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/billing/resume")
+        apply(reply)
     }
 
     /// Opens Paddle's customer portal: change card, see invoices, cancel.

@@ -623,6 +623,7 @@ struct PlanAccountPane: View {
     @State private var billing: Account.Billing = .monthly
     @State private var editingName = false
     @State private var paying: Account.Purchase?
+    @State private var resuming = false
     @State private var draftName = ""
     @State private var savingName = false
     @State private var nameError: String?
@@ -958,6 +959,10 @@ struct PlanAccountPane: View {
                 }
                 Text(proSubline).font(.geist(12)).foregroundStyle(Palette.muted).padding(.top, 4)
 
+                if account.plan != .founder, let ends = account.serverEndsAt {
+                    endingNotice(ends)
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text({
@@ -984,8 +989,47 @@ struct PlanAccountPane: View {
     private var proSubline: String {
         if account.plan == .founder { return "Founding member · Pro for life" }
         let price = account.billing == .yearly ? Pricing.yearlyText : Pricing.monthlyText
+        if let ends = account.serverEndsAt { return "\(price) · Cancelled, ends \(ends.longDate)" }
         guard let renews = account.renewsOn else { return price }
         return "\(price) · Renews \(renews.longDate)"
+    }
+
+    /// Shown after a cancellation in Paddle's portal: Pro stays on until the paid period ends, and can be kept.
+    private func endingNotice(_ ends: Date) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Pro ends on \(ends.longDate)").font(.geist(13, .semibold))
+                Text("You keep everything in Pro until then. After that, Sayd switches to Free.")
+                    .font(.geist(12.5))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Button {
+                guard !resuming else { return }
+                resuming = true
+                Task {
+                    do {
+                        try await account.resumePro()
+                        state.flash("Pro will renew as usual")
+                    } catch {
+                        state.flash(error.localizedDescription)
+                    }
+                    resuming = false
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if resuming { Spinner() }
+                    Text("Keep Pro")
+                }
+            }
+            .buttonStyle(SecondaryButton())
+            .disabled(resuming)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line))
+        .padding(.top, 14)
     }
 
     private var thanksCard: some View {

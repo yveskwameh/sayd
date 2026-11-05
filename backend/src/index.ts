@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, startCheckout, verifyPaddle, cancelSubscriptionNow } from "./paddle";
+import { checkoutPage, FOUNDING_SEATS, foundersTaken, handlePaddle, portalLink, resumeSubscription, startCheckout, verifyPaddle, cancelSubscriptionNow } from "./paddle";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
@@ -108,7 +108,7 @@ async function account(env: Env, user: User) {
     needsName: needsName(user),
     // Only admins can open the app's developer options; the app hides them for everyone else.
     isAdmin: isAdmin(env, user),
-    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at },
+    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null },
     usage: await usageFor(env, user),
   };
 }
@@ -123,6 +123,13 @@ app.post("/v1/billing/checkout", requireUser, async (c) => {
   }
   const url = await startCheckout(c.env, c.get("user"), plan, new URL(c.req.url).origin);
   return c.json({ url });
+});
+
+/** Keeps Pro after a cancellation that hasn't taken effect yet. Returns the account, with the renewal date back. */
+app.post("/v1/billing/resume", requireUser, async (c) => {
+  const user = c.get("user");
+  const renews = await resumeSubscription(c.env, user);
+  return c.json(await account(c.env, { ...user, ends_at: null, renews_at: renews }));
 });
 
 /** A one-time link to Paddle's customer portal (change card, invoices, cancel). Returns { url }. */
