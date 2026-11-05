@@ -49,8 +49,9 @@ EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
 # Polar (payments, merchant of record). None of these are secret. The access token and webhook secret are GitHub secrets.
 # "sandbox" for test payments with test cards (sandbox.polar.sh), "live" once Polar approves Sayd (polar.sh).
-POLAR_ENV = "sandbox"
-# Polar > Products: the product ids (sandbox ids until the live switch).
-POLAR_PRODUCT_MONTHLY = "8517eda0-3a99-43b2-b5d8-d3865fdd25db"   # Sayd Pro Monthly, $6 a month
-POLAR_PRODUCT_YEARLY = "25011cae-2a5b-4b89-8140-46ba3fa23816"    # Sayd Pro Yearly, $54 a year
-POLAR_PRODUCT_FOUNDER = "d8991611-8edd-4b16-bc65-fa35137669ab"   # Sayd Founding Member, $79 once
+POLAR_ENV = "live"
+# Polar > Products: the live product ids (live since 5 Nov 2026). Sandbox ids: monthly 8517eda0-3a99-43b2-b5d8-d3865fdd25db,
+# yearly 25011cae-2a5b-4b89-8140-46ba3fa23816, founder d8991611-8edd-4b16-bc65-fa35137669ab.
+POLAR_PRODUCT_MONTHLY = "34964468-96b7-400d-b220-7722b416d196"   # Sayd Pro Monthly, $6 a month
+POLAR_PRODUCT_YEARLY = "24b00352-665d-4a8e-9a93-fff2a0aa91e9"    # Sayd Pro Yearly, $54 a year
+POLAR_PRODUCT_FOUNDER = "8740c614-3e02-49eb-8274-a0235b4a4e79"   # Sayd Founding Member, $79 once
