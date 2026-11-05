@@ -1,58 +1,97 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
-/// The key you hold to talk. Raw values are macOS key codes.
-enum PushKey: Int, CaseIterable, Identifiable {
-    case rightOption = 61
-    case leftOption = 58
-    case rightCommand = 54
-    case rightControl = 62
-    case leftControl = 59
-    case fn = 63
+/// The key, or keys, you hold to talk: any modifier keys (each side counts on its own)
+/// plus at most one other key, such as Space or an F-key. Stored as macOS key codes.
+struct TalkKey: Codable, Hashable {
+    /// Modifier keys by key code, sorted: 54 Right ⌘, 55 Left ⌘, 56 Left ⇧, 60 Right ⇧,
+    /// 58 Left ⌥, 61 Right ⌥, 59 Left ⌃, 62 Right ⌃, 63 fn.
+    var modifiers: [Int]
+    /// One other key (a letter, Space, an F-key...), or nil when it's modifiers only.
+    var key: Int?
 
-    var id: Int { rawValue }
+    init(modifiers: [Int], key: Int? = nil) {
+        self.modifiers = Array(Set(modifiers)).sorted()
+        self.key = key
+    }
 
-    /// Short label for key caps and the Home title.
+    static let rightOption = TalkKey(modifiers: [61])
+    static let fn = TalkKey(modifiers: [63])
+
+    var isEmpty: Bool { modifiers.isEmpty && key == nil }
+    var count: Int { modifiers.count + (key == nil ? 0 : 1) }
+    var usesFn: Bool { modifiers.contains(63) }
+    var allCodes: [Int] { modifiers + (key.map { [$0] } ?? []) }
+
+    // MARK: Saving
+
+    static func load() -> TalkKey {
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: "talkKey"),
+           let saved = try? JSONDecoder().decode(TalkKey.self, from: data), !saved.isEmpty {
+            return saved
+        }
+        // Before custom keys, the talk key was one modifier key saved as its key code.
+        let old = defaults.integer(forKey: "pushKey")
+        if KeyNames.modifierCodes.contains(old) { return TalkKey(modifiers: [old]) }
+        return .rightOption
+    }
+
+    func save() {
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: "talkKey") }
+    }
+
+    // MARK: Names
+
+    /// Modifiers in the order Mac menus print them: fn, Control, Option, Shift, Command.
+    private var orderedModifiers: [Int] {
+        let order = [63, 59, 62, 58, 61, 56, 60, 55, 54]
+        return order.filter { modifiers.contains($0) }
+    }
+
+    /// Short label for key caps and titles: "Right ⌥", "⌃ Space", "⌃⌥".
     var short: String {
-        switch self {
-        case .rightOption: return "Right ⌥"
-        case .leftOption: return "Left ⌥"
-        case .rightCommand: return "Right ⌘"
-        case .rightControl: return "Right ⌃"
-        case .leftControl: return "Left ⌃"
-        case .fn: return "fn"
-        }
+        if key == nil, modifiers.count == 1, let only = modifiers.first { return KeyNames.shortSided(only) }
+        let mods = orderedModifiers.map { KeyNames.glyph($0) }.joined()
+        guard let key else { return mods }
+        return mods.isEmpty ? KeyNames.name(key) : "\(mods) \(KeyNames.name(key))"
     }
 
-    var title: String {
-        switch self {
-        case .rightOption: return "Right Option ⌥"
-        case .leftOption: return "Left Option ⌥"
-        case .rightCommand: return "Right Command ⌘"
-        case .rightControl: return "Right Control ⌃"
-        case .leftControl: return "Left Control ⌃"
-        case .fn: return "fn (Globe)"
-        }
+    /// In words: "Right Option", "Control + Space".
+    var spoken: String {
+        if key == nil, modifiers.count == 1, let only = modifiers.first { return KeyNames.sidedName(only) }
+        // In a combination, only right-hand keys say their side.
+        var parts = orderedModifiers.map { KeyNames.isRight($0) ? KeyNames.sidedName($0) : KeyNames.name($0) }
+        if let key { parts.append(KeyNames.name(key)) }
+        return parts.joined(separator: " + ")
     }
 
-    /// The modifier flag that is on while this key is held.
-    var flag: CGEventFlags {
-        switch self {
-        case .rightOption, .leftOption: return .maskAlternate
-        case .rightCommand: return .maskCommand
-        case .rightControl, .leftControl: return .maskControl
-        case .fn: return .maskSecondaryFn
+    /// Where to find it, for people who don't know the symbols.
+    var whereIs: String {
+        if key == nil, modifiers.count == 1, let only = modifiers.first {
+            switch only {
+            case 61: return "The second key to the right of the space bar. Hold it, talk, let go."
+            case 54: return "The key right next to the space bar, on the right. Hold it, talk, let go."
+            case 58: return "The second key to the left of the space bar. Hold it, talk, let go."
+            case 59: return "The second key from the bottom left corner. Hold it, talk, let go."
+            case 62: return "Only on external keyboards, to the right of the space bar. Hold it, talk, let go."
+            case 63: return "The bottom left corner key. Hold it, talk, let go."
+            default: break
+            }
         }
+        return "Hold \(count == 2 ? "both keys" : "all \(count) keys"), talk, let go."
     }
 }
 
 /// Watches the keyboard for the talk key and Sayd's shortcuts.
 ///
 /// Rules, so a normal shortcut never starts dictation by accident:
-/// - Recording starts when the key goes down, unless ⌃, ⌘ or ⇧ is already held.
-/// - It only counts if the key is held for at least `minimumHold` seconds.
-/// - Pressing any other key while holding cancels it (so Option+C etc. still work).
+/// - The talk key only counts when exactly its keys are held, nothing more.
+/// - It only counts if held for at least `minimumHold` seconds.
+/// - Pressing any other key while holding cancels it (so Option + C etc. still work).
 /// - Two quick taps start hands-free mode.
+/// - A talk key with a normal key in it (Control + Space) keeps that key from the app underneath.
 /// Sayd's own shortcuts (⌃⌥V, ⌃⌥1 to 4) are kept from the app underneath. Everything else passes through.
 final class HotkeyMonitor {
     /// The value is when the key went down, in seconds, from the keyboard event itself.
@@ -66,11 +105,13 @@ final class HotkeyMonitor {
     var onSwitchStyle: (@MainActor (Int) -> Void)?
     /// Esc. Return true to keep the key from the app underneath.
     var onEscape: (@MainActor () -> Bool)?
+    /// While set, Sayd is recording a new talk key: every key event goes here (kind, key code,
+    /// modifier keys held) and nothing reaches other apps or starts dictation.
+    var recorder: ((_ kind: KeyEventKind, _ code: Int, _ held: Set<Int>) -> Void)?
 
-    var key: PushKey = .rightOption {
-        didSet { isDown = false }
+    var key: TalkKey = .rightOption {
+        didSet { isDown = false; swallowUp = nil }
     }
-    private var keyCode: CGKeyCode { CGKeyCode(key.rawValue) }
     var minimumHold: TimeInterval = 0.25
     /// Presses shorter than this count as taps for double tap.
     var tapLength: TimeInterval = 0.35
@@ -79,6 +120,9 @@ final class HotkeyMonitor {
     private var runLoopSource: CFRunLoopSource?
     private var isDown = false
     private var cancelled = false
+    private var fnDown = false
+    /// A key whose press Sayd kept from the app underneath, so its release is kept too.
+    private var swallowUp: Int?
     /// Times come from the keyboard events, not from when Sayd got round to reading them,
     /// so a busy moment can never turn a quick tap into a hold.
     private var pressedAt: TimeInterval = 0
@@ -87,7 +131,7 @@ final class HotkeyMonitor {
     func start() -> Bool {
         guard tap == nil else { return true }
 
-        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
 
         guard let tap = CGEvent.tapCreate(
@@ -113,7 +157,7 @@ final class HotkeyMonitor {
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-        print("Sayd: listening for \(key.title)")
+        print("Sayd: listening for \(key.spoken)")
         return true
     }
 
@@ -139,7 +183,7 @@ final class HotkeyMonitor {
         isDown = false
     }
 
-    /// Returns true when the event is one of Sayd's shortcuts and should not reach the app underneath.
+    /// Returns true when the event is Sayd's and should not reach the app underneath.
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
         // macOS switches a tap off if it's ever slow; switch it straight back on.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -147,11 +191,40 @@ final class HotkeyMonitor {
             return false
         }
 
-        let code = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+        let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         let time = TimeInterval(event.timestamp) / 1_000_000_000
+        // fn's flag also comes on with arrow and F-keys, so fn is tracked from its own key events.
+        if type == .flagsChanged && code == 63 { fnDown = flags.contains(.maskSecondaryFn) }
+        let held = KeyNames.heldModifiers(rawFlags: UInt64(flags.rawValue), fnDown: fnDown)
+        let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+
+        if let recorder {
+            let kind: KeyEventKind = type == .keyDown ? (repeating ? .repeatDown : .down) : (type == .keyUp ? .up : .flags)
+            MainActor.assumeIsolated { recorder(kind, code, held) }
+            return true
+        }
+
+        let mods = Set(key.modifiers)
+
+        if type == .keyUp {
+            if swallowUp == code { swallowUp = nil; return true }
+            if isDown, let main = key.key, code == main {
+                release(at: time)
+                return true
+            }
+            return false
+        }
 
         if type == .keyDown {
+            if let main = key.key, code == main {
+                if isDown { return true } // key repeat while holding
+                if held == mods && !repeating {
+                    press(at: time)
+                    swallowUp = nil
+                    return true
+                }
+            }
             if isDown {
                 cancelled = true
                 return false
@@ -161,13 +234,13 @@ final class HotkeyMonitor {
             }
             let shortcut = flags.contains(.maskControl) && flags.contains(.maskAlternate)
                 && !flags.contains(.maskCommand) && !flags.contains(.maskShift)
-            guard shortcut, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return false }
+            guard shortcut, !repeating else { return false }
             switch code {
             case 9:
                 MainActor.assumeIsolated { onPasteLast?() }
                 return true
             case 18, 19, 20, 21:
-                let index = Int(code) - 18
+                let index = code - 18
                 MainActor.assumeIsolated { onSwitchStyle?(index) }
                 return true
             default:
@@ -177,29 +250,45 @@ final class HotkeyMonitor {
 
         guard type == .flagsChanged else { return false }
 
-        guard code == keyCode else {
-            // Another modifier (Cmd, Shift, Ctrl...) pressed during the hold: it's a shortcut.
-            if isDown { cancelled = true }
+        if let main = key.key {
+            // A combination with a normal key: letting go of one of its modifiers ends it.
+            if isDown && !held.isSuperset(of: mods) {
+                swallowUp = main
+                release(at: time)
+            } else if isDown && held != mods {
+                cancelled = true
+            }
             return false
         }
 
-        let keyIsDown = flags.contains(key.flag)
-        if keyIsDown && !isDown {
-            // ⌃, ⌘ or ⇧ already held: this is a shortcut like ⌃⌥V, not dictation.
-            var others: CGEventFlags = [.maskControl, .maskCommand, .maskShift, .maskAlternate]
-            others.remove(key.flag)
-            if !flags.intersection(others).isEmpty { return false }
-            isDown = true
-            cancelled = false
-            pressedAt = time
-            MainActor.assumeIsolated { onPress?(time) }
-        } else if !keyIsDown && isDown {
-            isDown = false
-            let held = time - pressedAt
-            let isTap = held < tapLength && !cancelled
-            let valid = held >= minimumHold && !cancelled
-            MainActor.assumeIsolated { onRelease?(valid, isTap, time) }
+        // Modifiers only.
+        if !isDown && held == mods {
+            press(at: time)
+        } else if isDown {
+            if held.isSuperset(of: mods) {
+                // Another modifier joined during the hold: it's a shortcut, not dictation.
+                if held != mods { cancelled = true }
+            } else {
+                release(at: time)
+            }
         }
         return false
     }
+
+    private func press(at time: TimeInterval) {
+        isDown = true
+        cancelled = false
+        pressedAt = time
+        MainActor.assumeIsolated { onPress?(time) }
+    }
+
+    private func release(at time: TimeInterval) {
+        isDown = false
+        let held = time - pressedAt
+        let isTap = held < tapLength && !cancelled
+        let valid = held >= minimumHold && !cancelled
+        MainActor.assumeIsolated { onRelease?(valid, isTap, time) }
+    }
 }
+
+enum KeyEventKind { case down, repeatDown, up, flags }

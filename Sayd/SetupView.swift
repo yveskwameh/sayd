@@ -401,14 +401,14 @@ struct SetupView: View {
         VStack(spacing: 24) {
             Text("Pick your talk key").font(.serif(40)).tracking(-1)
 
-            Text("Click a key, or just press the one you want. The green key is the one you hold to talk.")
+            Text("The green key is the one you hold to talk. Want another? Record any key or combination.")
                 .font(.geist(14))
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
                 .padding(.top, -12)
 
-            KeyboardPicker(selection: $state.pushKey, tested: $keyTested)
+            KeyboardPicker(state: state, tested: $keyTested, unit: 34)
 
             HStack(spacing: 10) {
                 howTo("hi-keyboard", "Hold to talk")

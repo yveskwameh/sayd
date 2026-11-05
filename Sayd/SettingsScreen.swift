@@ -336,13 +336,13 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 SettingRow(icon: "hi-mic", title: "Push to talk",
-                           sub: state.pushKey == .fn
+                           sub: state.pushKey.usesFn
                                ? "Hold to talk, let go to paste. In System Settings, Keyboard, set \"Press fn key to\" to \"Do Nothing\" so macOS doesn't open its own dictation."
                                : "Hold to talk, let go to paste. A quick tap does nothing.",
                            divider: true) {
                     KeyCap(text: state.pushKey.short)
                 }
-                KeyboardPicker(selection: $state.pushKey, unit: 40, chooseByPressing: false)
+                KeyboardPicker(state: state, unit: 38)
                     .padding(16)
                     .frame(maxWidth: .infinity)
             }

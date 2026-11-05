@@ -99,12 +99,15 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(pillSpot.rawValue, forKey: "pillSpot") }
     }
     /// The key you hold to talk.
-    @Published var pushKey: PushKey = PushKey(rawValue: UserDefaults.standard.integer(forKey: "pushKey")) ?? .rightOption {
+    /// Any key or combination (Settings, Shortcuts, "Record a new one").
+    @Published var pushKey: TalkKey = TalkKey.load() {
         didSet {
-            UserDefaults.standard.set(pushKey.rawValue, forKey: "pushKey")
+            pushKey.save()
             hotkey.key = pushKey
         }
     }
+    /// True while the talk key is held down (lights it up on the drawn keyboard).
+    @Published var talkKeyDown = false
     /// Which engine turns your voice into words.
     @Published var speechChoice: SpeechChoice = SpeechChoice(rawValue: UserDefaults.standard.string(forKey: "speechChoice") ?? "") ?? .whisper {
         didSet { UserDefaults.standard.set(speechChoice.rawValue, forKey: "speechChoice") }
@@ -509,8 +512,14 @@ final class AppState: ObservableObject {
         // If you use an AI style and Qwen is already downloaded, load it in the background.
         if writingMode.usesAI, writer.engine == .qwen { downloadQwen() }
 
-        hotkey.onPress = { [weak self] time in self?.keyPressed(at: time) }
-        hotkey.onRelease = { [weak self] valid, isTap, time in self?.keyReleased(valid, isTap: isTap, at: time) }
+        hotkey.onPress = { [weak self] time in
+            self?.talkKeyDown = true
+            self?.keyPressed(at: time)
+        }
+        hotkey.onRelease = { [weak self] valid, isTap, time in
+            self?.talkKeyDown = false
+            self?.keyReleased(valid, isTap: isTap, at: time)
+        }
         hotkey.onPasteLast = { [weak self] in self?.pasteLastShortcut() }
         hotkey.onSwitchStyle = { [weak self] index in self?.switchStyleShortcut(index) }
         hotkey.onEscape = { [weak self] in self?.escapePressed() ?? false }
@@ -538,6 +547,15 @@ final class AppState: ObservableObject {
 
         // Download Apple's speech model for this language in the background.
         prepareSpeech()
+    }
+
+    /// While recording a new talk key, every key press goes to `handler` and nothing else sees it
+    /// (not dictation, not other apps, and macOS shortcuts as far as the listener can stop them).
+    /// Pass nil to stop. Returns false when the keyboard listener isn't running (no Accessibility yet).
+    func recordKeys(_ handler: ((KeyEventKind, Int, Set<Int>) -> Void)?) -> Bool {
+        if handler != nil && !hotkeyRunning { return false }
+        hotkey.recorder = handler
+        return handler != nil
     }
 
     private func startHotkeyIfPossible() {
