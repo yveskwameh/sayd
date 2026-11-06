@@ -49,6 +49,9 @@ internal sealed class SettingsPage : UserControl
     private void AccountChanged() => DispatcherQueue.TryEnqueue(() => { if (pane == "ai") ShowPane(false); });
     private void SpeechChanged() => DispatcherQueue.TryEnqueue(() => { if (pane == "ai") ShowPane(false); });
 
+    /// The section showing now, so a redraw (light or dark switched) stays on it.
+    public string Pane => pane;
+
     public void Go(string to) { pane = to; PaintSide(true); ShowPane(true); }
 
     private void Build()
@@ -321,7 +324,8 @@ internal sealed class SettingsPage : UserControl
         foreach (var program in programs)
         {
             var entry = Store.History.FirstOrDefault(h => h.Program == program);
-            string name = entry?.AppName ?? program;
+            string? exe = entry?.ExePath ?? FrontApp.FindExe(program);
+            string name = entry?.AppName ?? FrontApp.NameFor(program, exe);
             s.AppStyles.TryGetValue(program, out var custom);
             var options = new List<Option> { new("default", $"Default ({Writer.ShortTitle(s.WritingMode)})", "Follows your default style", "hi-sparkles") };
             options.AddRange(modes.Select(m => new Option(m, Writer.Title(m), Account.Allows(m) ? Writer.Summary(m) : "Pro. " + Writer.Summary(m), Writer.Icon(m))));
@@ -334,7 +338,7 @@ internal sealed class SettingsPage : UserControl
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.Children.Add(Ui.AppIcon(entry?.ExePath, 28, this));
+            grid.Children.Add(Ui.AppIcon(exe, 28, this));
             var sub = custom == null ? "Uses your default style" : Account.Allows(custom) ? Writer.Summary(custom) : $"{Writer.ShortTitle(custom)} is part of Pro. Uses Instant on Free.";
             var texts = Ui.Column(2, Ui.Text(name, 13, "semibold", Br("Ink")), Ui.Text(sub, 12, "regular", Br("Muted")));
             texts.VerticalAlignment = VerticalAlignment.Center;

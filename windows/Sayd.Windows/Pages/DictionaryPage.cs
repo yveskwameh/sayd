@@ -27,7 +27,8 @@ internal sealed class DictionaryPage : UserControl
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
-    private void Refresh() => DispatcherQueue.TryEnqueue(() => { countPill.Text = $"{Store.Dictionary.Count} words"; PaintList(); });
+    private static string CountText() => Store.Dictionary.Count == 1 ? "1 word" : $"{Store.Dictionary.Count} words";
+    private void Refresh() => DispatcherQueue.TryEnqueue(() => { countPill.Text = CountText(); PaintList(); });
 
     private int Usage(DictionaryEntry e) => Store.History.Count(h => h.Cleaned.Contains(e.Word, StringComparison.CurrentCultureIgnoreCase));
 
@@ -41,7 +42,7 @@ internal sealed class DictionaryPage : UserControl
 
         var title = Ui.Text("Dictionary", 34, "serif", Br("Ink"));
         title.CharacterSpacing = Ui.Tracking(-0.8, 34);
-        countPill = new Pill { Icon = "hi-dictionary", Text = $"{Store.Dictionary.Count} words", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        countPill = new Pill { Icon = "hi-dictionary", Text = CountText(), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
         countPill.IconBrush = Br("AccentText");
         var head = new Grid();
         head.Children.Add(title);

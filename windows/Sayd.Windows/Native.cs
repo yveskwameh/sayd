@@ -179,11 +179,13 @@ internal static partial class Native
     [DllImport("user32.dll")] private static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint color);
 
-    private const uint WM_ERASEBKGND = 0x0014, WM_DWMCOMPOSITIONCHANGED = 0x031E;
+    private const uint WM_ERASEBKGND = 0x0014, WM_DWMCOMPOSITIONCHANGED = 0x031E, WM_NCCALCSIZE = 0x0083;
     private static readonly IntPtr Black = CreateSolidBrush(0);
     private static readonly SubclassProc SeeThroughProc = (h, msg, w, l, id, data) =>
     {
         if (msg == WM_ERASEBKGND) { ClearTo(h, w); return new IntPtr(1); }
+        // No frame at all: the whole window is content. Otherwise Windows draws a 1 px frame around the pill's window.
+        if (msg == WM_NCCALCSIZE && w != IntPtr.Zero) return IntPtr.Zero;
         if (msg == WM_DWMCOMPOSITIONCHANGED) ConfigureDwm(h);
         return DefSubclassProc(h, msg, w, l);
     };
@@ -213,6 +215,8 @@ internal static partial class Native
         {
             ConfigureDwm(hwnd);
             SetWindowSubclass(hwnd, SeeThroughProc, (UIntPtr)0x5341, UIntPtr.Zero);
+            // Windows asks for the frame size again, now zero.
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | 0x0004 | 0x0020);
             var dc = GetDC(hwnd);
             ClearTo(hwnd, dc);
             ReleaseDC(hwnd, dc);

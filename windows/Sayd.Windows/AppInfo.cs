@@ -32,7 +32,34 @@ internal sealed record FrontApp(string Name, string Program, string? ExePath)
         ["code.exe"] = "Visual Studio Code", ["devenv.exe"] = "Visual Studio", ["notepad.exe"] = "Notepad", ["explorer.exe"] = "File Explorer",
         ["windowsterminal.exe"] = "Terminal", ["ms-teams.exe"] = "Microsoft Teams", ["slack.exe"] = "Slack", ["claude.exe"] = "Claude",
         ["chatgpt.exe"] = "ChatGPT", ["whatsapp.exe"] = "WhatsApp", ["discord.exe"] = "Discord", ["notion.exe"] = "Notion",
+        ["cursor.exe"] = "Cursor", ["thunderbird.exe"] = "Thunderbird", ["onenote.exe"] = "OneNote", ["obsidian.exe"] = "Obsidian",
     };
+
+    /// A program's name for people ("chatgpt.exe" is "ChatGPT"), for lists of apps that aren't open (Settings, Writing styles).
+    public static string NameFor(string program, string? path = null) =>
+        Friendly(program, path ?? FindExe(program), System.IO.Path.GetFileNameWithoutExtension(program));
+
+    /// Where a program is installed, so its real icon can show: the App Paths list Windows keeps for installers,
+    /// then a running copy. Null when neither knows it.
+    public static string? FindExe(string program)
+    {
+        foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+        {
+            try
+            {
+                using var k = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + program);
+                if (k?.GetValue(null) is string p && p.Trim('"') is var clean && System.IO.File.Exists(clean)) return clean;
+            }
+            catch { }
+        }
+        try
+        {
+            foreach (var proc in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(program)))
+                using (proc) { try { if (proc.MainModule?.FileName is string f) return f; } catch { } }
+        }
+        catch { }
+        return null;
+    }
 
     private static string Friendly(string program, string? path, string processName)
     {

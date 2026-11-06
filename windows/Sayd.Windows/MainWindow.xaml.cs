@@ -15,8 +15,8 @@ public sealed partial class MainWindow : Window
         var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sayd.ico");
         if (System.IO.File.Exists(icon)) AppWindow.SetIcon(icon);
 
-        Root.ActualThemeChanged += (_, _) => ShowWordmark();
-        Root.Loaded += (_, _) => ShowWordmark();
+        Root.ActualThemeChanged += (_, _) => { ShowWordmark(); PaintTitleBar(); };
+        Root.Loaded += (_, _) => { ShowWordmark(); PaintTitleBar(); };
         SignIn.SignedIn += _ => ShowMain();
         Setup.Finished += () => { Setup.Visibility = Visibility.Collapsed; _ = LoadAccount(); };
         // Recording a new talk key keeps every key in Sayd, so it stops when you switch to another app.
@@ -32,6 +32,24 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnTheme() => Root.RequestedTheme = App.Shared.Theme;
+
+    /// Windows' title bar in Sayd's own background and ink, so a dark Sayd doesn't sit under a light bar.
+    private void PaintTitleBar()
+    {
+        try
+        {
+            static Windows.UI.Color c(Microsoft.UI.Xaml.Media.Brush b) => ((Microsoft.UI.Xaml.Media.SolidColorBrush)b).Color;
+            var bg = c(Ui.Br("Bg", Root)); var ink = c(Ui.Br("Ink", Root)); var muted = c(Ui.Br("Muted", Root)); var sunken = c(Ui.Br("Sunken", Root));
+            var bar = AppWindow.TitleBar;
+            bar.BackgroundColor = bg; bar.InactiveBackgroundColor = bg;
+            bar.ForegroundColor = ink; bar.InactiveForegroundColor = muted;
+            bar.ButtonBackgroundColor = bg; bar.ButtonInactiveBackgroundColor = bg;
+            bar.ButtonForegroundColor = ink; bar.ButtonInactiveForegroundColor = muted;
+            bar.ButtonHoverBackgroundColor = sunken; bar.ButtonHoverForegroundColor = ink;
+            bar.ButtonPressedBackgroundColor = sunken; bar.ButtonPressedForegroundColor = ink;
+        }
+        catch (Exception e) { App.Log(e); }
+    }
 
     /// The wordmark has a light and a dark version, like the Mac asset.
     private void ShowWordmark()

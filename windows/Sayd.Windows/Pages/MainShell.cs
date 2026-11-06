@@ -131,7 +131,10 @@ internal sealed class MainShell : UserControl
         Ui.Attach(root, pageHost);
         Grid.SetRowSpan(overlay, 3);
         Ui.Attach(root, overlay);
+        // A redraw (light or dark switched) keeps the Settings section you were on.
+        if (page == "Settings" && pendingPane == null) pendingPane = settingsPage?.Pane;
         ShowPage(false);
+        pendingPane = null;
     }
 
     private Button HeaderButton(string icon, string tip, bool on, Action run, out Border box)
