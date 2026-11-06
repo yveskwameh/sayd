@@ -96,6 +96,8 @@ internal sealed class TalkKey : IDisposable
     public event Action<bool, bool, double>? Released;
     /// Esc pressed. Return true to keep it from the app underneath (it cancels hands-free).
     public Func<bool>? OnEscape;
+    /// Ctrl + Alt + V or Ctrl + Alt + 1 to 4 (the key code), called inside the hook: keep it quick.
+    public Action<ushort>? Shortcut;
     /// Every key Windows reports (code, down or up, injected), for the setup keyboard lighting keys up and the test screen.
     public event Action<ushort, bool, bool>? Seen;
 
@@ -189,6 +191,14 @@ internal sealed class TalkKey : IDisposable
             }
             if (isDown) { cancelled = true; return false; }
             if (vk == KeyNames.Esc && kind == KeyKind.Down) return OnEscape?.Invoke() ?? false;
+            // Sayd's own shortcuts: Ctrl + Alt + V and Ctrl + Alt + 1 to 4, kept from the app underneath.
+            var held = KeyCheck.Of(heldMods);
+            if (held == (KeyCheck.Mods.Ctrl | KeyCheck.Mods.Alt) && (vk == 0x56 || (vk >= 0x31 && vk <= 0x34)) && Shortcut != null)
+            {
+                if (kind == KeyKind.Down) Shortcut(vk);
+                swallowUp = vk;
+                return true;
+            }
             return false;
         }
 

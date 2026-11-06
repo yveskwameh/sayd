@@ -88,6 +88,8 @@ internal sealed class PillWindow : Window
         clock.Tick += (_, _) => UpdateClock();
         App.Shared.Changed += () => { if (visible) Refresh(); };
         root.ActualThemeChanged += (_, _) => { contentKey = ""; if (visible) Refresh(); };
+        root.RequestedTheme = App.Shared.Theme;
+        App.Shared.ThemeChanged += () => root.RequestedTheme = App.Shared.Theme;
     }
 
     private Brush Br(string key) => Ui.Br(key, root);
@@ -190,6 +192,9 @@ internal sealed class PillWindow : Window
             _ => app.CurrentNotice switch
             {
                 App.Notice.Pasted => "pasted",
+                App.Notice.Copied => "copied",
+                App.Notice.StyleSwitched => "style-" + app.NoticeText + app.StyleSwitched.App,
+                App.Notice.Celebrate => "celebrate-" + app.NoticeText,
                 App.Notice.NothingHeard => "nothing",
                 App.Notice.Error => "error-" + app.NoticeText,
                 App.Notice.Limit => "limit",
@@ -214,7 +219,11 @@ internal sealed class PillWindow : Window
         {
             case "listening": ring = "Record"; glowOpacity = 0.14; break;
             case "handsfree": case "writing": case "polishing": case "limit": ring = "Accent"; glowOpacity = 0.14; break;
-            default: if (error) { ring = "WarnText"; glowOpacity = 0.12; } break;
+            default:
+                if (error) { ring = "WarnText"; glowOpacity = 0.12; }
+                else if (key.StartsWith("style-")) { ring = "Accent"; glowOpacity = 0.14; }
+                else if (key.StartsWith("celebrate-")) { ring = "Gold"; glowOpacity = 0.16; }
+                break;
         }
         capsule.Background = Br("Pill");
         capsule.BorderBrush = Br(ring);
@@ -255,12 +264,27 @@ internal sealed class PillWindow : Window
                 content.Children.Add(Ui.Text(key == "polishing" ? "Polishing" : "Writing", 13, "semibold", Br("Ink")));
                 break;
             case "pasted":
+            case "copied":
                 content.Children.Add(Ui.Icon("hi-check", 18, Br("AccentText")));
-                content.Children.Add(Ui.Text("Pasted", 13, "semibold", Br("Ink")));
-                content.Children.Add(Ui.Text($"{app.NoticeWords} {(app.NoticeWords == 1 ? "word" : "words")}", 12, "regular", Br("Muted")));
-                content.Children.Add(new Border { Width = 4 });
-                content.Children.Add(Action("Undo", "hi-undo", false, app.UndoPaste));
-                content.Children.Add(Action("Original", "hi-mic", false, app.PasteOriginal));
+                content.Children.Add(Ui.Text(key == "copied" ? "Copied" : "Pasted", 13, "semibold", Br("Ink")));
+                bool limited = Account.LimitReached;
+                if (limited)
+                {
+                    // Free plan, cloud words used up: a small reminder each time you dictate.
+                    var chip = new Border
+                    {
+                        Height = 24, Padding = new Thickness(9, 0, 9, 0), CornerRadius = new CornerRadius(12), Background = Br("AccentSoft"),
+                        Child = Ui.Row(5, Ui.Icon("hi-laptop", 12, Br("AccentText")), Ui.Text("Private until Monday", 11.5, "semibold", Br("AccentText"))),
+                    };
+                    content.Children.Add(Ui.Plain(chip, () => App.Shared.OpenPage("Settings", "account")));
+                }
+                else content.Children.Add(Ui.Text($"{app.NoticeWords} {(app.NoticeWords == 1 ? "word" : "words")}", 12, "regular", Br("Muted")));
+                if (key == "pasted")
+                {
+                    content.Children.Add(new Border { Width = 4 });
+                    content.Children.Add(Action("Undo", "hi-undo", false, app.UndoPaste));
+                    if (!limited) content.Children.Add(Action("Original", "hi-mic", false, app.PasteOriginal));
+                }
                 break;
             case "nothing":
                 content.Children.Add(Ui.Icon("hi-mic", 18, Br("Muted")));
@@ -268,15 +292,38 @@ internal sealed class PillWindow : Window
                 for (int i = 0; i < 8; i++) dots.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = Br("Muted") });
                 content.Children.Add(dots);
                 content.Children.Add(Ui.Text("Didn't catch that", 13, "semibold", Br("Ink")));
-                content.Children.Add(Action("Check mic", "hi-settings", false, () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"))));
+                content.Children.Add(Action("Check mic", "hi-settings", false, () => App.Shared.OpenPage("Settings", "microphone")));
                 break;
             case "limit":
                 content.Children.Add(Ui.Icon("hi-laptop", 18, Br("AccentText")));
                 content.Children.Add(Ui.Text(app.NoticeText, 13, "semibold", Br("Ink")));
-                content.Children.Add(Action("Upgrade", "hi-sparkles", false, App.Shared.OpenWindow));
+                content.Children.Add(Action("Upgrade", "hi-sparkles", false, () => App.Shared.OpenPage("Settings", "account")));
                 break;
             default:
-                if (error)
+                if (key.StartsWith("style-"))
+                {
+                    var (mode, forApp) = app.StyleSwitched;
+                    var circles = Ui.Row(4);
+                    foreach (var m in Writer.Modes)
+                    {
+                        bool on = m == mode;
+                        circles.Children.Add(new Border
+                        {
+                            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Br(on ? "Accent" : "PillSunken"),
+                            Child = Ui.Icon(Writer.Icon(m), 13, Br(on ? "OnAccent" : "Muted")),
+                        });
+                    }
+                    content.Children.Add(circles);
+                    content.Children.Add(Ui.Text(Writer.ShortTitle(mode), 13, "semibold", Br("Ink")));
+                    content.Children.Add(Ui.Text(forApp != null ? $"for {forApp}" : $"Ctrl + Alt + {Array.IndexOf(Writer.Modes, mode) + 1}", 12, "regular", Br("Muted")));
+                }
+                else if (key.StartsWith("celebrate-"))
+                {
+                    content.Children.Add(Ui.Icon(app.NoticeIcon.Length > 0 ? app.NoticeIcon : "hi-star", 18, Br("Gold")));
+                    content.Children.Add(Ui.Text(app.NoticeText, 13, "semibold", Br("Ink")));
+                    content.Children.Add(Ui.Icon("hi-sparkles", 15, Br("Gold")));
+                }
+                else if (error)
                 {
                     content.Children.Add(Ui.Icon(app.NoticeText.ToLowerInvariant().Contains("hear") ? "hi-mic" : "hi-info", 18, Br("WarnText")));
                     var t = Ui.Text(app.NoticeText, 13, "semibold", Br("Ink"));

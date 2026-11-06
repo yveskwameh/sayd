@@ -1,0 +1,207 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Sayd;
+
+/// Who is signed in, which plan they're on, and how many cloud words they've used this week (Account.swift).
+/// The server's numbers win; a copy is kept in memory while Sayd runs.
+internal static class Account
+{
+    public static string? Name { get; private set; }
+    public static string? Email { get; private set; }
+    public static string Method { get; private set; } = "email";
+    /// free, pro or founder.
+    public static string Plan { get; private set; } = "free";
+    /// monthly or yearly.
+    public static string Billing { get; private set; } = "monthly";
+    public static DateTime? RenewsAt { get; private set; }
+    /// Pro was cancelled but runs until the end of the paid period.
+    public static DateTime? EndsAt { get; private set; }
+    public static int? FounderSeat { get; private set; }
+    public static int? PaidCents { get; private set; }
+    public static bool IsAdmin { get; private set; }
+    public static int CloudWords { get; private set; }
+    private static string weekKey = CurrentWeekKey;
+
+    /// Raised on the UI thread whenever the plan or the week's words change.
+    public static event Action? Changed;
+
+    public static bool SignedIn => Name != null;
+    public static bool IsPro => Plan != "free";
+    public static string PlanTitle => Plan switch { "pro" => "Pro", "founder" => "Founding member", _ => "Free" };
+    public static int CloudLeft => Math.Max(0, Pricing.FreeCloudWords - CloudWords);
+    public static double UsedFraction => Math.Min(1, (double)CloudWords / Pricing.FreeCloudWords);
+
+    /// Free plan and this week's cloud words are used up.
+    public static bool LimitReached { get { RefreshWeek(); return !IsPro && CloudWords >= Pricing.FreeCloudWords; } }
+    public static bool CanUseCloud => !LimitReached;
+
+    /// Polish, Structure and your own style settings are part of Pro. Pidgin to English and Instant stay free.
+    public static bool Allows(string mode) => IsPro || mode == "instant" || mode == "pidgin";
+
+    public static string Initials
+    {
+        get
+        {
+            var parts = (Name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var s = string.Concat(System.Linq.Enumerable.Take(parts, 2).Select(p => char.ToUpperInvariant(p[0])));
+            return s.Length == 0 ? "S" : s;
+        }
+    }
+
+    public static string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : "email")}";
+
+    // MARK: Weeks
+
+    private static string CurrentWeekKey
+    {
+        get
+        {
+            var now = DateTime.Now;
+            return $"{ISOWeek.GetYear(now)}-{ISOWeek.GetWeekOfYear(now)}";
+        }
+    }
+
+    /// Starts a fresh count when a new week has begun.
+    private static void RefreshWeek()
+    {
+        var key = CurrentWeekKey;
+        if (key == weekKey) return;
+        weekKey = key;
+        CloudWords = 0;
+    }
+
+    /// Start of next Monday, when cloud words come back.
+    public static DateTime NextMonday
+    {
+        get { var d = DateTime.Today.AddDays(1); while (d.DayOfWeek != DayOfWeek.Monday) d = d.AddDays(1); return d; }
+    }
+
+    // MARK: Server replies
+
+    private static DateTime? Time(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeMilliseconds((long)(v.GetDouble() * 1000)).LocalDateTime : null;
+
+    private static int? Int(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// Any account reply: sign-in, /v1/me, PATCH /v1/me, billing resume.
+    public static void Apply(JsonElement r)
+    {
+        try
+        {
+            if (r.TryGetProperty("user", out var u))
+            {
+                Name = Str(u, "name") ?? Name;
+                Email = Str(u, "email") ?? Email;
+                Method = Str(u, "method") ?? Method;
+            }
+            IsAdmin = r.TryGetProperty("isAdmin", out var a) && a.ValueKind == JsonValueKind.True;
+            if (r.TryGetProperty("plan", out var p) && p.ValueKind == JsonValueKind.Object)
+            {
+                string before = Plan;
+                Plan = Str(p, "plan") ?? "free";
+                Billing = Str(p, "billing") ?? "monthly";
+                RenewsAt = Time(p, "renewsAt");
+                EndsAt = Time(p, "endsAt");
+                FounderSeat = Int(p, "founderSeat");
+                PaidCents = Int(p, "priceCents");
+                if (before == "free" && Plan != "free" && waitingForPayment) Upgraded?.Invoke(Plan == "founder");
+            }
+            if (r.TryGetProperty("usage", out var usage)) SyncUsage(usage);
+        }
+        catch (Exception e) { App.Log(e); }
+        Changed?.Invoke();
+    }
+
+    /// The server's count is the true one.
+    public static void SyncUsage(JsonElement usage)
+    {
+        RefreshWeek();
+        if (usage.ValueKind != JsonValueKind.Object) return;
+        bool wasUnder = CloudWords < Pricing.FreeCloudWords;
+        if (Int(usage, "words") is int words) CloudWords = words;
+        Changed?.Invoke();
+        // Crossing the line shows the limit sheet once a week.
+        if (!IsPro && wasUnder && CloudWords >= Pricing.FreeCloudWords && Settings.Current.LimitSheetWeek != weekKey)
+        {
+            Settings.Current.LimitSheetWeek = weekKey;
+            Settings.Current.Save();
+            LimitCrossed?.Invoke();
+        }
+    }
+
+    /// The week's cloud words just ran out (show the limit sheet).
+    public static event Action? LimitCrossed;
+    /// The plan went up after a checkout. True for a founding member.
+    public static event Action<bool>? Upgraded;
+
+    public static void Forget()
+    {
+        Name = null; Email = null; Plan = "free"; RenewsAt = null; EndsAt = null; FounderSeat = null; PaidCents = null; IsAdmin = false;
+        Changed?.Invoke();
+    }
+
+    /// Fetches the plan, this week's words and today's prices.
+    public static async Task Refresh()
+    {
+        lastRefresh = DateTime.Now;
+        await Pricing.Refresh();
+        try { await SaydApi.Account(); }
+        catch (Exception e) { App.Log(e); }
+        Changed?.Invoke();
+    }
+
+    // MARK: Paying (Polar, in the browser)
+
+    private static bool waitingForPayment;
+    private static DateTime lastRefresh = DateTime.MinValue;
+
+    /// monthly, yearly or founder: opens Polar's checkout in the default browser.
+    public static async Task OpenCheckout(string purchase)
+    {
+        var r = await SaydApi.Post("/v1/billing/checkout", new { plan = purchase });
+        waitingForPayment = true;
+        await Windows.System.Launcher.LaunchUriAsync(new Uri(r.GetProperty("url").GetString()!));
+    }
+
+    /// Polar's customer portal: change card, see invoices, cancel.
+    public static async Task OpenBillingPortal()
+    {
+        var r = await SaydApi.Post("/v1/billing/portal", null);
+        waitingForPayment = true;
+        await Windows.System.Launcher.LaunchUriAsync(new Uri(r.GetProperty("url").GetString()!));
+    }
+
+    /// Undoes a cancellation that hasn't taken effect yet, so Pro renews again.
+    public static async Task ResumePro() => Apply(await SaydApi.Post("/v1/billing/resume", null));
+
+    /// Deletes the account on the server and signs out here. History, Dictionary and settings stay on this PC.
+    public static async Task DeleteAccount()
+    {
+        await SaydApi.Delete("/v1/me");
+        SaydApi.Token = null;
+        Forget();
+    }
+
+    /// When Sayd comes to the front after a checkout, check the plan again (Polar's webhook can take a few seconds).
+    public static async void RefreshAfterPayment()
+    {
+        if (!waitingForPayment && (DateTime.Now - lastRefresh).TotalMinutes < 5) return;
+        string before = Plan;
+        for (int attempt = 0; attempt < (waitingForPayment ? 5 : 1); attempt++)
+        {
+            if (attempt > 0) await Task.Delay(3000);
+            await Refresh();
+            if (Plan != before) break;
+        }
+        waitingForPayment = false;
+    }
+}

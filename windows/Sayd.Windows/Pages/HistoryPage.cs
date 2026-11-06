@@ -22,6 +22,7 @@ internal sealed class HistoryPage : UserControl
     private string? appFilter;
     private Guid? selectedId;
     private bool showRaw;
+    private bool risen;
 
     public HistoryPage(Panel overlayHost)
     {
@@ -135,6 +136,8 @@ internal sealed class HistoryPage : UserControl
         if (list.Count == 0) { listArea.Children.Add(Empty()); return; }
         string? last = null;
         int index = 0;
+        bool rise = !risen;
+        risen = true;
         foreach (var entry in list.Take(400))
         {
             string label = entry.Date.Date == DateTime.Today ? "Today" : entry.Date.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : entry.Date.ToString("dddd d MMMM");
@@ -146,7 +149,8 @@ internal sealed class HistoryPage : UserControl
                 index = 0;
             }
             var row = Row(entry);
-            Motion.SetRise(row, Math.Min(index++, 10) * 0.03);
+            if (rise) Motion.SetRise(row, Math.Min(index, 10) * 0.03);
+            index++;
             listPanel.Children.Add(row);
         }
     }

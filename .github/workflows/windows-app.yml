@@ -1,0 +1,50 @@
+# Builds the Windows app (windows/Sayd.Windows) on GitHub's own Windows machines, for x64 and ARM64 PCs.
+# Runs by itself whenever Yves pushes a change inside windows/ to the windows branch, so testing never needs a VM.
+# It can also be started by hand: GitHub > Actions > "Windows app" > Run workflow.
+# The result is a zip per kind of PC under the run's Artifacts: unzip it anywhere and open Sayd.exe.
+name: Windows app
+
+on:
+  push:
+    branches: [windows]
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-app.yml"
+  workflow_dispatch:
+    inputs:
+      aot:
+        description: "Compile ahead of time (NativeAOT): smaller and quicker to start, still being tested"
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $aot = "${{ github.event.inputs.aot }}" -eq "true"
+          dotnet publish windows/Sayd.Windows/Sayd.Windows.csproj `
+            -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} `
+            --self-contained true -p:PublishAot=$aot `
+            -o out/Sayd-${{ matrix.arch }}
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path out/Sayd-${{ matrix.arch }}/* -DestinationPath Sayd-Windows-${{ matrix.arch }}.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sayd-Windows-${{ matrix.arch }}
+          path: Sayd-Windows-${{ matrix.arch }}.zip
+          retention-days: 30

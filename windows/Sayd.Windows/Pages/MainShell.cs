@@ -24,18 +24,58 @@ internal sealed class MainShell : UserControl
     private Border? settingsButton;
     private Image? wordmark;
     private string page = "Home";
+    private SettingsPage? settingsPage;
+    private string? pendingPane;
+
+    private void OnPageRequest(string to, string? pane)
+    {
+        pendingPane = pane;
+        if (to == "Settings" && page == "Settings" && pane != null) settingsPage?.Go(pane);
+        else Go(to);
+        pendingPane = null;
+    }
+
+    private void OpenSearch()
+    {
+        if (System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<FrameworkElement>(overlay.Children), c => c.Tag as string == "search")) return;
+        Overlays.Search(overlay, Go);
+    }
+
+    private void OnLimitSheet()
+    {
+        App.Shared.LimitSheetPending = false;
+        DispatcherQueue.TryEnqueue(() => Overlays.LimitSheet(overlay));
+    }
+
+    private void OnCelebrations() => DispatcherQueue.TryEnqueue(() => Overlays.NextCelebration(overlay));
 
     public MainShell(Action reload)
     {
         this.reload = reload;
         Content = root;
-        Loaded += (_, _) => { Build(); Store.Changed += Refresh; App.Shared.Toast += ShowToast; };
-        Unloaded += (_, _) => { Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; };
+        Loaded += (_, _) =>
+        {
+            Build();
+            Store.Changed += Refresh; App.Shared.Toast += ShowToast; App.Shared.PageRequest += OnPageRequest;
+            App.Shared.LimitSheet += OnLimitSheet; App.Shared.CelebrationsChanged += OnCelebrations;
+            // Waiting moments and the limit sheet show when the window opens.
+            if (App.Shared.LimitSheetPending) OnLimitSheet();
+            OnCelebrations();
+        };
+        Unloaded += (_, _) =>
+        {
+            Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; App.Shared.PageRequest -= OnPageRequest;
+            App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations;
+        };
         ActualThemeChanged += (_, _) => Build();
         // Ctrl + , opens Settings (the Mac's Command + comma).
         var settingsKey = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = (Windows.System.VirtualKey)0xBC, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         settingsKey.Invoked += (_, e) => { e.Handled = true; Go("Settings"); };
         KeyboardAccelerators.Add(settingsKey);
+        // Ctrl + K opens search from anywhere in the window (the Mac's Command + K).
+        var searchKey = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.K, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        searchKey.Invoked += (_, e) => { e.Handled = true; OpenSearch(); };
+        KeyboardAccelerators.Add(searchKey);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
@@ -48,6 +88,7 @@ internal sealed class MainShell : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         root.RowDefinitions.Add(new RowDefinition());
         root.Background = Br("Bg");
+        root.RequestedTheme = App.Shared.Theme;
 
         var header = new Grid { Padding = new Thickness(16, 0, 16, 0) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
@@ -72,7 +113,7 @@ internal sealed class MainShell : UserControl
         level = new Pill { Icon = "hi-crown", Text = $"Lv {stats.Level}", VerticalAlignment = VerticalAlignment.Center };
         level.IconBrush = Br("Gold");
         ToolTipService.SetToolTip(level, stats.LevelTitle);
-        var search = HeaderButton("hi-search", "Search comes in the next build", false, () => App.Shared.Flash("Search comes in the next build"), out _);
+        var search = HeaderButton("hi-search", "Search  Ctrl + K", false, OpenSearch, out _);
         var settings = HeaderButton("hi-settings", "Settings  Ctrl + ,", page == "Settings", () => Go("Settings"), out settingsButton);
         var right = Ui.Row(6, streak, level, search, settings);
         right.HorizontalAlignment = HorizontalAlignment.Right;
@@ -132,7 +173,7 @@ internal sealed class MainShell : UserControl
             "History" => new HistoryPage(overlay),
             "Dictionary" => new DictionaryPage(),
             "Progress" => new ProgressPage(),
-            "Settings" => new SettingsPage(reload),
+            "Settings" => settingsPage = new SettingsPage(reload, overlay, pendingPane),
             _ => new HomePage(Go),
         };
         pageHost.Children.Clear();

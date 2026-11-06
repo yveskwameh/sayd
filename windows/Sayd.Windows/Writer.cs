@@ -16,6 +16,16 @@ internal static class Writer
         "polish" => "Polish", "structure" => "Structure", "pidgin" => "Pidgin to English", _ => "Instant",
     };
 
+    public static readonly string[] Modes = { "instant", "polish", "structure", "pidgin" };
+
+    public static string Summary(string mode) => mode switch
+    {
+        "polish" => "Fixes grammar and punctuation, keeps your wording and tone.",
+        "structure" => "Polish, plus paragraphs and lists when you list things.",
+        "pidgin" => "Speak Pidgin, get clear standard English.",
+        _ => "Fastest. Removes fillers and repeats, keeps your words.",
+    };
+
     public static string ShortTitle(string mode) => mode == "pidgin" ? "Pidgin" : Title(mode);
 
     /// The Huge Icons glyph for each style (WritingMode.icon).
@@ -98,8 +108,6 @@ internal static class Writer
         _ => Rules,
     };
 
-    /// StyleTuning.standard(for:).promptNote: balanced tone, as said, lists only for Structure, no emoji.
-    private static string PromptNote(string mode) => "\nDo not add emoji.";
 
     private static string VocabularyHint(IEnumerable<DictionaryEntry> entries)
     {
@@ -110,15 +118,17 @@ internal static class Writer
     }
 
     /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout.
-    public static async Task<string> Rewrite(string text, string mode)
+    public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null)
     {
+        // Your own style settings are part of Pro.
+        tuning ??= Account.IsPro ? StyleTuning.Load(mode) : StyleTuning.Standard(mode);
         if (!UsesAI(mode)) return text;
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words > 1200) throw new InvalidOperationException("Too long to polish");
-        string prompt = TaskReminder(mode) + PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
+        string prompt = TaskReminder(mode) + tuning.PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
         var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
         var result = await SaydApi.Chat(Instructions(mode), prompt, words * 2 + 150, timeout);
         result = result.Trim();
-        return result.Length == 0 ? text : result;
+        return result.Length == 0 ? text : tuning.Finish(result);
     }
 }

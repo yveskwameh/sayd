@@ -184,7 +184,7 @@
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                         </Grid>
                         <TextBlock x:Name="PrivateNote" Style="{StaticResource Small}" Foreground="{ThemeResource WarnText}" MaxWidth="520"
-                                   Text="Private is coming to Windows soon. Until then, speech goes through Sayd's cloud and Sayd writes with Instant."/>
+                                   Text="On Windows, Private writes with Instant for now. To keep your voice on this PC too, download private speech in Settings, AI and privacy."/>
                         <TextBlock Style="{StaticResource Small}" Text="Change it any time in Settings."/>
                     </StackPanel>
 

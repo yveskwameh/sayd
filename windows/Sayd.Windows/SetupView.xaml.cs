@@ -426,7 +426,7 @@ public sealed partial class SetupView : UserControl
         {
             ("hi-lock", "Never leaves this PC"),
             ("hi-wifioff", "Works with no internet"),
-            ("hi-download", "One download, a few seconds a polish"),
+            ("hi-download", $"{PrivateSpeech.DownloadSize} download for speech on this PC"),
         });
         Grid.SetColumn(priv, 1);
         EngineCards.Children.Add(fast);

@@ -15,6 +15,7 @@ internal sealed class DictionaryPage : UserControl
     private TextBox word = null!, heard = null!, find = null!;
     private Button add = null!;
     private string query = "";
+    private bool risen;
     private Pill countPill = null!;
 
     public DictionaryPage()
@@ -136,6 +137,8 @@ internal sealed class DictionaryPage : UserControl
         var shown = (query.Length == 0 ? Store.Dictionary : Store.Dictionary.Where(e =>
             e.Word.Contains(query, StringComparison.CurrentCultureIgnoreCase) || e.HeardAs.Any(h => h.Contains(query, StringComparison.CurrentCultureIgnoreCase))))
             .Select(e => (entry: e, uses: Usage(e))).OrderByDescending(t => t.uses).ToList();
+        bool rise = !risen;
+        risen = true;
         int most = Math.Max(shown.Select(t => t.uses).DefaultIfEmpty(1).Max(), 1);
         grid.Children.Clear();
         grid.ColumnDefinitions.Clear();
@@ -145,7 +148,7 @@ internal sealed class DictionaryPage : UserControl
         {
             if (i % 4 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = Card(shown[i].entry, shown[i].uses, most);
-            Motion.SetRise(card, Math.Min(i, 12) * 0.03);
+            if (rise) Motion.SetRise(card, Math.Min(i, 12) * 0.03);
             Grid.SetColumn(card, i % 4); Grid.SetRow(card, i / 4);
             grid.Children.Add(card);
         }

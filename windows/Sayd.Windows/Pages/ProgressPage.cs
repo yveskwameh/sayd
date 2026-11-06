@@ -13,6 +13,7 @@ internal sealed class ProgressPage : UserControl
 {
     private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
     private int weeksAgo;
+    private bool risen;
 
     public ProgressPage()
     {
@@ -31,6 +32,8 @@ internal sealed class ProgressPage : UserControl
         var week = stats.Summary(weeksAgo);
         var lastWeek = stats.Summary(weeksAgo + 1);
         bool firstWeek = Store.History.Count < 3;
+        bool rise = !risen;
+        risen = true;
 
         var page = new StackPanel { Spacing = 14, Padding = new Thickness(28, 22, 28, 22) };
         var top = new Grid { ColumnSpacing = 14 };
@@ -38,10 +41,10 @@ internal sealed class ProgressPage : UserControl
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
         var hero = firstWeek ? FirstWeek() : Recap(stats, week);
         Motion.SetHoverLift(hero, true);
-        Motion.SetRise(hero, 0);
+        if (rise) Motion.SetRise(hero, 0);
         top.Children.Add(hero);
         var level = Level(stats);
-        Motion.SetRise(level, 0.07);
+        if (rise) Motion.SetRise(level, 0.07);
         Grid.SetColumn(level, 1);
         top.Children.Add(level);
         page.Children.Add(top);
@@ -50,16 +53,16 @@ internal sealed class ProgressPage : UserControl
         middle.ColumnDefinitions.Add(new ColumnDefinition());
         middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
         var coach = Coach(stats, week, lastWeek);
-        Motion.SetRise(coach, 0.12);
+        if (rise) Motion.SetRise(coach, 0.12);
         middle.Children.Add(coach);
         var words = WordsADay(week);
-        Motion.SetRise(words, 0.17);
+        if (rise) Motion.SetRise(words, 0.17);
         Grid.SetColumn(words, 1);
         middle.Children.Add(words);
         page.Children.Add(middle);
 
         var badges = Badges(stats);
-        Motion.SetRise(badges, 0.22);
+        if (rise) Motion.SetRise(badges, 0.22);
         page.Children.Add(badges);
         scroll.Content = page;
     }

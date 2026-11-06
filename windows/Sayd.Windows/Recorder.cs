@@ -23,14 +23,38 @@ internal sealed class Recorder
     /// Loudness of each chunk, 0 to 1, raised on the audio thread. Drives the setup's mic test bars and, later, the pill.
     public event Action<float>? Level;
 
-    /// The default microphone's name, like "Microphone (Realtek Audio)".
+    /// The microphone in use: the one picked in Settings, or Windows' default.
     public static string DeviceName
     {
         get
         {
-            try { using var e = new MMDeviceEnumerator(); using var d = e.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications); return d.FriendlyName; }
+            try { using var d = Pick(); return d.FriendlyName; }
             catch { return "Default microphone"; }
         }
+    }
+
+    public sealed record Mic(string Id, string Name);
+
+    /// Every microphone Windows has switched on (Settings, Microphone).
+    public static List<Mic> Microphones()
+    {
+        var list = new List<Mic>();
+        try
+        {
+            using var e = new MMDeviceEnumerator();
+            foreach (var d in e.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)) { list.Add(new Mic(d.ID, d.FriendlyName)); d.Dispose(); }
+        }
+        catch { }
+        return list;
+    }
+
+    /// The microphone picked in Settings if it's still there, otherwise Windows' default.
+    private static MMDevice Pick()
+    {
+        var e = new MMDeviceEnumerator();
+        var id = Settings.Current.MicrophoneId;
+        if (id.Length > 0) { try { var d = e.GetDevice(id); if (d.State == DeviceState.Active) return d; } catch { } }
+        return e.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
     }
 
     /// True when Windows' privacy settings block desktop apps from the microphone.
@@ -55,7 +79,7 @@ internal sealed class Recorder
         this.keep = keep;
         lock (gate) mono.Clear();
         chunks = 0;
-        capture = new WasapiCapture(); // default capture device, shared mode
+        capture = new WasapiCapture(Pick()); // the chosen microphone, shared mode
         sourceRate = capture.WaveFormat.SampleRate;
         capture.DataAvailable += OnData;
         capture.StartRecording();

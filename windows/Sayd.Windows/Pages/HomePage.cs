@@ -19,6 +19,8 @@ internal sealed class HomePage : UserControl
     private Border? micCircle;
     private Ellipse? pulse;
     private bool wasListening;
+    /// Things rise in when Home first shows; later redraws (a new dictation) stay still.
+    private bool risen;
 
     public HomePage(Action<string> go)
     {
@@ -44,23 +46,25 @@ internal sealed class HomePage : UserControl
     {
         var stats = Stats.Now;
         var empty = Store.History.Count == 0;
+        bool rise = !risen;
+        risen = true;
         var page = new StackPanel { Spacing = 28, MaxWidth = 1200, Padding = new Thickness(56, 36, 56, 28) };
 
         var hero = Hero(stats, empty);
-        Motion.SetRise(hero, 0);
+        if (rise) Motion.SetRise(hero, 0);
         page.Children.Add(hero);
 
         var lower = new Grid { ColumnSpacing = 12 };
         lower.ColumnDefinitions.Add(new ColumnDefinition());
         lower.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
         var recent = Recent(empty);
-        Motion.SetRise(recent, 0.08);
+        if (rise) Motion.SetRise(recent, 0.08);
         lower.Children.Add(recent);
         var side = new StackPanel { Spacing = 12 };
         var first = ShowRecap(stats) ? Recap(stats) : StreakCard(stats);
-        Motion.SetRise(first, 0.14);
+        if (rise) Motion.SetRise(first, 0.14);
         var week = WeekCard(stats);
-        Motion.SetRise(week, 0.2);
+        if (rise) Motion.SetRise(week, 0.2);
         side.Children.Add(first);
         side.Children.Add(week);
         Grid.SetColumn(side, 1);

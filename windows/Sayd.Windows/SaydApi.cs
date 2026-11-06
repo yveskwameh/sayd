@@ -17,7 +17,7 @@ internal static class SaydApi
     private const string VaultUser = "sayd.session";
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    public const string AppVersion = "Windows 0.1 (1)";
+    public const string AppVersion = "Windows 0.2 (2)";
     public static string DeviceLabel =>
         $"PC {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, Windows {Environment.OSVersion.Version.Build}";
 
@@ -55,7 +55,11 @@ internal static class SaydApi
         string code = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("error", out var e) ? e.GetString() ?? "" : "";
         string msg = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
         if ((int)res.StatusCode == 401) throw new ApiError("signed_out", "Sign in to Sayd again.");
-        if ((int)res.StatusCode == 402) throw new ApiError("weekly_limit", "This week's cloud words are used up.");
+        if ((int)res.StatusCode == 402)
+        {
+            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("usage", out var u)) Sayd.Account.SyncUsage(u);
+            throw new ApiError("weekly_limit", "This week's cloud words are used up.");
+        }
         throw new ApiError(code, msg.Length > 0 ? msg : $"Sayd's server didn't answer ({(int)res.StatusCode}). Try again.");
     }
 
@@ -78,9 +82,14 @@ internal static class SaydApi
         public string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : "email")}";
     }
 
+    public static Task<JsonElement> Get(string path, TimeSpan? timeout = null) => Send(path, HttpMethod.Get, null, timeout);
+    public static Task<JsonElement> Post(string path, object? body) => Send(path, HttpMethod.Post, body == null ? null : Json(body));
+    public static Task<JsonElement> Delete(string path) => Send(path, HttpMethod.Delete, null);
+
     private static AccountInfo Info(JsonElement r)
     {
         if (r.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String) Token = t.GetString();
+        Sayd.Account.Apply(r);
         var u = r.GetProperty("user");
         bool needs = r.TryGetProperty("needsName", out var nn) && nn.ValueKind == JsonValueKind.True;
         return new AccountInfo(u.GetProperty("email").GetString() ?? "", u.GetProperty("name").GetString() ?? "",
@@ -119,12 +128,14 @@ internal static class SaydApi
     {
         try { await Send("/v1/auth/signout", HttpMethod.Post, null); } catch { }
         Token = null;
+        Sayd.Account.Forget();
     }
 
     /// The cloud model through Sayd's server (CloudAI.swift, Sayd's own provider): rewrites count toward the week's cloud words.
     public static async Task<string> Chat(string instructions, string prompt, int maxTokens, TimeSpan timeout, string kind = "rewrite")
     {
         var r = await Send("/v1/chat", HttpMethod.Post, Json(new { instructions, prompt, maxTokens, kind }), timeout);
+        if (r.TryGetProperty("usage", out var usage)) Sayd.Account.SyncUsage(usage);
         return r.GetProperty("text").GetString() ?? "";
     }
 
@@ -143,6 +154,7 @@ internal static class SaydApi
         var form = new ByteArrayContent(body.ToArray());
         form.Headers.TryAddWithoutValidation("Content-Type", $"multipart/form-data; boundary={boundary}");
         var r = await Send("/v1/transcribe", HttpMethod.Post, form, TimeSpan.FromSeconds(15));
+        if (r.TryGetProperty("usage", out var usage)) Sayd.Account.SyncUsage(usage);
         return (r.GetProperty("text").GetString() ?? "").Trim();
     }
 }

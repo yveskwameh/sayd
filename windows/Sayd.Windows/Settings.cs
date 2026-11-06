@@ -30,6 +30,38 @@ internal sealed class Settings
     public bool ShowPill { get; set; } = true;
     public bool WeeklyRecap { get; set; } = true;
     public string RecapHiddenWeek { get; set; } = "";
+    /// While you talk: lower, mute, pause or nothing. Only when using speakers (headphones barely reach the mic).
+    public bool SpeakersOnly { get; set; } = true;
+
+    // General
+    public bool OpenWindowAtLaunch { get; set; } = true;
+    public bool PlaySounds { get; set; } = true;
+    public bool CopyOnly { get; set; }
+    /// Hands-free finishes and pastes after 10 seconds of quiet.
+    public bool HandsFreeAutoStop { get; set; } = true;
+    /// light, dark or system.
+    public string Theme { get; set; } = "system";
+    /// The microphone's Windows ID, or empty for Automatic (the default microphone).
+    public string MicrophoneId { get; set; } = "";
+    /// Days of history kept: 0 off, 30, 365, or -1 always.
+    public int HistoryKeepDays { get; set; } = -1;
+    /// Speech: cloud (Whisper through Sayd) or private (Whisper on this PC).
+    public string Speech { get; set; } = "cloud";
+    /// Instant cleanup rules (TextCleaner.swift CleanupOptions).
+    public CleanupOptions Cleanup { get; set; } = new();
+    /// Your own settings for each AI style (StyleTuning), by style.
+    public Dictionary<string, StyleTuning> Tunings { get; set; } = new();
+    /// Sayd is paused until then (the tray panel's Pause for 1 hour).
+    public DateTime? PausedUntil { get; set; }
+
+    // What was already celebrated, so nothing pops up twice (CelebrationCheck).
+    public bool CelebrationsSeeded { get; set; }
+    public int CelebratedLevel { get; set; }
+    public int CelebratedStreak { get; set; }
+    public List<string> CelebratedBadges { get; set; } = new();
+    public string CelebratedGoalDay { get; set; } = "";
+    /// The week the limit sheet was last shown.
+    public string LimitSheetWeek { get; set; } = "";
 
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");

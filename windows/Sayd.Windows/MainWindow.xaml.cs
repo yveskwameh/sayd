@@ -20,9 +20,18 @@ public sealed partial class MainWindow : Window
         SignIn.SignedIn += _ => ShowMain();
         Setup.Finished += () => { Setup.Visibility = Visibility.Collapsed; _ = LoadAccount(); };
         // Recording a new talk key keeps every key in Sayd, so it stops when you switch to another app.
-        Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) Setup.CancelKeyRecording(); };
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) Setup.CancelKeyRecording();
+            else Account.RefreshAfterPayment(); // back from the checkout in the browser: check the plan
+        };
+        Root.RequestedTheme = App.Shared.Theme;
+        App.Shared.ThemeChanged += OnTheme;
+        Closed += (_, _) => App.Shared.ThemeChanged -= OnTheme;
         _ = LoadAccount();
     }
+
+    private void OnTheme() => Root.RequestedTheme = App.Shared.Theme;
 
     /// The wordmark has a light and a dark version, like the Mac asset.
     private void ShowWordmark()

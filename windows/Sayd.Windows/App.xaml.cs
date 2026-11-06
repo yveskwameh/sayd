@@ -68,10 +68,141 @@ public partial class App : Application
         }
         catch (Exception e) { SetStatus(e.Message); }
 
+        if (talkKey != null) talkKey.Shortcut = vk => queue.TryEnqueue(() => ShortcutPressed(vk));
         recorder.Level += level => queue.TryEnqueue(() => PushLevel(level));
         try { pill = new PillWindow(); } catch (Exception e) { Log(e); }
+        Account.LimitCrossed += () => queue.TryEnqueue(() => { LimitSheetPending = true; LimitSheet?.Invoke(); });
+        Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
+        PruneHistory();
+        CelebrationCheck.Seed(Stats.Now);
+        _ = Account.Refresh();
 
+        // Started by Windows at sign-in: stay in the tray unless "Open this window when Sayd starts" is on.
+        bool background = Environment.GetCommandLineArgs().Any(a => a == "--background");
+        if (!background || Settings.Current.OpenWindowAtLaunch) OpenWindow();
+    }
+
+    /// light, dark or system, for every Sayd window (Settings, Appearance).
+    public ElementTheme Theme => Settings.Current.Theme switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+    public event Action? ThemeChanged;
+
+    public void SetTheme(string theme)
+    {
+        Settings.Current.Theme = theme;
+        Settings.Current.Save();
+        ThemeChanged?.Invoke();
+    }
+
+    /// Open at login: Windows starts Sayd quietly when you sign in (HKCU Run).
+    public static bool LaunchAtLogin
+    {
+        get
+        {
+            try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); return k?.GetValue("Sayd") != null; }
+            catch { return false; }
+        }
+        set
+        {
+            try
+            {
+                using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                if (value) k.SetValue("Sayd", $"\"{Environment.ProcessPath}\" --background");
+                else k.DeleteValue("Sayd", false);
+            }
+            catch (Exception e) { Log(e); }
+        }
+    }
+
+    // MARK: Pages, sheets and celebrations in the window
+
+    /// Opens the window on a page ("Settings") and, for Settings, a pane ("account").
+    public event Action<string, string?>? PageRequest;
+    public void OpenPage(string page, string? pane = null)
+    {
         OpenWindow();
+        BringToFront();
+        PageRequest?.Invoke(page, pane);
+    }
+
+    /// The week's cloud words just ran out: the limit sheet shows over the window (now, or when it next opens).
+    public event Action? LimitSheet;
+    public bool LimitSheetPending { get; set; }
+
+    /// Moments waiting to be shown in the window.
+    internal readonly List<Celebration> Celebrations = new();
+    public event Action? CelebrationsChanged;
+
+    private void Celebrate(List<Celebration> moments)
+    {
+        if (moments.Count == 0) return;
+        Celebrations.AddRange(moments);
+        if (window == null)
+        {
+            // Window closed: the newest moment shows in the pill.
+            var m = moments[^1];
+            ShowNotice(Notice.Celebrate, m.PillText, 4, icon: m.Icon);
+        }
+        CelebrationsChanged?.Invoke();
+    }
+
+    /// History older than you chose to keep is deleted (Settings, AI and privacy).
+    public static void PruneHistory()
+    {
+        int days = Settings.Current.HistoryKeepDays;
+        if (days < 0) return;
+        var cutoff = DateTime.Now.AddDays(-days);
+        if (Store.History.RemoveAll(e => e.Date < cutoff) > 0) Store.SaveHistory();
+    }
+
+    // MARK: Pause
+
+    public bool Paused => Settings.Current.PausedUntil is DateTime until && until > DateTime.Now;
+
+    public void Pause(double hours)
+    {
+        Settings.Current.PausedUntil = DateTime.Now.AddHours(hours);
+        Settings.Current.Save();
+        SetStatus($"Paused until {Settings.Current.PausedUntil:t}");
+    }
+
+    public void Resume()
+    {
+        Settings.Current.PausedUntil = null;
+        Settings.Current.Save();
+        SetStatus($"Hold {TalkKeyShort} and talk");
+    }
+
+    // MARK: Ctrl + Alt shortcuts (HotkeyMonitor.swift)
+
+    /// Ctrl + Alt + V pastes your last dictation again. Ctrl + Alt + 1 to 4 switch the writing style
+    /// of the app you're in if it has its own, otherwise the default.
+    private async void ShortcutPressed(ushort vk)
+    {
+        if (CurrentPhase != Phase.Idle) return;
+        if (vk == 0x56) { if (LastTranscript.Length > 0) await Paster.Paste(LastTranscript); return; }
+        int index = vk - 0x31;
+        if (index < 0 || index >= Writer.Modes.Length) return;
+        var mode = Writer.Modes[index];
+        var app = FrontApp.Current();
+        var s = Settings.Current;
+        string? forApp = null;
+        if (app != null && s.AppStyles.ContainsKey(app.Program)) { s.AppStyles[app.Program] = mode; forApp = app.Name; }
+        else s.WritingMode = mode;
+        s.Save();
+        TargetApp = app;
+        StyleSwitched = (mode, forApp);
+        ShowNotice(Notice.StyleSwitched, mode, 2.2);
+        Changed?.Invoke();
+    }
+
+    /// The last style switch, for the pill: the style and the app it's for (null: the default).
+    public (string Mode, string? App) StyleSwitched { get; private set; }
+
+    /// Pastes a dictation again where your cursor is (the tray panel's Paste again).
+    public async void PasteAgain(string text)
+    {
+        await System.Threading.Tasks.Task.Delay(250); // the panel closes first, so the app underneath has the cursor
+        await Paster.Paste(text);
     }
 
     /// A new start closes a copy that's still running, so a rebuild never finds the old one in the way.
@@ -111,10 +242,28 @@ public partial class App : Application
             IconSource = new BitmapImage(new Uri("ms-appx:///Assets/Sayd.ico")),
             ContextFlyout = menu,
             NoLeftClickDelay = true,
-            LeftClickCommand = new RelayCommand(OpenWindow),
+            // A click opens the panel (the Mac's menu bar panel); right-click shows the menu.
+            LeftClickCommand = new RelayCommand(OpenPanel),
         };
         tray.ForceCreate(false);
     }
+
+    private TrayPanel? panel;
+
+    /// The tray panel: opens above the tray icon, closes when you click elsewhere.
+    public void OpenPanel()
+    {
+        if (panel != null) { panel.Close(); return; }
+        try
+        {
+            panel = new TrayPanel();
+            panel.Closed += (_, _) => panel = null;
+            panel.ShowNearTray();
+        }
+        catch (Exception e) { Log(e); OpenWindow(); }
+    }
+
+    public void QuitApp() => Quit();
 
     public void OpenWindow()
     {
@@ -189,7 +338,7 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
@@ -200,6 +349,7 @@ public partial class App : Application
     public Notice CurrentNotice { get; private set; }
     public string NoticeText { get; private set; } = "";
     public int NoticeWords { get; private set; }
+    public string NoticeIcon { get; private set; } = "";
     /// The last few loudness readings, newest last. Drives the pill's waveform and the setup mic test.
     public float[] Levels { get; } = new float[14];
     public string LastTranscript { get; private set; } = "";
@@ -223,7 +373,7 @@ public partial class App : Application
 
     private bool busy;
     private int noticeToken;
-    private DateTime lastLevelAt;
+    private DateTime lastLevelAt, lastLoudAt;
 
     private void SetPhase(Phase p) { CurrentPhase = p; Changed?.Invoke(); }
 
@@ -235,6 +385,12 @@ public partial class App : Application
         Array.Copy(Levels, 1, Levels, 0, Levels.Length - 1);
         Levels[^1] = level;
         pill?.Levels();
+        // Hands-free ends by itself after 10 seconds of quiet, if that's switched on.
+        if (HandsFree && CurrentPhase == Phase.Listening)
+        {
+            if (level > 0.15f) lastLoudAt = DateTime.Now;
+            else if (Settings.Current.HandsFreeAutoStop && (DateTime.Now - lastLoudAt).TotalSeconds > 10) FinishHandsFree();
+        }
     }
 
     /// Opens the microphone for Sayd (setup's Allow microphone). Windows has no prompt for desktop apps, so this
@@ -273,6 +429,7 @@ public partial class App : Application
     private void KeyPressed()
     {
         if (KeyTesting) { KeyTested?.Invoke(); Changed?.Invoke(); return; }
+        if (Paused) return;
         // A press while hands-free finishes the dictation.
         if (HandsFree && CurrentPhase == Phase.Listening) { HandsFree = false; ignoreNextRelease = true; _ = Finish(); return; }
         Begin();
@@ -320,6 +477,8 @@ public partial class App : Application
         CurrentNotice = Notice.None;
         Array.Clear(Levels);
         RecordingStartedAt = DateTime.Now;
+        lastLoudAt = DateTime.Now;
+        Sound.Start();
         // Keep music and videos out of the mic while you talk.
         if (!Practicing) Ducker.Begin();
         SetPhase(Phase.Listening);
@@ -342,7 +501,9 @@ public partial class App : Application
     {
         if (Practicing) return PracticeStyle ?? "instant";
         var s = Settings.Current;
-        return app != null && s.AppStyles.TryGetValue(app.Program, out var mode) ? mode : s.WritingMode;
+        var mode = app != null && s.AppStyles.TryGetValue(app.Program, out var own) ? own : s.WritingMode;
+        // Polish and Structure are part of Pro. On Free, Sayd writes with Instant.
+        return Account.Allows(mode) ? mode : "instant";
     }
 
     private async Task Finish()
@@ -350,6 +511,7 @@ public partial class App : Application
         if (!recorder.IsRecording) return;
         var wav = recorder.Stop();
         Ducker.End();
+        Sound.Stop();
         double spoke = RecordingStartedAt is DateTime t ? (DateTime.Now - t).TotalSeconds : 0;
         HandsFree = false;
         if (wav == null) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
@@ -361,36 +523,53 @@ public partial class App : Application
         var watch = Stopwatch.StartNew();
         try
         {
-            var raw = await SaydApi.Transcribe(wav);
+            // Speech: Whisper in the cloud, or on this PC when you chose This PC or the week's cloud words are used up.
+            bool cloudOK = Account.CanUseCloud;
+            bool usePrivate = Settings.Current.Speech == "private" || !cloudOK;
+            string raw;
+            if (usePrivate && PrivateSpeech.IsReady) raw = await PrivateSpeech.Transcribe(wav);
+            else if (!cloudOK)
+            {
+                SetPhase(Phase.Idle);
+                ShowNotice(Notice.Limit, "Cloud words used up until Monday", 5);
+                return;
+            }
+            else raw = await SaydApi.Transcribe(wav);
             if (raw.Length == 0) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
-            var text = Store.ApplyDictionary(raw);
+
+            // Instant: Sayd's own cleanup rules. AI styles: the cloud writer (Fast), unless you chose Private.
+            var text = TextCleaner.Clean(raw);
             string? engine = null;
-            if (Writer.UsesAI(style) && Settings.Current.CloudEnabled)
+            if (Writer.UsesAI(style) && Settings.Current.CloudEnabled && Account.CanUseCloud)
             {
                 Polishing = true;
                 Changed?.Invoke();
-                try { text = Store.ApplyDictionary(await Writer.Rewrite(raw, style)); engine = "Sayd cloud"; }
+                try { text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style))); engine = "Sayd cloud"; }
                 catch (Exception e) { Log(e); style = "instant"; } // the Mac pastes the instant version when the AI fails
             }
             else style = "instant";
             if (Practicing) { Practiced?.Invoke(raw, text); SetPhase(Phase.Idle); HidePill(); SetStatus("Practice done"); return; }
 
-            await Paster.Paste(text);
+            bool copy = Settings.Current.CopyOnly;
+            if (copy) Paster.Copy(text); else await Paster.Paste(text);
             LastTranscript = text;
             lastRaw = raw;
-            Store.Add(new HistoryEntry
-            {
-                Raw = raw, Cleaned = text, AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
-                Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
-            });
+            var before = new Stats(new List<HistoryEntry>(Store.History), Settings.Current.DailyGoal);
+            if (Settings.Current.HistoryKeepDays != 0)
+                Store.Add(new HistoryEntry
+                {
+                    Raw = raw, Cleaned = text, AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
+                    Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
+                });
             SetPhase(Phase.Idle);
-            SetStatus($"Pasted in {watch.Elapsed.TotalSeconds:0.0} s");
-            ShowNotice(Notice.Pasted, "", 4, Stats.Words(text));
+            SetStatus($"{(copy ? "Copied" : "Pasted")} in {watch.Elapsed.TotalSeconds:0.0} s");
+            ShowNotice(copy ? Notice.Copied : Notice.Pasted, "", 4, Stats.Words(text));
+            Celebrate(CelebrationCheck.NewMoments(before, Stats.Now));
         }
         catch (SaydApi.ApiError e) when (e.Code == "weekly_limit")
         {
             SetPhase(Phase.Idle);
-            ShowNotice(Notice.Limit, "This week's cloud words are used up", 5);
+            ShowNotice(Notice.Limit, PrivateSpeech.IsReady ? "Private mode until Monday" : "Cloud words used up until Monday", 5);
         }
         catch (Exception e)
         {
@@ -425,11 +604,12 @@ public partial class App : Application
         ShowNotice(Notice.Error, message, 3.5);
     }
 
-    private void ShowNotice(Notice kind, string text, double seconds, int words = 0)
+    private void ShowNotice(Notice kind, string text, double seconds, int words = 0, string icon = "")
     {
         CurrentNotice = kind;
         NoticeText = text;
         NoticeWords = words;
+        NoticeIcon = icon;
         int token = ++noticeToken;
         Changed?.Invoke();
         if (!Practicing) ShowPill();
