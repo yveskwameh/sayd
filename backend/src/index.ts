@@ -10,6 +10,7 @@ import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
 import { moneyData, recentEmails } from "./admin";
+import { checkBudget } from "./budget";
 import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, type PriceKey } from "./prices";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
@@ -276,10 +277,15 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
 /** The earlier name of the same entrypoint, kept so an older admin deploy keeps working. */
 export class AdminMail extends AdminRPC {}
 
+const DAILY_CRON = "17 3 * * *";
+
 export default {
   fetch: app.fetch,
   // Daily: clean-up, yearly renewal reminders and the admin snapshot (see the cron in wrangler.toml).
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Hourly: only the AI budget check (cheap). Daily (03:17 UTC): everything below, and the budget check too.
+    ctx.waitUntil(checkBudget(env));
+    if (event.cron !== DAILY_CRON) return;
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
     // People told about a new Pro price 30 days ago move to it from their next renewal.

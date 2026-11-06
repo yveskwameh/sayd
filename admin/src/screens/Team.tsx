@@ -16,7 +16,7 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'cost.added': (t) => `added the cost ${t}`,
   'cost.changed': (t) => `changed the cost ${t}`,
   'cost.removed': (t) => `removed the cost ${t}`,
-  'setting.changed': (t) => (t === 'groq_plan' ? 'changed the Groq plan' : 'changed the website rebuild link'),
+  'setting.changed': (t) => (({ groq_plan: 'changed the Groq plan', web_deploy_hook: 'changed the website rebuild link', ai_budget_cents: 'changed the AI budget', ai_budget_basis: 'changed what the AI budget watches' }) as Record<string, string>)[t] ?? 'changed a setting',
   'price.changed': (t) => `changed the ${t === 'founder' ? 'founding member' : t === 'pro_yearly' ? 'Pro yearly' : 'Pro monthly'} price`,
 }
 

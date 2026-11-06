@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # Clean up old word-count rows, expired codes and expired sessions once a day.
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "47 * * * *"]   # daily jobs at 03:17 UTC; the AI budget check every hour
 
 [[d1_databases]]
 binding = "DB"
@@ -44,6 +44,7 @@ SITE_URL = "https://getsayd.xyz"
 ADMIN_EMAILS = "kvonsaata@gmail.com"
 # Replies to Sayd's emails go here (forwarded to Yves by Cloudflare Email Routing).
 REPLY_TO = "hello@getsayd.xyz"
+ALERTS_TO = "hello@getsayd.xyz"     # the owner's alerts (AI budget)
 EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"

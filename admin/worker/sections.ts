@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { App } from './env'
 import { priceCol, revenue } from './revenue'
+import { listCost, type Usage as Usage4Cost } from '../shared/costs'
 import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
 import { isLocal } from './auth'
@@ -190,6 +191,22 @@ export async function usage(c: Context<App>): Promise<Usage> {
   ])
   const wk = new Map(byWeek.results.map((r) => [r.week, r]))
   const cl = new Map(calls.map((r) => [r.day, r]))
+  // AI cost this week (Monday, UTC, to now) for the top 10, for people who can see money.
+  const costs = new Map<string, number>()
+  if (c.get('me').access.includes('money') && top.results.length) {
+    const d = new Date(t * 1000)
+    const monday = utcDay(t - ((d.getUTCDay() + 6) % 7) * DAY)
+    const ids = top.results.map((r) => r.id)
+    const rows = await c.env.DB.prepare(
+      `SELECT user_id, provider, model, kind, sum(requests) requests, sum(audio_seconds) audioSeconds, sum(billed_seconds) billedSeconds,
+         sum(input_tokens) inputTokens, sum(output_tokens) outputTokens FROM ai_user_daily
+       WHERE day >= ? AND user_id IN (${ids.map(() => '?').join(',')}) GROUP BY user_id, provider, model, kind`,
+    )
+      .bind(monday, ...ids)
+      .all<Usage4Cost & { user_id: string }>()
+      .catch(() => null)
+    for (const r of rows?.results ?? []) costs.set(r.user_id, (costs.get(r.user_id) ?? 0) + listCost(r))
+  }
   const days: Usage['dictationsByDay'] = []
   for (let i = 13; i >= 0; i--) {
     const d = utcDay(t - i * DAY)
@@ -203,6 +220,7 @@ export async function usage(c: Context<App>): Promise<Usage> {
       name: showNames ? r.name || r.email.split('@')[0] : `Person ${i + 1}`,
       plan: r.plan,
       words: r.words,
+      aiCost: c.get('me').access.includes('money') ? costs.get(r.id) ?? 0 : null,
     })),
     freeAtLimit: limit?.atlimit ?? 0,
     freeUsers: limit?.free ?? 0,

@@ -24,6 +24,7 @@ export type Env = {
   SITE_URL?: string;                 // the website (https://getsayd.xyz): checkout success and return pages, portal return
   ADMIN_EMAILS?: string;             // comma-separated; these accounts can use /v1/admin routes
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
+  ALERTS_TO?: string;                // where the owner's alerts go (AI budget); falls back to REPLY_TO
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;
   PRO_PROVIDER: string;              // writing model for Pro ("priority speed"): the fastest host

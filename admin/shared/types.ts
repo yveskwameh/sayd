@@ -59,7 +59,22 @@ export type UsersPage = {
   counts: Record<UserFilter, number>
 }
 
+// A person's cost this month, on their user page (Money access only). Dollars for AI, cents for the rest.
+export type PersonCost = {
+  month: string
+  aiCost: number
+  requests: number
+  audioSeconds: number
+  tokens: number
+  models: { label: string; kind: string; requests: number; cost: number }[]
+  paysCents: number
+  feeCents: number
+  profitCents: number
+  lastMonthAiCost: number
+}
+
 export type UserDetail = UserRow & {
+  cost?: PersonCost
   welcomedAt: number | null
   appVersion: string | null // from the most recently used sign-in
   sessions: { createdAt: number; lastUsedAt: number; expiresAt: number; appVersion: string | null; device: string | null }[]
@@ -148,7 +163,7 @@ export type Infrastructure = { services: Service[]; limits: ProviderLimit[]; day
 // MARK: Usage
 
 export type UsageWeek = { week: string; free: number; paid: number; people: number }
-export type UsageTop = { id: string | null; name: string; plan: Plan; words: number }
+export type UsageTop = { id: string | null; name: string; plan: Plan; words: number; aiCost: number | null } // aiCost this week in dollars, Money access only
 export type Usage = { weeks: UsageWeek[]; dictationsByDay: { day: string; transcribe: number; chat: number }[]; top: UsageTop[]; freeAtLimit: number; freeUsers: number }
 
 // MARK: Emails
@@ -202,5 +217,6 @@ export type Finance = {
   people: { rows: FinancePerson[]; total: number }
   canEdit: boolean
   webHook: { set: boolean; ending: string | null } // the website rebuild link saved in the dashboard
+  budget: { cents: number | null; basis: 'paid' | 'actual'; spent: number; projected: number; alerted: number | null } // spent and projected in dollars
 }
 export type PeopleSort = 'cost' | 'profit'

@@ -40,3 +40,26 @@ export function listCost(u: Usage): number {
 
 /** Polar's fee on one payment of `cents`, in cents. */
 export const paymentFee = (cents: number) => (cents > 0 ? Math.round((cents * PAYMENT_FEE.percent) / 100 + PAYMENT_FEE.fixedCents) : 0)
+
+/**
+ * What Sayd pays today for these calls: Groq only on a paid plan, Workers AI only above the free Neurons each day.
+ * Shared by the dashboard and the backend's budget alert (backend/src/budget.ts).
+ */
+export function actualCost(rows: (Usage & { day: string })[], groqPlan: string): number {
+  let total = 0
+  const workersByDay = new Map<string, number>()
+  for (const r of rows) {
+    if (r.provider === 'groq') total += groqPlan === 'free' ? 0 : listCost(r)
+    else if (r.provider === 'workers-ai') workersByDay.set(r.day, (workersByDay.get(r.day) ?? 0) + listCost(r))
+    else total += listCost(r)
+  }
+  for (const dollars of workersByDay.values()) {
+    const neurons = dollars * NEURONS_PER_DOLLAR
+    total += Math.max(0, neurons - WORKERS_AI_FREE_NEURONS) / NEURONS_PER_DOLLAR
+  }
+  return total
+}
+
+/** The monthly AI budget: which figure it watches, and the share of it that sends the early warning. */
+export type BudgetBasis = 'paid' | 'actual' // at paid-plan prices, or what Sayd pays today
+export const BUDGET_WARN_PERCENT = 80

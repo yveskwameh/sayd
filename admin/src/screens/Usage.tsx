@@ -6,6 +6,9 @@ import { n } from '../ui/format'
 import { PlanPill } from './Users'
 import { FREE_WEEKLY_WORDS } from '../../shared/types'
 
+/** This week's AI cost, which is fractions of a cent per call: "$0.0042", "$0.31". */
+const aiUsd = (d: number) => (d === 0 ? '$0' : d < 0.01 ? `$${d.toFixed(4)}` : d < 1 ? `$${d.toFixed(3)}` : `$${d.toFixed(2)}`)
+
 export function UsagePage() {
   const { data: d, error } = useQuery({ queryKey: ['usage'], queryFn: api.usage, refetchInterval: 120_000 })
   const week = d?.weeks.at(-1)
@@ -79,7 +82,10 @@ export function UsagePage() {
       </div>
 
       <section className="card" style={{ marginTop: 14 }}>
-        <div className="lbl" style={{ marginBottom: 6 }}>Most cloud words this week</div>
+        <div className="ucard-row" style={{ marginBottom: 6 }}>
+          <span className="lbl">Most cloud words this week</span>
+          {d?.top.some((t) => t.aiCost !== null) && <span className="sub">AI cost at paid-plan prices</span>}
+        </div>
         {d && d.top.length === 0 && <div className="sub">Nobody has used cloud words this week yet.</div>}
         {d?.top.map((t, i) => {
           const max = d.top[0]?.words || 1
@@ -101,7 +107,10 @@ export function UsagePage() {
                   <b style={{ width: `${(t.words / max) * 100}%` }} />
                 </div>
               </div>
-              <span className="num" style={{ fontWeight: 600 }}>{n(t.words)}</span>
+              <div style={{ textAlign: 'right', flex: 'none' }}>
+                <div className="num" style={{ fontWeight: 600 }}>{n(t.words)}</div>
+                {t.aiCost !== null && <div className="sub num">{aiUsd(t.aiCost)} AI</div>}
+              </div>
             </div>
           )
         })}

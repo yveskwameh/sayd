@@ -4,8 +4,8 @@ import { isLocal } from './auth'
 import { nowSec } from './time'
 import { priceCol, revenue } from './revenue'
 import { samplePolar } from './samples'
-import { listCost, MODEL_PRICES, NEURONS_PER_DOLLAR, paymentFee, WORKERS_AI_FREE_NEURONS, type Usage } from '../shared/costs'
-import { LAUNCH_PRICES, type Finance, type FinanceModel, type FinancePerson, type PeopleSort, type Plan, type ServiceCost } from '../shared/types'
+import { actualCost, listCost, MODEL_PRICES, paymentFee, type Usage } from '../shared/costs'
+import { LAUNCH_PRICES, type PersonCost, type Finance, type FinanceModel, type FinancePerson, type PeopleSort, type Plan, type ServiceCost } from '../shared/types'
 
 // Finance tab: what Sayd earns this month, what it costs (AI per model and per person, services Yves pays for),
 // and what is left. AI calls are counted by the backend (ai_daily, ai_user_daily); prices are list prices from
@@ -23,22 +23,6 @@ function monthBounds(month: string | undefined) {
   const current = m === now.toISOString().slice(0, 7)
   const days = current ? now.getUTCDate() : daysInMonth
   return { month: m, first: `${m}-01`, last: `${m}-${String(daysInMonth).padStart(2, '0')}`, days, daysInMonth, current }
-}
-
-/** What Sayd pays today for these calls: Groq only on a paid plan, Workers AI only above the free Neurons each day. */
-function actualCost(rows: (Row & { day: string })[], groqPlan: string) {
-  let total = 0
-  const workersByDay = new Map<string, number>()
-  for (const r of rows) {
-    if (r.provider === 'groq') total += groqPlan === 'free' ? 0 : listCost(r)
-    else if (r.provider === 'workers-ai') workersByDay.set(r.day, (workersByDay.get(r.day) ?? 0) + listCost(r))
-    else total += listCost(r)
-  }
-  for (const dollars of workersByDay.values()) {
-    const neurons = dollars * NEURONS_PER_DOLLAR
-    total += Math.max(0, neurons - WORKERS_AI_FREE_NEURONS) / NEURONS_PER_DOLLAR
-  }
-  return total
 }
 
 const usageCols = `sum(requests) requests, sum(audio_seconds) audioSeconds, sum(billed_seconds) billedSeconds,
@@ -193,6 +177,18 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     people: { rows: filtered.slice(offset, offset + limit), total: filtered.length },
     canEdit: me.role === 'owner',
     webHook: { set: !!hook, ending: hook ? hook.slice(-4) : null },
+    budget: (() => {
+      const basis = setting('ai_budget_basis') === 'actual' ? 'actual' : 'paid'
+      const spent = basis === 'actual' ? aiActual : aiList
+      const [sentMonth, sentLevel] = (setting('ai_budget_alerted') ?? '').split(':')
+      return {
+        cents: Number(setting('ai_budget_cents')) || null,
+        basis,
+        spent,
+        projected: spent * scale,
+        alerted: sentMonth === b.month ? Number(sentLevel) || null : null,
+      } as Finance['budget']
+    })(),
   }
 }
 
@@ -246,6 +242,10 @@ export async function saveSetting(c: Context<App>) {
   const value = String(body.value ?? '').trim()
   if (body.key === 'groq_plan') {
     if (value !== 'free' && value !== 'developer') return c.json({ error: 'bad_request', message: 'Pick free or developer.' }, 400)
+  } else if (body.key === 'ai_budget_cents') {
+    if (value && !(/^\d+$/.test(value) && Number(value) >= 100 && Number(value) <= 10_000_000)) return c.json({ error: 'bad_request', message: 'Use a budget between $1 and $100,000.' }, 400)
+  } else if (body.key === 'ai_budget_basis') {
+    if (value !== 'paid' && value !== 'actual') return c.json({ error: 'bad_request', message: 'Pick paid-plan prices or what you pay.' }, 400)
   } else if (body.key === 'web_deploy_hook') {
     if (value && !HOOK.test(value)) return c.json({ error: 'bad_request', message: "That isn't a Cloudflare deploy hook link. It starts with https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/" }, 400)
   } else return c.json({ error: 'bad_request', message: 'Unknown setting.' }, 400)
@@ -255,6 +255,44 @@ export async function saveSetting(c: Context<App>) {
       .bind(body.key, value, nowSec(), c.get('me').email)
       .run()
   // The link itself is never written to the audit log.
-  await audit(c, 'setting.changed', body.key!, body.key === 'groq_plan' ? { value } : undefined)
+  // A new budget starts its alerts again for this month.
+  if (body.key === 'ai_budget_cents') await c.env.DB.prepare("DELETE FROM settings WHERE key = 'ai_budget_alerted'").run()
+  await audit(c, 'setting.changed', body.key!, body.key === 'web_deploy_hook' ? undefined : { value })
   return c.json({ ok: true })
+}
+
+// MARK: One person's cost (user page)
+
+export async function personCost(c: Context<App>, userId: string): Promise<PersonCost | undefined> {
+  const db = c.env.DB
+  const b = monthBounds(undefined)
+  const lastStart = new Date(Date.UTC(Number(b.month.slice(0, 4)), Number(b.month.slice(5)) - 2, 1)).toISOString().slice(0, 10)
+  const [rows, last, col] = await Promise.all([
+    db.prepare(`SELECT provider, model, kind, ${usageCols} FROM ai_user_daily WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY provider, model, kind`)
+      .bind(userId, b.first, b.last).all<Row>().catch(() => null),
+    db.prepare(`SELECT provider, model, kind, ${usageCols} FROM ai_user_daily WHERE user_id = ? AND day >= ? AND day < ? GROUP BY provider, model, kind`)
+      .bind(userId, lastStart, b.first).all<Row>().catch(() => null),
+    priceCol(db, 'u.'),
+  ])
+  const u = await db.prepare(`SELECT u.plan, u.billing, ${col} price FROM users u WHERE u.id = ?`).bind(userId).first<{ plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null }>()
+  if (!u) return undefined
+  const list = rows?.results ?? []
+  const models = list.map((r) => ({ label: MODEL_PRICES[`${r.provider}/${r.model}`]?.label ?? r.model, kind: r.kind, requests: r.requests, cost: listCost(r) })).sort((a, b) => b.cost - a.cost)
+  const aiCost = models.reduce((a, m) => a + m.cost, 0)
+  const yearly = u.billing === 'yearly'
+  const price = u.price ?? (yearly ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
+  const pays = u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
+  const fee = u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
+  return {
+    month: b.month,
+    aiCost,
+    requests: list.reduce((a, r) => a + r.requests, 0),
+    audioSeconds: list.reduce((a, r) => a + r.audioSeconds, 0),
+    tokens: list.reduce((a, r) => a + r.inputTokens + r.outputTokens, 0),
+    models,
+    paysCents: pays,
+    feeCents: fee,
+    profitCents: Math.round(pays - fee - aiCost * 100),
+    lastMonthAiCost: (last?.results ?? []).reduce((a, r) => a + listCost(r), 0),
+  }
 }

@@ -301,6 +301,37 @@ export function priceChangeEmail(env: Env, name: string, billing: "monthly" | "y
   };
 }
 
+/** To the owner (ALERTS_TO): this month's AI cost passed 80% or 100% of the budget set in the admin dashboard. */
+export function budgetAlertEmail(
+  env: Env,
+  a: { level: number; spent: number; budgetCents: number; projected: number; basis: "paid" | "actual"; month: string }
+): Email {
+  const usd = (d: number) => "$" + d.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const budget = dollars(a.budgetCents);
+  const monthName = new Date(`${a.month}-15T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+  const over = a.level >= 100;
+  const subject = over ? `Sayd's AI cost passed the ${budget} budget` : `Sayd's AI cost is at ${a.level}% of the ${budget} budget`;
+  const what = a.basis === "paid" ? "at paid-plan prices" : "of what Sayd pays today";
+  const lines = [
+    `The AI has cost ${usd(a.spent)} so far in ${monthName}, ${what}. The budget is ${budget}.`,
+    `At this pace the month ends at about ${usd(a.projected)}. The Finance tab shows which models and which people the cost comes from.`,
+  ];
+  const url = "https://admin.getsayd.xyz/money/costs";
+  return {
+    subject,
+    html: layout(env, {
+      title: subject,
+      preheader: `${usd(a.spent)} of ${budget} in ${monthName}.`,
+      fillers: [["hmm", -6, 6], ["so", 6, 8], ["okay", -3, 6]],
+      art: blocks([`${Math.min(999, Math.round((a.spent * 10000) / a.budgetCents))}%`, "of", "budget"], { size: 22 }),
+      heading: over ? "AI cost passed the budget" : `AI cost is at ${a.level}% of the budget`,
+      body: lines.join("<br><br>"),
+      button: { label: "Open Finance", url },
+    }),
+    text: plain([lines[0], "", lines[1], "", url]),
+  };
+}
+
 /** Up to 100 emails in one call to Resend's batch endpoint. Returns false if Resend refused them. */
 export async function sendBatch(env: Env, items: { to: string; mail: Email }[]): Promise<boolean> {
   if (!env.RESEND_API_KEY || items.length === 0) return false;

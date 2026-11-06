@@ -119,6 +119,8 @@ One-time setup:
 
 Migration 0009 adds token and billed-second counts to `ai_daily`, the same counts per person per day in `ai_user_daily` (deleted with the account, kept 400 days), `service_costs` (what Sayd pays for, edited in the dashboard) and `settings` (Groq plan, the website rebuild link). Only counts are kept, never audio or text. Costs are worked out in the dashboard from list prices in admin/shared/costs.ts.
 
+Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents` and `ai_budget_basis`: paid-plan prices or what Sayd pays today). The second cron (`47 * * * *`, hourly) runs `src/budget.ts`, which emails `ALERTS_TO` (wrangler.toml, hello@getsayd.xyz) once at 80% and once at 100% each month. It imports the prices from admin/shared/costs.ts, so a price change there alone goes out with the next backend deploy.
+
 ## Testing on your Mac (optional)
 
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.

@@ -4,8 +4,8 @@ import { Link, useCanGoBack, useParams, useRouter } from '@tanstack/react-router
 import { api } from '../api'
 import { Bars } from '../ui/charts'
 import { Icon } from '../ui/icons'
-import { ago, dayYear, initials, money, n, plural } from '../ui/format'
-import { FREE_WEEKLY_WORDS, type UserDetail } from '../../shared/types'
+import { ago, dayYear, initials, minutes, money, n, plural } from '../ui/format'
+import { FREE_WEEKLY_WORDS, type PersonCost, type UserDetail } from '../../shared/types'
 import { METHOD, PlanPill } from './Users'
 import { macName } from '../ui/macs'
 
@@ -65,6 +65,47 @@ function planFields(u: UserDetail) {
       </Field>
       <Field label="Status">{u.words >= FREE_WEEKLY_WORDS ? 'Private mode until Monday' : 'Under the limit'}</Field>
     </>
+  )
+}
+
+/** AI cost that is fractions of a cent per call: "$0.0042", "$0.31". */
+const aiUsd = (d: number) => (d === 0 ? '$0' : d < 0.01 ? `$${d.toFixed(4)}` : d < 1 ? `$${d.toFixed(3)}` : `$${d.toFixed(2)}`)
+
+/** What this person costs this month and what they bring in (Money access only). */
+function CostCard({ c, plan }: { c: PersonCost; plan: UserDetail['plan'] }) {
+  const month = new Date(`${c.month}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
+  return (
+    <section className="card">
+      <div className="ucard-row">
+        <h2 className="serif ucard-h" style={{ margin: 0 }}>Cost</h2>
+        <Link to="/money/costs" className="sub">{month}, at paid-plan prices</Link>
+      </div>
+      <div className="kv3" style={{ marginTop: 12 }}>
+        <Field label="AI so far">{aiUsd(c.aiCost)}</Field>
+        <Field label="Pays a month">{plan === 'founder' ? 'Paid once' : plan === 'pro' ? `${money(c.paysCents)}, ${money(c.feeCents)} fee` : '$0'}</Field>
+        <Field label="Profit this month">
+          <span className={c.profitCents < 0 ? 'neg' : ''}>{c.profitCents < 0 ? `-${money(-c.profitCents)}` : money(c.profitCents)}</span>
+        </Field>
+      </div>
+      {c.models.length > 0 ? (
+        <div style={{ marginTop: 8 }}>
+          {c.models.map((m) => (
+            <div key={m.label} className="lrow">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{m.label}</div>
+                <div className="sub">{m.kind === 'transcribe' ? 'Speech to text' : 'Writing'}, {plural(m.requests, 'call')}</div>
+              </div>
+              <span className="num" style={{ fontWeight: 600 }}>{aiUsd(m.cost)}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="sub" style={{ marginTop: 8 }}>No cloud AI used this month yet.</div>
+      )}
+      <div className="sub" style={{ fontSize: 12, marginTop: 8 }}>
+        {c.requests ? `${plural(c.requests, 'cloud call')}, ${minutes(c.audioSeconds)} of audio this month. ` : ''}Last month: {aiUsd(c.lastMonthAiCost)}.
+      </div>
+    </section>
   )
 }
 
@@ -149,6 +190,8 @@ export function UserPage() {
               <span>This week</span>
             </div>
           </section>
+
+          {u?.cost && <CostCard c={u.cost} plan={u.plan} />}
 
           <section className="card">
             <div className="ucard-row">

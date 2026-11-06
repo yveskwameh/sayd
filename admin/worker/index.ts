@@ -5,7 +5,7 @@ import { getTeam, invite, remove, resend, setAccess } from './team'
 import { emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { changePrice, getPricing } from './pricing'
-import { addService, getFinance, removeService, saveSetting, updateService } from './finance'
+import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
 import type { UserFilter } from '../shared/types'
@@ -93,7 +93,10 @@ api.get('/users', async (c) => {
 
 api.get('/users/:id', async (c) => {
   const user = await getUser(c.env, c.req.param('id'))
-  return user ? c.json(user) : c.json({ error: 'No such user' }, 404)
+  if (!user) return c.json({ error: 'No such user' }, 404)
+  // What this person costs, only for people who can see money.
+  if (c.get('me').access.includes('money')) user.cost = await personCost(c, user.id)
+  return c.json(user)
 })
 
 api.all('*', (c) => c.json({ error: 'Not found' }, 404))

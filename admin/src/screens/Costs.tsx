@@ -145,6 +145,92 @@ function GroqPlan({ d }: { d: Finance }) {
   )
 }
 
+function Budget({ d }: { d: Finance }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [amount, setAmount] = useState('')
+  const [basis, setBasis] = useState<'paid' | 'actual'>(d.budget.basis)
+  const cents = Math.round(Number(amount.replace(/[$,\s]/g, '')) * 100)
+  const valid = Number.isFinite(cents) && cents >= 100 && cents <= 10_000_000
+  const save = useMutation({
+    mutationFn: async (v: { cents: number | null; basis: 'paid' | 'actual' }) => {
+      await api.saveSetting('ai_budget_basis', v.basis)
+      await api.saveSetting('ai_budget_cents', v.cents === null ? '' : String(v.cents))
+    },
+    onSuccess: () => {
+      setEditing(false)
+      qc.invalidateQueries({ queryKey: ['finance'] })
+    },
+  })
+  const b = d.budget
+  const pct = b.cents ? (b.spent * 10000) / b.cents : 0
+  const tone = pct >= 100 ? 'bad' : pct >= 80 ? 'w' : ''
+  const what = b.basis === 'paid' ? 'at paid-plan prices' : 'of what you pay today'
+  return (
+    <section className="card" style={{ marginTop: 14 }}>
+      <div className="ucard-row">
+        <span className="lbl">Monthly AI budget</span>
+        {b.alerted && <span className={`pill ${b.alerted >= 100 ? 'bad' : 'lim'}`}>{b.alerted >= 100 ? 'Over budget, email sent' : `${b.alerted}% warning sent`}</span>}
+      </div>
+      {b.cents && !editing ? (
+        <>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '10px 0 8px', flexWrap: 'wrap' }}>
+            <span className="big">{usd(b.spent)}</span>
+            <span className="sub">of {money(b.cents)} {what}</span>
+          </div>
+          <div className="bar">
+            <b className={tone} style={{ width: `${Math.min(100, pct)}%` }} />
+          </div>
+          <div className="sub" style={{ marginTop: 8 }}>
+            {Math.round(pct)}% used, about {usd(b.projected)} by the end of the month. Sayd emails hello@getsayd.xyz at 80% and again at 100%.
+          </div>
+        </>
+      ) : !editing ? (
+        <p className="sub" style={{ marginTop: 6 }}>No budget yet. Set one and Sayd emails hello@getsayd.xyz when the month's AI cost reaches 80% of it, and again when it passes it.</p>
+      ) : null}
+      {editing ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid) save.mutate({ cents, basis })
+          }}
+          style={{ marginTop: 10 }}
+        >
+          <div className="svc-amount">
+            <label className="field">
+              <span className="lbl">Budget for a month</span>
+              <span className="money-in">
+                <span aria-hidden>$</span>
+                <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={b.cents ? String(b.cents / 100) : '20'} aria-label="Monthly budget in dollars" autoFocus />
+              </span>
+            </label>
+          </div>
+          <div className="lbl" style={{ marginBottom: 8 }}>Watch</div>
+          <div className="chips">
+            <button type="button" className={`chip${basis === 'paid' ? ' on' : ''}`} aria-pressed={basis === 'paid'} onClick={() => setBasis('paid')}>Cost at paid-plan prices</button>
+            <button type="button" className={`chip${basis === 'actual' ? ' on' : ''}`} aria-pressed={basis === 'actual'} onClick={() => setBasis('actual')}>What you pay today</button>
+          </div>
+          <div className="sub" style={{ fontSize: 12 }}>
+            {basis === 'paid' ? 'Useful while Groq is free: it tells you what the month would cost once you pay.' : 'Only money that actually leaves your account.'}
+          </div>
+          {save.error && <div className="signin-err" style={{ marginTop: 10 }}>{save.error.message}</div>}
+          <div className="price-acts">
+            <button className="btn pri" disabled={!valid || save.isPending}>{save.isPending ? 'Saving…' : 'Save budget'}</button>
+            <button type="button" className="btn" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        d.canEdit && (
+          <div className="price-acts">
+            <button className="btn" onClick={() => { setAmount(''); setBasis(b.basis); setEditing(true) }}>{b.cents ? 'Change budget' : 'Set a budget'}</button>
+            {b.cents && <button className="btn dng" onClick={() => save.mutate({ cents: null, basis: b.basis })} disabled={save.isPending}>Remove</button>}
+          </div>
+        )
+      )}
+    </section>
+  )
+}
+
 export function CostsPage() {
   const search = useSearch({ strict: false }) as CostsSearch
   const nav = useNavigate()
@@ -226,6 +312,8 @@ export function CostsPage() {
           )}
         </div>
       </div>
+
+      {d && <Budget d={d} />}
 
       <section className="card" style={{ marginTop: 14, padding: '14px 8px 4px' }}>
         <div className="lbl" style={{ padding: '0 10px 6px' }}>AI by model this month</div>
