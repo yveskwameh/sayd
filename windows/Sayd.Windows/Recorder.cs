@@ -15,10 +15,14 @@ internal sealed class Recorder
     private readonly object gate = new();
 
     public bool IsRecording => capture != null;
+    /// What the last recording got, for the test screen.
+    public string LastInfo { get; private set; } = "";
+    private int chunks;
 
     public void Start()
     {
         lock (gate) mono.Clear();
+        chunks = 0;
         capture = new WasapiCapture(); // default capture device, shared mode
         sourceRate = capture.WaveFormat.SampleRate;
         capture.DataAvailable += OnData;
@@ -28,6 +32,7 @@ internal sealed class Recorder
     private void OnData(object? sender, WaveInEventArgs e)
     {
         var f = capture!.WaveFormat;
+        chunks++;
         int ch = f.Channels;
         lock (gate)
         {
@@ -60,10 +65,12 @@ internal sealed class Recorder
         if (c == null) return null;
         c.StopRecording();
         c.DataAvailable -= OnData;
-        c.Dispose();
 
         float[] src;
         lock (gate) src = mono.ToArray();
+        var wf = c.WaveFormat;
+        LastInfo = $"{src.Length / (double)Math.Max(sourceRate, 1):0.00} s of audio in {chunks} chunks, {wf.Encoding} {wf.BitsPerSample}-bit {wf.Channels} ch {wf.SampleRate} Hz";
+        c.Dispose();
         if (src.Length == 0 || sourceRate <= 0) return null;
 
         // Linear resample to 16 kHz.

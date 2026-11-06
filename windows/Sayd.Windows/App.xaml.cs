@@ -19,6 +19,7 @@ public partial class App : Application
     private readonly Recorder recorder = new();
     private DispatcherQueue queue = null!;
     private bool busy;
+    private Stopwatch? pressedAt;
 
     public string Status { get; private set; } = "Starting";
     public string LastText { get; private set; } = "";
@@ -117,7 +118,7 @@ public partial class App : Application
     {
         if (busy || recorder.IsRecording) return;
         if (SaydApi.Token == null) { SetStatus("Sign in first, then hold Right Alt"); return; }
-        try { recorder.Start(); SetStatus("Listening..."); }
+        try { pressedAt = Stopwatch.StartNew(); recorder.Start(); SetStatus("Listening..."); }
         catch (Exception e) { SetStatus("Microphone: " + e.Message); }
     }
 
@@ -125,7 +126,8 @@ public partial class App : Application
     {
         if (!recorder.IsRecording) return;
         var wav = recorder.Stop();
-        if (wav == null) { SetStatus("Too short. Hold Right Alt while you talk"); return; }
+        double held = pressedAt?.Elapsed.TotalSeconds ?? 0;
+        if (wav == null) { SetStatus($"Too short. Key held {held:0.00} s, {recorder.LastInfo}"); return; }
         busy = true;
         SetStatus("Writing...");
         var watch = Stopwatch.StartNew();
