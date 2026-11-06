@@ -15,6 +15,12 @@ import type { UserFilter } from '../shared/types'
 
 const api = new Hono<App>().basePath('/api')
 
+// An unexpected error says what went wrong, so the screen can show it (signed-in people only reach these routes).
+api.onError((err, c) => {
+  console.log(JSON.stringify({ event: 'admin_error', path: c.req.path, message: String(err?.message ?? err).slice(0, 300) }))
+  return c.json({ error: 'server_error', message: `Something went wrong on the server: ${String(err?.message ?? err).slice(0, 200)}` }, 500)
+})
+
 api.use('*', async (c, next) => {
   await next()
   c.header('Cache-Control', 'no-store')
