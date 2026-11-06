@@ -317,5 +317,87 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("daily job skips price moves for people who stopped paying", row && row.done_at > 0, JSON.stringify(row));
 }
 
+// Phase 2: account actions from the dashboard, suspension, free Pro, alerts and the digest
+{
+  const act = (id, body) => call("POST", `/__dev/user-action/${id}`, { body });
+  const mk = async (e) => {
+    const st = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    const vr = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: st.json?.devCode } });
+    return { token: vr.json?.token, id: sqlRows(`SELECT id FROM users WHERE email = '${e}'`)[0]?.id };
+  };
+  const p = await mk(`phase2+${Date.now()}@example.com`);
+
+  // Give Pro for free, for a set time; never counted as income; ends on its date
+  const until = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const comp = await act(p.id, { action: "comp", until });
+  const me1 = await call("GET", "/v1/me", { token: p.token });
+  check("give Pro for free", comp.json?.ok && me1.json?.plan?.plan === "pro" && me1.json?.usage?.limit === null, JSON.stringify(comp.json));
+  check("free Pro isn't income (no subscription, comped)", sqlRows(`SELECT comped, subscription_id FROM users WHERE id = '${p.id}'`)[0]?.comped === 1);
+  check("free Pro refuses a past date", (await act(p.id, { action: "comp", until: 1000 })).json?.error === "Pick a date in the future.");
+  sql(`UPDATE users SET comp_until = 1000 WHERE id = '${p.id}'`);
+  await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check("free Pro ends on its date", sqlRows(`SELECT plan, comped FROM users WHERE id = '${p.id}'`)[0]?.plan === "free");
+  check("founders can't be given Pro", (sql(`UPDATE users SET plan = 'founder' WHERE id = '${p.id}'`), (await act(p.id, { action: "comp", until: null })).json?.error?.includes("Founding")));
+  sql(`UPDATE users SET plan = 'free' WHERE id = '${p.id}'`);
+
+  // This week's words: set, with before and after
+  sql(`INSERT INTO usage (user_id, week, words) VALUES ('${p.id}', '${me1.json.usage.week}', 3900) ON CONFLICT(user_id, week) DO UPDATE SET words = 3900`);
+  const w = await act(p.id, { action: "words", words: 0 });
+  check("reset this week's words", w.json?.detail?.before === 3900 && w.json?.detail?.after === 0, JSON.stringify(w.json));
+
+  // Suspend: the cloud says no, the account still works
+  check("suspend", (await act(p.id, { action: "suspend" })).json?.ok === true);
+  const chat = await call("POST", "/v1/chat", { token: p.token, body: { instructions: "x", prompt: "y" } });
+  check("suspended accounts can't use the cloud", chat.status === 403 && chat.json?.error === "suspended", JSON.stringify(chat.json));
+  const me2 = await call("GET", "/v1/me", { token: p.token });
+  check("suspended accounts still sign in and see their plan", me2.status === 200 && me2.json?.suspended === true);
+  check("unsuspend", (await act(p.id, { action: "unsuspend" })).json?.ok === true && (await call("GET", "/v1/me", { token: p.token })).json?.suspended === false);
+
+  // Edit: name, then email (signs them out so the new email is confirmed by signing in)
+  check("edit name", (await act(p.id, { action: "edit", name: "  Ada   Obi " })).json?.detail?.name?.to === "Ada Obi");
+  check("edit refuses an email already in use", (await act(p.id, { action: "edit", email })).json?.error?.includes("already uses"));
+  const newEmail = `phase2new+${Date.now()}@example.com`;
+  const ed = await act(p.id, { action: "edit", email: newEmail.toUpperCase() });
+  check("edit email", ed.json?.detail?.email?.to === newEmail, JSON.stringify(ed.json));
+  check("changing the email signs them out", (await call("GET", "/v1/me", { token: p.token })).status === 401);
+  const again2 = await mk(newEmail);
+  check("they sign in with the new email to the same account", again2.id === p.id);
+
+  // Sign out everywhere
+  const so = await act(p.id, { action: "signout" });
+  check("sign out everywhere", so.json?.detail?.sessions >= 1 && (await call("GET", "/v1/me", { token: again2.token })).status === 401, JSON.stringify(so.json));
+
+  // Delete from the dashboard: same path as the app's Delete account
+  const dl = await act(p.id, { action: "delete" });
+  check("delete from the dashboard", dl.json?.ok && sqlRows(`SELECT COUNT(*) n FROM users WHERE id = '${p.id}'`)[0]?.n === 0, JSON.stringify(dl.json));
+  check("actions on a deleted account say so", (await act(p.id, { action: "signout" })).json?.error === "This account no longer exists.");
+
+  // Alerts: errors in the last 15 minutes, a bad webhook, and the digest (no email or push set up locally, but each is logged)
+  sql(`DELETE FROM alerts_log`);
+  sql(`DELETE FROM settings WHERE key IN ('alerts_off', 'digest_sent', 'digest_hour_utc')`);
+  const lastBucket = Math.floor(Date.now() / 1000 / 900) - 1;
+  sql(`INSERT OR REPLACE INTO request_buckets (bucket, requests, errors) VALUES (${lastBucket}, 40, 5)`);
+  sql(`INSERT INTO settings (key, value, updated_at) VALUES ('digest_hour_utc', '0', 0)`);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  await new Promise((r) => setTimeout(r, 2500));
+  const kinds = sqlRows(`SELECT kind, title FROM alerts_log ORDER BY id`);
+  check("error alert when more than 2% of requests fail", kinds.some((k) => k.kind === "errors" && k.title.startsWith("13%")), JSON.stringify(kinds));
+  check("daily digest goes out once it's time", kinds.some((k) => k.kind === "digest"), JSON.stringify(kinds));
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  await new Promise((r) => setTimeout(r, 2500));
+  check("the same alert and digest aren't sent twice", sqlRows(`SELECT COUNT(*) n FROM alerts_log`)[0]?.n === kinds.length);
+  sql(`INSERT INTO settings (key, value, updated_at) VALUES ('alerts_off', 'webhook', 0)`);
+  await call("POST", "/v1/polar/webhook", { raw: "{}", headers: { "webhook-id": "x", "webhook-timestamp": "1", "webhook-signature": "v1,bad" } });
+  await new Promise((r) => setTimeout(r, 800));
+  check("an alert switched off isn't sent", sqlRows(`SELECT COUNT(*) n FROM alerts_log WHERE kind = 'webhook'`)[0]?.n === 0);
+  sql(`DELETE FROM settings WHERE key = 'alerts_off'`);
+  await call("POST", "/v1/polar/webhook", { raw: "{}", headers: { "webhook-id": "x", "webhook-timestamp": "1", "webhook-signature": "v1,bad" } });
+  await new Promise((r) => setTimeout(r, 800));
+  check("a webhook with a bad signature raises an alert", sqlRows(`SELECT COUNT(*) n FROM alerts_log WHERE kind = 'webhook'`)[0]?.n === 1);
+  sql(`DELETE FROM request_buckets`);
+  sql(`DELETE FROM settings WHERE key IN ('digest_sent', 'digest_hour_utc')`);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

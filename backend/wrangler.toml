@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # Clean up old word-count rows, expired codes and expired sessions once a day.
 [triggers]
-crons = ["17 3 * * *", "47 * * * *"]   # daily jobs at 03:17 UTC; the AI budget check every hour
+crons = ["17 3 * * *", "*/15 * * * *"]   # daily jobs at 03:17 UTC; the AI budget and alert checks (and the morning digest) every 15 minutes
 
 [[d1_databases]]
 binding = "DB"

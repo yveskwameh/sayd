@@ -52,6 +52,9 @@ export type UserRow = {
   priceCents: number | null // Pro: what they pay each period; founders: what they paid
   isTest: boolean // a test account: no income, not counted as paying
   paying: boolean // not a test account, and for Pro a Polar subscription on record
+  suspended: boolean // cloud paused from the dashboard
+  comped: boolean // Pro given for free from the dashboard (never income)
+  compUntil: number | null // when that free Pro ends (null with comped = for good)
 }
 
 export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week' | 'test'
@@ -81,6 +84,49 @@ export type UserDetail = UserRow & {
   appVersion: string | null // from the most recently used sign-in
   sessions: { createdAt: number; lastUsedAt: number; expiresAt: number; appVersion: string | null; device: string | null }[]
   weeks: { week: string; words: number }[] // oldest first, 12 weeks
+  suspendedAt: number | null
+  history: UserEvent[] // what the team did to this account, newest first
+}
+
+/** One entry of a person's history from the audit log: who did what, and why. */
+export type UserEvent = { action: string; actor: string; reason: string | null; detail: Record<string, unknown>; createdAt: number }
+
+/** Actions on an account (owners only). Each needs a reason, which goes into the audit log. */
+export type UserActionRequest =
+  | { action: 'comp'; until: number | null; reason: string }
+  | { action: 'uncomp'; reason: string }
+  | { action: 'words'; words: number; reason: string }
+  | { action: 'edit'; name?: string; email?: string; reason: string }
+  | { action: 'signout'; reason: string }
+  | { action: 'suspend'; reason: string }
+  | { action: 'unsuspend'; reason: string }
+  | { action: 'delete'; reason: string; confirm: string }
+
+// MARK: Alerts (email and phone push)
+
+export const ALERT_KINDS = ['capacity', 'errors', 'health', 'webhook', 'bounces', 'refunds', 'digest'] as const
+export type AlertKind = (typeof ALERT_KINDS)[number]
+export const ALERT_INFO: Record<AlertKind, { name: string; when: string }> = {
+  capacity: { name: 'AI capacity running low', when: "A free daily AI limit (Groq or Workers AI) passes 80%, and again at 100%." },
+  errors: { name: 'Backend errors', when: 'More than 2% of cloud requests fail in 15 minutes.' },
+  health: { name: 'Server down', when: "The server doesn't answer 3 checks in a row (one every 5 minutes), and when it's back." },
+  webhook: { name: 'Payment webhook failing', when: 'A Polar webhook fails its signature check or errors, so someone may have paid without getting Pro.' },
+  bounces: { name: 'Sign-in emails bouncing', when: 'More than 5% of sign-in code emails bounce in an hour.' },
+  refunds: { name: 'Refunds', when: 'Any refund, with the amount and the product.' },
+  digest: { name: 'Daily digest', when: 'Every morning: sign-ups, new Pro and founders, MRR, cancellations and the busiest AI limit yesterday.' },
+}
+
+export type AlertDevice = { endpoint: string; label: string | null; createdAt: number; lastOkAt: number | null; mine: boolean }
+export type AlertLogEntry = { kind: string; title: string; body: string; emailed: boolean; pushed: number; createdAt: number }
+
+export type Alerts = {
+  emailTo: string | null
+  vapidPublicKey: string
+  on: Record<AlertKind, boolean>
+  digestHourUtc: number
+  devices: AlertDevice[]
+  log: AlertLogEntry[]
+  budgetSet: boolean
 }
 
 // The dashboard's sections. Owners see all of them; a team member sees only the ones they were given.

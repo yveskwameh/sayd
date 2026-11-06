@@ -119,7 +119,7 @@ One-time setup:
 
 Migration 0009 adds token and billed-second counts to `ai_daily`, the same counts per person per day in `ai_user_daily` (deleted with the account, kept 400 days), `service_costs` (what Sayd pays for, edited in the dashboard) and `settings` (Groq plan, the website rebuild link). Only counts are kept, never audio or text. Costs are worked out in the dashboard from list prices in admin/shared/costs.ts.
 
-Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents` and `ai_budget_basis`: paid-plan prices or what Sayd pays today). The second cron (`47 * * * *`, hourly) runs `src/budget.ts`, which emails `ALERTS_TO` (wrangler.toml, hello@getsayd.xyz) once at 80% and once at 100% each month. It imports the prices from admin/shared/costs.ts, so a price change there alone goes out with the next backend deploy.
+Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents` and `ai_budget_basis`: paid-plan prices or what Sayd pays today). The second cron (`*/15 * * * *`, every 15 minutes) runs `src/budget.ts`, which emails `ALERTS_TO` (wrangler.toml, hello@getsayd.xyz) once at 80% and once at 100% each month. It imports the prices from admin/shared/costs.ts, so a price change there alone goes out with the next backend deploy.
 
 ## Testing on your Mac (optional)
 
@@ -135,3 +135,13 @@ Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents`
 - The logs only hold timings, status codes, the model name and the plan.
 - The database holds email addresses, names, plans, hashed session tokens, hashed sign-in codes and word counts.
 - For the admin dashboard (migration 0006): each sign-in's Sayd version and Mac model with its macOS version (never the Mac's own name), the rate limits Groq reports, AI calls per day (count, failures, speed, seconds of audio) and a daily count of users and plans. No audio, no text.
+
+## Alerts, the daily digest and account actions (admin dashboard phase 2)
+
+Nothing to set up by hand. Migration 0011 runs with the deploy.
+
+- **Alerts** go to `ALERTS_TO` by email and, as web push, to every device where an owner turned on notifications in the dashboard (Alerts, Turn on for this device). On iPhone the dashboard must be added to the Home Screen first. The push keys (VAPID) are made by the dashboard the first time Alerts opens and kept in D1 settings (`vapid_public`, `vapid_private`); they only allow sending notifications to the saved devices.
+- **Checks** run every 15 minutes (`*/15 * * * *`, `src/alerts.ts`): AI capacity (a Groq or Workers AI free daily limit past 80% and 100%), backend errors (more than 2% of cloud requests failing in 15 minutes, at least 3), sign-in emails bouncing (more than 5% in an hour, at least 2). A Polar webhook with a bad signature or an error, and every refund, alert straight away. The dashboard Worker checks `/health` every 5 minutes and alerts after 3 failures in a row, and again when the server is back.
+- **Daily digest**: once a day after `digest_hour_utc` (default 8, 9am in Lagos), with yesterday's sign-ups, plan changes (`plan_events`), MRR, people active, cloud requests and the busiest free AI limit.
+- Owners switch each alert on or off (settings `alerts_off`) and set the digest time in the dashboard. Every alert sent is in `alerts_log` (kept 90 days).
+- **Account actions** (`src/useradmin.ts`, through AdminRPC.userAction): give Pro for free (`comped`, `comp_until`; ends by itself in the daily job), set this week's words, edit name or email (a new email signs the person out and emails both addresses), sign out everywhere, suspend (`suspended_at`: /v1/transcribe and /v1/chat answer 403 `suspended`, private dictation on the Mac keeps working), delete (the same path as the app's Delete account). The dashboard asks for a reason and writes each action to `admin_audit`; those records are deleted after 2 years.

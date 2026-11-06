@@ -12,6 +12,10 @@ export type Env = {
     emails(limit: number, after?: string): Promise<{ emails: SentEmail[]; hasMore: boolean }>
     setPrice(key: string, cents: number, by: string): Promise<PriceChangeResult | { error: string }>
     syncFounders(): Promise<FounderCheck | { error: string }>
+    userAction(id: string, a: Record<string, unknown>): Promise<{ ok: true; email: string; detail: Record<string, unknown> } | { error: string }>
+    alertsTo(): Promise<string | null>
+    testAlert(what: 'alert' | 'digest'): Promise<boolean>
+    healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean>
   }
   ADMIN_EMAILS: string // the owners: full access, sign in with an email code
   BACKEND_URL: string

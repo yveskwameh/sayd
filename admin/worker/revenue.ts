@@ -37,6 +37,17 @@ export async function testCol(db: D1Database, table = ''): Promise<string> {
   return hasTest ? `${table}is_test` : '0'
 }
 
+/** "suspended_at", "comped", "comp_until" when the database has them (backend migration 0011), otherwise NULL and 0. */
+let hasPhase2: boolean | undefined
+export async function phase2Cols(db: D1Database, table = ''): Promise<{ suspended: string; comped: string; compUntil: string }> {
+  if (hasPhase2 === undefined) hasPhase2 = await db.prepare('SELECT suspended_at, comped, comp_until FROM users LIMIT 0').run().then(() => true, () => false)
+  if (!hasPhase2) {
+    hasPhase2 = undefined
+    return { suspended: 'NULL', comped: '0', compUntil: 'NULL' }
+  }
+  return { suspended: `${table}suspended_at`, comped: `${table}comped`, compUntil: `${table}comp_until` }
+}
+
 /** SQL for "this person pays": not a test account, and Pro only with a Polar subscription. `t` is the table prefix. */
 export const payingSql = (test: string, t = '') =>
   test === '0'

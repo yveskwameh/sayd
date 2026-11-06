@@ -26,6 +26,16 @@ import {
   Tag01Icon,
   Clock01Icon,
   PlusSignIcon,
+  Notification01Icon,
+  PauseIcon,
+  PlayIcon,
+  Edit02Icon,
+  Logout03Icon,
+  RotateLeft01Icon,
+  GiftIcon,
+  SmartPhone01Icon,
+  ComputerIcon,
+  UserRemove01Icon,
 } from '@hugeicons/core-free-icons'
 
 // Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
@@ -56,6 +66,16 @@ const ICONS = {
   tag: Tag01Icon,
   clock: Clock01Icon,
   plus: PlusSignIcon,
+  bell: Notification01Icon,
+  pause: PauseIcon,
+  play: PlayIcon,
+  edit: Edit02Icon,
+  signout: Logout03Icon,
+  reset: RotateLeft01Icon,
+  gift: GiftIcon,
+  phone: SmartPhone01Icon,
+  computer: ComputerIcon,
+  remove: UserRemove01Icon,
 }
 
 export type IconName = keyof typeof ICONS

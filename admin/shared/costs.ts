@@ -63,3 +63,39 @@ export function actualCost(rows: (Usage & { day: string })[], groqPlan: string):
 /** The monthly AI budget: which figure it watches, and the share of it that sends the early warning. */
 export type BudgetBasis = 'paid' | 'actual' // at paid-plan prices, or what Sayd pays today
 export const BUDGET_WARN_PERCENT = 80
+
+/** Groq's free plan, one shared ceiling for all of Sayd (console.groq.com/docs/rate-limits, checked 6 Nov 2026). */
+export const GROQ_FREE = { whisperRequests: 2_000, whisperAudioSeconds: 28_800, chatRequests: 1_000, chatTokens: 200_000 }
+
+export type CapacityUse = { name: string; pct: number; used: number; limit: number; unit: 'requests' | 'seconds' | 'tokens' | 'neurons' }
+
+/**
+ * How much of each free daily allowance one UTC day used, from Sayd's own AI counts (ai_daily rows of that day).
+ * Groq only counts while Sayd is on Groq's free plan. Used by the capacity alert and the daily digest.
+ */
+export function capacityUse(rows: (Usage & { requests: number })[], groqPlan: string): CapacityUse[] {
+  const out: CapacityUse[] = []
+  if (groqPlan === 'free') {
+    const groq = rows.filter((r) => r.provider === 'groq')
+    for (const model of new Set(groq.map((r) => r.model))) {
+      const m = groq.filter((r) => r.model === model)
+      const label = MODEL_PRICES[`groq/${model}`]?.label.replace(' (Groq)', '') ?? model
+      const requests = m.reduce((a, r) => a + r.requests, 0)
+      if (m[0].kind === 'transcribe') {
+        const audio = m.reduce((a, r) => a + Math.max(r.billedSeconds, r.audioSeconds), 0)
+        out.push({ name: `${label} requests`, pct: (requests * 100) / GROQ_FREE.whisperRequests, used: requests, limit: GROQ_FREE.whisperRequests, unit: 'requests' })
+        out.push({ name: `${label} audio`, pct: (audio * 100) / GROQ_FREE.whisperAudioSeconds, used: audio, limit: GROQ_FREE.whisperAudioSeconds, unit: 'seconds' })
+      } else {
+        const tokens = m.reduce((a, r) => a + r.inputTokens + r.outputTokens, 0)
+        out.push({ name: `${label} requests`, pct: (requests * 100) / GROQ_FREE.chatRequests, used: requests, limit: GROQ_FREE.chatRequests, unit: 'requests' })
+        out.push({ name: `${label} tokens`, pct: (tokens * 100) / GROQ_FREE.chatTokens, used: tokens, limit: GROQ_FREE.chatTokens, unit: 'tokens' })
+      }
+    }
+  }
+  const workers = rows.filter((r) => r.provider === 'workers-ai')
+  if (workers.length) {
+    const neurons = Math.round(workers.reduce((a, r) => a + listCost(r), 0) * NEURONS_PER_DOLLAR)
+    out.push({ name: 'Workers AI', pct: (neurons * 100) / WORKERS_AI_FREE_NEURONS, used: neurons, limit: WORKERS_AI_FREE_NEURONS, unit: 'neurons' })
+  }
+  return out.sort((a, b) => b.pct - a.pct)
+}

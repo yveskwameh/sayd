@@ -73,4 +73,19 @@ out.append("INSERT OR IGNORE INTO ai_user_daily VALUES (date('now'),'u00002','gr
 # Founders checked against Polar: all but two have a paid order (one test, one set by hand).
 out.append("UPDATE users SET founder_order_id = 'ord_' || id WHERE plan = 'founder' AND id NOT IN ('u00003', (SELECT id FROM users WHERE plan = 'founder' AND id <> 'u00003' ORDER BY created_at DESC LIMIT 1));")
 out.append("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('founder_orders_checked_at', strftime('%s','now') - 5400, 0);")
+# Phase 2: a comped and a suspended person, their history, and some sent alerts.
+out.append("DELETE FROM alerts_log; DELETE FROM push_subscriptions; DELETE FROM admin_audit WHERE action LIKE 'user.%' OR action LIKE 'alerts.%';")
+out.append("UPDATE users SET plan = 'pro', billing = NULL, comped = 1, comp_until = strftime('%s','now') + 86400 * 61, subscription_id = NULL WHERE id = 'u00010';")
+out.append("UPDATE users SET suspended_at = strftime('%s','now') - 86400 * 2 WHERE id = 'u00011';")
+out.append("INSERT INTO admin_audit (actor, action, target, detail, created_at) SELECT 'kvonsaata@gmail.com', 'user.comp', email, '{\"userId\":\"u00010\",\"reason\":\"Beta tester, thanks for the bug reports\",\"until\":' || (strftime('%s','now') + 86400 * 61) || '}', strftime('%s','now') - 86400 * 3 FROM users WHERE id = 'u00010';")
+out.append("INSERT INTO admin_audit (actor, action, target, detail, created_at) SELECT 'kvonsaata@gmail.com', 'user.suspend', email, '{\"userId\":\"u00011\",\"reason\":\"Shared account used on 9 Macs\"}', strftime('%s','now') - 86400 * 2 FROM users WHERE id = 'u00011';")
+out.append("INSERT INTO admin_audit (actor, action, target, detail, created_at) SELECT 'kvonsaata@gmail.com', 'user.words', email, '{\"userId\":\"u00011\",\"reason\":\"Hit the limit because of the double count bug\",\"before\":3980,\"after\":0}', strftime('%s','now') - 86400 * 5 FROM users WHERE id = 'u00011';")
+for i, (kind, title, body, em, pu, ago) in enumerate([
+    ('digest', 'Sayd yesterday: 14 sign-ups, 2 new Pro', '14 sign-ups, 2 new Pro. MRR $318. Busiest AI limit 41%.', 1, 1, 3600 * 5),
+    ('capacity', "Whisper turbo audio at 82% of today''s free limit", 'Today Sayd used 6.6 of 8 hours of audio on the free plan.', 1, 1, 3600 * 30),
+    ('refunds', 'Refund: $6', '$6 was refunded for Sayd Pro Monthly (ada@example.com).', 1, 1, 3600 * 52),
+    ('errors', '6% of cloud requests failed', '9 of 150 cloud requests failed in the last 15 minutes.', 1, 0, 3600 * 75),
+]):
+    out.append(f"INSERT INTO alerts_log (kind, dedupe, title, body, emailed, pushed, created_at) VALUES ('{kind}', '{i}', '{title}', '{body}', {em}, {pu}, strftime('%s','now') - {ago});")
+out.append("INSERT INTO push_subscriptions (endpoint, p256dh, auth, member_email, label, created_at, last_ok_at) VALUES ('https://web.push.apple.com/sample-iphone', 'x', 'y', 'kvonsaata@gmail.com', 'iPhone, home screen app', strftime('%s','now') - 86400 * 2, strftime('%s','now') - 3600 * 5);")
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

@@ -19,6 +19,7 @@ import { SignIn } from './screens/SignIn'
 import { ChoosePassword } from './screens/Password'
 import { Account } from './screens/Account'
 import { TeamPage } from './screens/Team'
+import { AlertsPage } from './screens/Alerts'
 import { api, MUST_CHANGE_PASSWORD, SIGNED_OUT } from './api'
 import { MeContext } from './me'
 import './styles.css'
@@ -43,6 +44,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/more', component: More }),
   createRoute({ getParentRoute: () => root, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => root, path: '/team', component: () => <Guard owner><TeamPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/alerts', component: () => <Guard owner><AlertsPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/money', component: () => <Guard section="money"><MoneyPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/money/pricing', component: () => <Guard section="money"><PricingPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/pricing', component: () => <Navigate to="/money/pricing" replace /> }),

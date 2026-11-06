@@ -30,6 +30,8 @@ export default defineConfig({
         // The API is never cached: numbers must always be live.
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Alert notifications: the push and notification-click handlers (public/push-sw.js).
+        importScripts: ['/push-sw.js'],
       },
     }),
   ],

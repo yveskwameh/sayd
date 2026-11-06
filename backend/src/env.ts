@@ -59,6 +59,9 @@ export type User = {
   is_test?: number;                  // 1 = test account: no income in the dashboard, no public founding place
   founder_order_id?: string | null;  // the Polar order of a founding purchase
   price_cents?: number | null;       // Pro: what they pay each period; founders: what they paid once (from Polar)
+  suspended_at?: number | null;      // paused from the admin dashboard: no cloud, private dictation still works
+  comped?: number;                   // 1 = Pro given for free from the admin dashboard (never counted as income)
+  comp_until?: number | null;        // when that free Pro ends (NULL = for good)
 };
 
 export type Variables = { user: User; tokenHash: string };

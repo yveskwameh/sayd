@@ -1,4 +1,4 @@
-import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -44,6 +44,14 @@ export const api = {
     get<UsersPage>('/users', { filter, q, limit: String(limit), offset: String(offset) }),
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
   setTestAccount: (id: string, on: boolean) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/test`, { on }),
+  userAction: (id: string, a: UserActionRequest) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/action`, a),
+
+  alerts: () => get<Alerts>('/alerts'),
+  setAlert: (kind: AlertKind, on: boolean) => send<{ ok: boolean }>('POST', '/alerts/settings', { kind, on }),
+  setDigestHour: (digestHourUtc: number) => send<{ ok: boolean }>('POST', '/alerts/settings', { digestHourUtc }),
+  addDevice: (sub: PushSubscriptionJSON, label: string) => send<{ ok: boolean }>('POST', '/alerts/devices', { ...sub, label }),
+  removeDevice: (endpoint: string) => send<{ ok: boolean }>('DELETE', '/alerts/devices', { endpoint }),
+  testAlert: (what: 'push' | 'alert' | 'digest') => send<{ sent: number }>('POST', '/alerts/test', { what }),
 
   pricing: () => get<Pricing>('/pricing'),
   checkFounders: () => send<FounderCheck>('POST', '/founders/check'),

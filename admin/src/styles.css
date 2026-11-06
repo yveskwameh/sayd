@@ -336,3 +336,48 @@ tbody.static tr:hover { background: none }
 .test-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
 .check-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0 }
 .check-row > div { flex: 1 1 220px; min-width: 0 }
+
+/* Phase 2: account actions (User page) */
+.pill.comp { background: var(--accent-soft); color: var(--accent-text); border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); padding: 2px 8px }
+.act-panel { animation: act-in .22s ease-out }
+@keyframes act-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.act-head { display: flex; align-items: center; gap: 12px }
+.act-head h3 { font-size: 20px; margin: 0; min-width: 0 }
+.lrow-ic.dng { background: var(--bad-soft); color: var(--bad) }
+.act-points { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px }
+.act-points li { position: relative; padding-left: 16px; color: var(--muted); font-size: 13.5px; line-height: 1.5 }
+.act-points li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--faint) }
+.field textarea { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45; outline: 0; width: 100%; resize: vertical; min-height: 64px }
+.field textarea:focus { border-color: var(--muted) }
+.btn.dng-fill { background: var(--bad); color: var(--bg); border-color: var(--bad) }
+.btn.dng-fill:hover { background: var(--bad); opacity: .9 }
+.btn.dng-fill:disabled:hover { background: var(--bad) }
+.ok-note { display: flex; align-items: center; gap: 8px; background: var(--accent-soft); color: var(--accent-text); border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600; margin-bottom: 12px; animation: act-in .22s ease-out }
+.price-acts .btn { max-width: 100% }
+.price-acts .btn.pri, .price-acts .btn.dng-fill { white-space: normal; text-align: center }
+
+/* Alerts screen */
+.switch { position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--track); border: 1px solid var(--line); flex: none; transition: background .18s, border-color .18s; padding: 0 }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .2s cubic-bezier(.3,.7,.4,1) }
+.switch.on { background: var(--accent); border-color: var(--accent) }
+.switch.on::after { transform: translateX(18px) }
+.switch:disabled { opacity: .5 }
+.al-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line) }
+.al-row:first-of-type { border-top: 0 }
+.al-row > div { flex: 1; min-width: 0 }
+.al-row .t { font-weight: 600 }
+.chan { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px }
+.chan + .chan { margin-top: 10px }
+.chan > div { flex: 1; min-width: 0 }
+.chan .acts-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px }
+.ok-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: 1px }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-top: 10px }
+.stepper button { width: 36px; height: 32px; display: grid; place-items: center; color: var(--muted); background: var(--card) }
+.stepper button:hover { background: var(--soft); color: var(--ink) }
+.stepper span { min-width: 92px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px }
+.log-row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line) }
+.log-row:first-child { border-top: 0 }
+.log-row > div { flex: 1; min-width: 0 }
+.al-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start }
+@media (max-width: 1100px) { .al-cols { grid-template-columns: minmax(0, 1fr) } }
+.inline-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line) }

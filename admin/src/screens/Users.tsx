@@ -27,6 +27,16 @@ export function TestPill() {
   return <span className="pill test" title="Test account: not counted as paying">Test</span>
 }
 
+/** Comped and Suspended, after the plan pill in the list and on the user page. */
+export function StatePills({ u }: { u: Pick<UserRow, 'comped' | 'suspended'> }) {
+  return (
+    <>
+      {u.comped && <span className="pill comp" title="Pro given for free from the dashboard">Comped</span>}
+      {u.suspended && <span className="pill bad" title="Cloud paused from the dashboard">Suspended</span>}
+    </>
+  )
+}
+
 export function PlanPill({ u }: { u: Pick<UserRow, 'plan' | 'founderSeat'> }) {
   if (u.plan === 'pro')
     return (
@@ -152,7 +162,7 @@ export function Users() {
                             </div>
                           </div>
                         </td>
-                        <td>{data && (<span style={{ display: 'inline-flex', gap: 6 }}><PlanPill u={u} />{u.isTest && <TestPill />}</span>)}</td>
+                        <td>{data && (<span style={{ display: 'inline-flex', gap: 6 }}><PlanPill u={u} />{u.isTest && <TestPill />}<StatePills u={u} /></span>)}</td>
                         <td className="sub hide-c">{METHOD[u.method] ?? u.method}</td>
                         <td>{data && <Words u={u} />}</td>
                         <td className="sub hide-c">{data ? day(u.createdAt) : ''}</td>
@@ -172,6 +182,7 @@ export function Users() {
                           <b style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name || u.email.split('@')[0]}</b>
                           <PlanPill u={u} />
                           {u.isTest && <TestPill />}
+                          <StatePills u={u} />
                         </div>
                         <div className="sub" style={{ marginTop: 2 }}>
                           {n(u.words)} words this week · {ago(u.lastSeen)}
@@ -240,5 +251,5 @@ function Pager({ page, pages, total, shown, busy, goTo }: { page: number; pages:
 
 const skeletonRows: UserRow[] = Array.from({ length: 8 }, (_, i) => ({
   id: `sk${i}`, name: 'Loading name', email: 'loading@example.com', method: '', plan: 'free', billing: null, founderSeat: null,
-  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null, priceCents: null, isTest: false, paying: false,
+  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null, priceCents: null, isTest: false, paying: false, suspended: false, comped: false, compUntil: null,
 }))

@@ -6,12 +6,13 @@ import { checkFounders, emails, founders, infrastructure, money, usage } from '.
 import { getOverview } from './overview'
 import { changePrice, getPricing } from './pricing'
 import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
-import { getUser, listUsers, setTestAccount } from './users'
+import { getUser, listUsers, runUserAction, setTestAccount } from './users'
+import { addDevice, getAlerts, healthCheck, removeDevice, saveAlertSetting, testAlert } from './alerts'
 import { nowSec, parseTz, weekStart } from './time'
-import type { UserFilter } from '../shared/types'
+import type { UserActionRequest, UserFilter } from '../shared/types'
 
 // sayd-admin: serves the dashboard (static assets, single-page app) and its API under /api.
-// Phase 1 is read-only, apart from the team and prices (owners only, each change written to admin_audit).
+// Owners change the team, prices, costs, accounts and alerts; every change is written to admin_audit.
 
 const api = new Hono<App>().basePath('/api')
 
@@ -112,11 +113,27 @@ api.post('/users/:id/test', ownerOnly, async (c) => {
   if (typeof on !== 'boolean') return c.json({ error: 'bad_request', message: 'Say on or off.' }, 400)
   const user = await setTestAccount(c.env, c.req.param('id'), on)
   if (!user) return c.json({ error: 'No such user' }, 404)
-  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, NULL, ?)')
-    .bind(c.get('me').email, on ? 'user.marked_test' : 'user.unmarked_test', user.email, nowSec())
+  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(c.get('me').email, on ? 'user.marked_test' : 'user.unmarked_test', user.email, JSON.stringify({ userId: c.req.param('id') }), nowSec())
     .run()
   return c.json({ ok: true })
 })
+
+// Owners only: give Pro, set this week's words, edit, sign out everywhere, suspend, delete. Each needs a reason.
+api.post('/users/:id/action', ownerOnly, async (c) => {
+  const body = await c.req.json<UserActionRequest>().catch(() => null)
+  if (!body || typeof body !== 'object') return c.json({ error: 'bad_request', message: 'Say which action.' }, 400)
+  const res = await runUserAction(c.env, c.get('me').email, c.req.param('id'), body)
+  if ('error' in res) return c.json({ error: 'refused', message: res.error }, (res.status ?? 400) as 400)
+  return c.json(res)
+})
+
+// Alerts (owners only): which are on, the digest hour, devices for push, a test.
+api.get('/alerts', ownerOnly, async (c) => c.json(await getAlerts(c)))
+api.post('/alerts/settings', ownerOnly, saveAlertSetting)
+api.post('/alerts/devices', ownerOnly, addDevice)
+api.delete('/alerts/devices', ownerOnly, removeDevice)
+api.post('/alerts/test', ownerOnly, testAlert)
 
 api.all('*', (c) => c.json({ error: 'Not found' }, 404))
 
@@ -125,5 +142,9 @@ export default {
     const url = new URL(req.url)
     if (url.pathname.startsWith('/api/')) return api.fetch(req, env, ctx)
     return env.ASSETS.fetch(req)
+  },
+  // Every 5 minutes: is the backend answering? (wrangler.jsonc triggers)
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(healthCheck(env))
   },
 } satisfies ExportedHandler<App['Bindings']>

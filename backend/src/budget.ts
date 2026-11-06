@@ -1,5 +1,5 @@
 // Monthly AI budget (Yves, 6 Nov 2026). The owner sets an amount in the admin dashboard (Finance, Costs and profit);
-// every hour the backend adds up this month's AI calls and emails ALERTS_TO once at 80% and once at 100%.
+// every 15 minutes the backend adds up this month's AI calls and emails ALERTS_TO once at 80% and once at 100%.
 // Prices and the "what Sayd pays today" rules come from admin/shared/costs.ts, the same file the dashboard uses.
 // (A price change in that file alone doesn't redeploy the backend; it goes out with the next backend change.)
 
@@ -7,6 +7,7 @@ import { actualCost, BUDGET_WARN_PERCENT, listCost, type Usage } from "../../adm
 import { budgetAlertEmail, sendEmail } from "./emails";
 import type { Env } from "./env";
 import { now } from "./util";
+import { raise } from "./alerts";
 
 type Setting = { key: string; value: string };
 
@@ -49,6 +50,14 @@ export async function checkBudget(env: Env): Promise<string> {
     )
       .bind(`${month}:${level}`, now())
       .run();
+    // The same alert on the phone, and in the dashboard's alert history (the email above is the budget's own).
+    const usd = "$" + spent.toFixed(2);
+    await raise(
+      env,
+      "budget",
+      { title: level >= 100 ? "AI cost passed the budget" : `AI cost is at ${level}% of the budget`, lines: [`${usd} of $${(budgetCents / 100).toFixed(2)} so far this month.`], url: "https://admin.getsayd.xyz/money/costs", tag: `${level}%` },
+      { email: false, every: 0, dedupe: `${month}:${level}` }
+    );
   }
   console.log(JSON.stringify({ event: "budget_alert", level, ok }));
   return ok ? `sent ${level}` : "email failed";

@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { cancelSubscriptionNow, FOUNDING_SEATS, foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
+import { FOUNDING_SEATS, foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
@@ -13,6 +13,9 @@ import { moneyData, recentEmails } from "./admin";
 import { checkBudget } from "./budget";
 import { syncFounderOrders } from "./founders";
 import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, type PriceKey } from "./prices";
+import { countRequest, notePlanEvent, raise, runChecks, sendDigestIfDue, trimAlerts } from "./alerts";
+import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./useradmin";
+import { dollars } from "./util";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -92,18 +95,7 @@ app.patch("/v1/me", requireUser, async (c) => {
  */
 app.delete("/v1/me", requireUser, async (c) => {
   const user = c.get("user");
-  if (user.plan === "pro" && user.subscription_id) {
-    await cancelSubscriptionNow(c.env, user.subscription_id);
-  }
-  await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
-    c.env.DB.prepare("DELETE FROM usage WHERE user_id = ?").bind(user.id),
-    c.env.DB.prepare("DELETE FROM ai_user_daily WHERE user_id = ?").bind(user.id),
-    c.env.DB.prepare("DELETE FROM price_moves WHERE user_id = ?").bind(user.id),
-    c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
-    c.env.DB.prepare("DELETE FROM email_codes WHERE email = ?").bind(user.email),
-    c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
-  ]);
+  await deleteAccount(c.env, user);
   console.log(JSON.stringify({ event: "account_deleted", plan: user.plan }));
   return c.json({ deleted: true });
 });
@@ -132,6 +124,8 @@ async function account(env: Env, user: User) {
     isAdmin: isAdmin(env, user),
     plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null, priceCents: user.plan === "pro" ? user.price_cents ?? null : null, founderSeat: user.plan === "founder" ? user.founder_seat ?? null : null },
     usage: await usageFor(env, user),
+    // Paused from the admin dashboard: private dictation on the Mac keeps working, the cloud doesn't.
+    suspended: !!user.suspended_at,
   };
 }
 
@@ -160,6 +154,20 @@ app.post("/v1/billing/portal", requireUser, async (c) => c.json({ url: await por
 
 // MARK: AI
 
+// Cloud requests and failures per 15 minutes, for the "backend errors" alert (alerts.ts).
+for (const path of ["/v1/transcribe", "/v1/chat"]) {
+  app.use(path, async (c, next) => {
+    await next();
+    const status = c.res.status;
+    c.executionCtx.waitUntil(countRequest(c.env, status >= 500 || status === 429));
+  });
+}
+
+const suspendedReply = {
+  error: "suspended",
+  message: "This account's cloud features are paused. Sayd keeps working privately on your Mac. Write to hello@getsayd.xyz.",
+};
+
 const limitReply = (info: Awaited<ReturnType<typeof usageFor>>) => ({
   error: "weekly_limit",
   message: "This week's cloud words are used up. Sayd keeps working in private mode until Monday.",
@@ -178,6 +186,7 @@ app.post("/v1/chat", requireUser, async (c) => {
   if (!body.instructions || !body.prompt || body.prompt.length > 40_000 || body.instructions.length > 8_000) {
     return c.json({ error: "bad_request", message: "That request was too big or empty." }, 400);
   }
+  if (user.suspended_at) return c.json(suspendedReply, 403);
   if (kind === "summary" && user.plan === "free") {
     return c.json({ error: "pro_only", message: "AI summaries are part of Pro." }, 403);
   }
@@ -202,6 +211,7 @@ app.post("/v1/chat", requireUser, async (c) => {
  */
 app.post("/v1/transcribe", requireUser, async (c) => {
   const user = c.get("user");
+  if (user.suspended_at) return c.json(suspendedReply, 403);
   const over = await overLimit(c.env, user);
   if (over) return c.json(limitReply(over), 402);
 
@@ -232,6 +242,13 @@ app.post("/v1/admin/test-emails", requireUser, async (c) => {
   return c.json({ sent, total: 7 });
 });
 
+// Local testing only (DEV_RETURN_CODES=1, never set on the live Worker): the dashboard's account actions over HTTP,
+// because the AdminRPC entrypoint can't be called from the test script.
+app.post("/__dev/user-action/:id", async (c) => {
+  if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
+  return c.json(await userAction(c.env, c.req.param("id"), await c.req.json<UserAction>()));
+});
+
 // MARK: Payments
 
 app.post("/v1/polar/webhook", async (c) => {
@@ -241,12 +258,57 @@ app.post("/v1/polar/webhook", async (c) => {
     timestamp: c.req.header("webhook-timestamp"),
     signature: c.req.header("webhook-signature"),
   });
-  if (!signed) return c.json({ error: "bad_signature" }, 403);
+  if (!signed) {
+    c.executionCtx.waitUntil(
+      raise(c.env, "webhook", {
+        title: "A Polar webhook failed its signature check",
+        lines: [
+          "Sayd refused a payment webhook because its signature didn't match. If Polar's webhook secret changed, payments won't reach Sayd until the POLAR_WEBHOOK_SECRET secret is updated.",
+          "Polar retries failed webhooks, and its dashboard (Settings, Webhooks) shows each delivery.",
+        ],
+        tag: "Webhook",
+      })
+    );
+    return c.json({ error: "bad_signature" }, 403);
+  }
   const event = JSON.parse(raw) as PolarEvent;
-  const userId = await userIdFor(c.env, event);
-  const before = userId ? await loadUser(c.env, userId) : null;
-  const outcome = await handlePolar(c.env, event, before ? userId : null);
-  if (before) c.executionCtx.waitUntil(afterPlanChange(c.env, before, outcome));
+  let userId: string | null, before: User | null, outcome: string;
+  try {
+    userId = await userIdFor(c.env, event);
+    before = userId ? await loadUser(c.env, userId) : null;
+    outcome = await handlePolar(c.env, event, before ? userId : null);
+  } catch (e) {
+    // Polar retries, but someone may have paid and not got Pro yet.
+    c.executionCtx.waitUntil(
+      raise(c.env, "webhook", {
+        title: "A Polar webhook failed",
+        lines: [`Sayd couldn't handle Polar's "${event.type}" event: ${String(e).slice(0, 160)}`, "Someone may have paid and not got Pro yet. Polar retries the webhook; its dashboard (Settings, Webhooks) shows each delivery."],
+        tag: "Webhook",
+      })
+    );
+    throw e;
+  }
+  if (before) c.executionCtx.waitUntil(afterPlanChange(c.env, before, outcome).then(() => notePlanChange(c.env, before!, outcome)));
+  if (event.type === "order.refunded") {
+    const d = event.data as Record<string, any>;
+    const cents = Number(d.refunded_amount ?? 0);
+    c.executionCtx.waitUntil(
+      Promise.all([
+        notePlanEvent(c.env, "refund", cents),
+        raise(
+          c.env,
+          "refunds",
+          {
+            title: `Refund: ${dollars(cents)}`,
+            lines: [`${dollars(cents)} was refunded for ${String(d.product?.name ?? "an order")}${d.customer?.email ? ` (${d.customer.email})` : ""}.`, "Polar's dashboard has the order and the reason."],
+            url: "https://admin.getsayd.xyz/money",
+            tag: dollars(cents),
+          },
+          { dedupe: String(d.id ?? ""), every: 365 * 86_400 }
+        ),
+      ])
+    );
+  }
   console.log(JSON.stringify({ event: "polar", type: event.type, outcome }));
   return c.json({ ok: true, outcome });
 });
@@ -284,6 +346,23 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
     return pricingOverview(this.env);
   }
   /** Changes a price on Polar and everywhere Sayd shows it. Returns { error } instead of throwing for a refused change. */
+  /** One action on one account from the dashboard (give Pro, words, edit, sign out, suspend, delete). */
+  async userAction(id: string, a: UserAction) {
+    return userAction(this.env, id, a);
+  }
+  /** Where alert emails go, for the dashboard's Alerts screen. */
+  async alertsTo(): Promise<string | null> {
+    return this.env.ALERTS_TO || this.env.REPLY_TO || null;
+  }
+  /** A test alert (email and push), or today's digest straight away. */
+  async testAlert(what: "alert" | "digest"): Promise<boolean> {
+    if (what === "digest") return sendDigestIfDue(this.env, true);
+    return raise(this.env, "test", { title: "Test alert from Sayd", lines: ["Alerts reach you here. Real ones say what happened and link to the right screen."], tag: "Test" }, { every: 0, dedupe: String(Date.now()) });
+  }
+  /** The dashboard's health check found the backend down or back up (push is sent by the dashboard itself). */
+  async healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean> {
+    return raise(this.env, "health", { title: down ? "Sayd's server isn't answering" : "Sayd's server is back", lines: [detail], url: "https://admin.getsayd.xyz/infrastructure", tag: down ? "Down" : "Back up" }, { every: 0, dedupe: String(Date.now()), pushedElsewhere: pushed });
+  }
   async setPrice(key: string, cents: number, by: string) {
     try {
       return await setPrice(this.env, key as PriceKey, cents, by, (p) => this.ctx.waitUntil(p));
@@ -300,13 +379,27 @@ export class AdminMail extends AdminRPC {}
 
 const DAILY_CRON = "17 3 * * *";
 
+/** Plan changes from the webhook, counted for the daily digest. */
+async function notePlanChange(env: Env, before: User, outcome: string) {
+  const after = await loadUser(env, before.id);
+  if (!after) return;
+  if (outcome === "founder" && before.plan !== "founder") await notePlanEvent(env, "founder");
+  else if (outcome === "pro" && before.plan !== "pro" && after.plan === "pro") await notePlanEvent(env, "pro_started");
+  else if (outcome === "pro" && !before.ends_at && after.ends_at) await notePlanEvent(env, "cancelled");
+  else if (outcome === "free" && before.plan === "pro" && after.plan === "free") await notePlanEvent(env, "ended");
+}
+
 export default {
   fetch: app.fetch,
   // Daily: clean-up, yearly renewal reminders and the admin snapshot (see the cron in wrangler.toml).
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // Hourly: only the AI budget check (cheap). Daily (03:17 UTC): everything below, and the budget check too.
+    // Every 15 minutes: the AI budget check and the alert checks (capacity, errors, bounces, the morning digest).
+    // Daily (03:17 UTC): everything below, and the checks too.
     ctx.waitUntil(checkBudget(env));
+    ctx.waitUntil(runChecks(env));
     if (event.cron !== DAILY_CRON) return;
+    ctx.waitUntil(endExpiredComps(env));
+    ctx.waitUntil(trimAlerts(env));
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
     // People told about a new Pro price 30 days ago move to it from their next renewal.

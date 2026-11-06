@@ -28,5 +28,7 @@
     "BACKEND_URL": "https://api.getsayd.xyz",
     "SITE_URL": "https://getsayd.xyz"
   },
+  // Every 5 minutes: the server health check behind the "Server down" alert (worker/alerts.ts).
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

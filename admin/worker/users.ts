@@ -1,7 +1,7 @@
 import type { Env } from './env'
-import { FREE_WEEKLY_WORDS, type UserDetail, type UserFilter, type UserRow, type UsersPage } from '../shared/types'
+import { FREE_WEEKLY_WORDS, type UserDetail, type UserEvent, type UserFilter, type UserRow, type UsersPage, type UserActionRequest } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
-import { FOUNDER_PAID, priceCol, testCol } from './revenue'
+import { FOUNDER_PAID, phase2Cols, priceCol, testCol } from './revenue'
 import { LAUNCH_PRICES } from '../shared/types'
 
 type Raw = {
@@ -22,12 +22,15 @@ type Raw = {
   is_test: number
   subscription_id: string | null
   founder_paid: number
+  suspended_at: number | null
+  comped: number
+  comp_until: number | null
 }
 
 type Session = { created_at: number; last_used_at: number; expires_at: number; app_version: string | null; device: string | null }
 
-const select = (col: string, test: string) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
-  ${col} price_cents, ${test} is_test, u.subscription_id, ${test === '0' ? '1' : FOUNDER_PAID('u.')} founder_paid, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
+const select = (col: string, test: string, p2: { suspended: string; comped: string; compUntil: string }) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
+  ${p2.suspended} suspended_at, ${p2.comped} comped, ${p2.compUntil} comp_until, ${col} price_cents, ${test} is_test, u.subscription_id, ${test === '0' ? '1' : FOUNDER_PAID('u.')} founder_paid, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
   FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`
 
@@ -52,6 +55,9 @@ const toRow = (r: Raw): UserRow => ({
     : null,
   isTest: !!r.is_test,
   paying: !r.is_test && ((r.plan === 'founder' && !!r.founder_paid) || (r.plan === 'pro' && !!r.subscription_id)),
+  suspended: !!r.suspended_at,
+  comped: r.plan === 'pro' && !!r.comped && !r.subscription_id,
+  compUntil: r.plan === 'pro' && r.comped && !r.subscription_id ? r.comp_until : null,
 })
 
 const filters = (test: string): Record<UserFilter, string> => ({
@@ -77,7 +83,7 @@ export async function listUsers(
   if (q) where.push(`(lower(u.name) LIKE ?3 OR u.email LIKE ?3)`)
   const like = `%${q.replace(/[%_]/g, '')}%`
   const sqlWhere = ` WHERE ${where.join(' AND ')}`
-  const SELECT = select(await priceCol(env.DB, 'u.'), test)
+  const SELECT = select(await priceCol(env.DB, 'u.'), test, await phase2Cols(env.DB, 'u.'))
 
   const [rows, total, counts] = await Promise.all([
     env.DB.prepare(`${SELECT}${sqlWhere} ORDER BY u.created_at DESC LIMIT ?4 OFFSET ?5`)
@@ -113,7 +119,7 @@ export async function listUsers(
 export async function getUser(env: Env, id: string): Promise<UserDetail | null> {
   const now = nowSec()
   const weeks = lastWeeks(now, 12)
-  const SELECT = select(await priceCol(env.DB, 'u.'), await testCol(env.DB, 'u.'))
+  const SELECT = select(await priceCol(env.DB, 'u.'), await testCol(env.DB, 'u.'), await phase2Cols(env.DB, 'u.'))
   const [user, sessions, usage] = await Promise.all([
     env.DB.prepare(`${SELECT} WHERE u.id = ?2`).bind(isoWeek(now), id).first<Raw>(),
     // app_version and device arrive with migration 0006; before it, fall back to the older columns.
@@ -128,6 +134,7 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
     env.DB.prepare(`SELECT week, words FROM usage WHERE user_id = ? AND week >= ?`).bind(id, weeks[0]).all<{ week: string; words: number }>(),
   ])
   if (!user) return null
+  const history = await userHistory(env, user.id, user.email)
   const byWeek = new Map(usage.results.map((r) => [r.week, r.words]))
   return {
     ...toRow(user),
@@ -135,8 +142,61 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
     appVersion: sessions.results.find((s) => s.app_version)?.app_version ?? null,
     sessions: sessions.results.map((s) => ({ createdAt: s.created_at, lastUsedAt: s.last_used_at, expiresAt: s.expires_at, appVersion: s.app_version, device: s.device })),
     weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
+    suspendedAt: user.suspended_at,
+    history,
   }
 }
+
+/**
+ * What the team did to this account, from admin_audit. Phase 2 actions carry the user's id in their detail
+ * (so the history survives an email change); older entries (test account marks) are matched by email.
+ */
+async function userHistory(env: Env, id: string, email: string): Promise<UserEvent[]> {
+  const rows = await env.DB.prepare(
+    `SELECT actor, action, detail, created_at FROM admin_audit WHERE action LIKE 'user.%' AND (detail LIKE ?1 OR (target = ?2 AND detail IS NULL)) ORDER BY created_at DESC LIMIT 50`,
+  )
+    .bind(`%"userId":"${id.replace(/[%_"]/g, '')}"%`, email)
+    .all<{ actor: string; action: string; detail: string | null; created_at: number }>()
+    .catch(() => ({ results: [] as { actor: string; action: string; detail: string | null; created_at: number }[] }))
+  return rows.results.map((r) => {
+    let d: Record<string, unknown> = {}
+    try {
+      d = r.detail ? JSON.parse(r.detail) : {}
+    } catch {
+      /* not JSON: no detail */
+    }
+    const { reason, userId: _u, ...rest } = d as { reason?: string; userId?: string }
+    return { action: r.action.slice(5), actor: r.actor, reason: typeof reason === 'string' ? reason : null, detail: rest, createdAt: r.created_at }
+  })
+}
+
+/** Owners only: one action on one account through the backend (which holds Polar and email). Returns the audit detail. */
+export async function runUserAction(
+  env: Env,
+  actor: string,
+  id: string,
+  body: UserActionRequest,
+): Promise<{ ok: true } | { error: string; status?: number }> {
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : ''
+  if (reason.length < 3) return { error: 'Write a short reason. It goes into the history.' }
+  if (!ACTIONS.includes(body.action)) return { error: 'Unknown action.' }
+  if (!env.ADMIN_RPC) return { error: "The dashboard can't reach Sayd's server right now. Try again in a moment.", status: 503 }
+  if (body.action === 'delete') {
+    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(id).first<{ email: string }>()
+    if (!user) return { error: 'This account no longer exists.', status: 404 }
+    if ((body.confirm ?? '').trim().toLowerCase() !== user.email) return { error: "Type the person's email exactly to confirm." }
+  }
+  const { reason: _r, ...action } = body as UserActionRequest & { confirm?: string }
+  delete (action as { confirm?: string }).confirm
+  const res = await env.ADMIN_RPC.userAction(id, action)
+  if ('error' in res) return { error: res.error }
+  await env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(actor, `user.${body.action}`, res.email, JSON.stringify({ userId: id, reason, ...res.detail }), nowSec())
+    .run()
+  return { ok: true }
+}
+
+const ACTIONS: UserActionRequest['action'][] = ['comp', 'uncomp', 'words', 'edit', 'signout', 'suspend', 'unsuspend', 'delete']
 
 
 /** Owners only: mark an account as a test account (no income in the money figures, no public founding place). */

@@ -332,6 +332,78 @@ export function budgetAlertEmail(
   };
 }
 
+/** To the owner (ALERTS_TO): something needs a look (AI capacity, errors, a payment webhook, bounces, a refund). */
+export function alertEmail(env: Env, a: { title: string; lines: string[]; url?: string; button?: string; tag: string }): Email {
+  const url = a.url ?? "https://admin.getsayd.xyz/alerts";
+  return {
+    subject: a.title,
+    html: layout(env, {
+      title: a.title,
+      preheader: a.lines[0] ?? a.title,
+      fillers: [["hmm", -6, 6], ["wait", 5, 8], ["so", -3, 6]],
+      art: blocks([a.tag], { size: 22 }),
+      heading: a.title,
+      body: a.lines.map(escapeHtml).join("<br><br>"),
+      button: { label: a.button ?? "Open the dashboard", url },
+      why: "You're getting this because you turned on this alert in Sayd's admin dashboard.",
+    }),
+    text: plain([...a.lines.flatMap((l) => [l, ""]), url]),
+  };
+}
+
+/** The morning digest to the owner: yesterday's numbers in one email. */
+export function digestEmail(env: Env, d: { day: string; headline: string; rows: [string, string][]; note?: string }): Email {
+  const dayName = new Date(`${d.day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const subject = `Sayd yesterday: ${d.headline}`;
+  const table =
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="text-align:left">` +
+    d.rows
+      .map(
+        ([k, v]) =>
+          `<tr><td class="t-muted" style="padding:7px 0;border-bottom:1px solid ${LINE};font-family:${SANS};font-size:14px;color:${MUTED}">${escapeHtml(k)}</td>` +
+          `<td class="t-ink" align="right" style="padding:7px 0;border-bottom:1px solid ${LINE};font-family:${SANS};font-size:14px;font-weight:600;color:${INK}">${escapeHtml(v)}</td></tr>`
+      )
+      .join("") +
+    `</table>` +
+    (d.note ? `<div style="padding-top:14px">${escapeHtml(d.note)}</div>` : "");
+  const url = "https://admin.getsayd.xyz/";
+  return {
+    subject,
+    html: layout(env, {
+      title: subject,
+      preheader: d.headline,
+      fillers: [["morning", -5, 6], ["so", 6, 8], ["um", -3, 6]],
+      art: blocks(["Yesterday", "at", "Sayd"], { size: 20 }),
+      heading: dayName,
+      body: table,
+      button: { label: "Open the dashboard", url },
+      why: "You're getting this because the daily digest is on in Sayd's admin dashboard.",
+    }),
+    text: plain([dayName, "", ...d.rows.map(([k, v]) => `${k}: ${v}`), ...(d.note ? ["", d.note] : []), "", url]),
+  };
+}
+
+/** To the person, when Sayd's team changed their sign-in email (sent to the new address and the old one). */
+export function emailChangedEmail(env: Env, name: string, to: string, from: string, isNew: boolean): Email {
+  const hi = name ? `Hi ${escapeHtml(name.split(" ")[0])},` : "Hi,";
+  const lines = isNew
+    ? [`Your Sayd account now uses ${to} instead of ${from}, as you asked.`, "Sayd signed you out, so sign in again with this email. Your plan and history are just as they were."]
+    : [`Your Sayd account's email was changed to ${to}, as you asked.`, "If you didn't ask for this, reply to this email and we'll put it back."];
+  return {
+    subject: "Your Sayd email has changed",
+    html: layout(env, {
+      title: "Your Sayd email has changed",
+      preheader: lines[0],
+      fillers: [["so", -6, 6], ["um", 5, 8], ["okay", -3, 6]],
+      art: blocks(["New", "email"], { size: 22 }),
+      heading: "Your email has changed",
+      body: `${hi}<br><br>${lines.map(escapeHtml).join("<br><br>")}`,
+      ...(isNew ? { button: { label: "Open Sayd", url: `${base(env)}/open` } } : {}),
+    }),
+    text: plain([hi.replace(/&#39;/g, "'"), "", lines[0], "", lines[1]]),
+  };
+}
+
 /** Up to 100 emails in one call to Resend's batch endpoint. Returns false if Resend refused them. */
 export async function sendBatch(env: Env, items: { to: string; mail: Email }[]): Promise<boolean> {
   if (!env.RESEND_API_KEY || items.length === 0) return false;

@@ -10,6 +10,7 @@ import { METHOD, PlanPill, TestPill } from './Users'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../me'
 import { macName } from '../ui/macs'
+import { ActionsCard, eventText } from './UserActions'
 
 // The full page for one person (Yves chose this over the side sheet, 6 Nov 2026).
 
@@ -39,6 +40,14 @@ function Field({ label, children, faint }: { label: string; children: React.Reac
 }
 
 function planFields(u: UserDetail) {
+  if (u.plan === 'pro' && u.comped)
+    return (
+      <>
+        <Field label="Plan">Pro, given for free</Field>
+        <Field label="Free Pro ends">{u.compUntil ? dayYear(u.compUntil) : 'Never'}</Field>
+        <Field label="Income">None, comped</Field>
+      </>
+    )
   if (u.plan === 'pro') {
     const price = u.priceCents ?? 0
     return (
@@ -124,16 +133,18 @@ function TestSwitch({ u }: { u: UserDetail }) {
       qc.invalidateQueries({ queryKey: ['overview'] })
     },
   })
-  const unpaidPro = (u.plan === 'pro' || u.plan === 'founder') && !u.isTest && !u.paying
-  if (me.role !== 'owner' && !u.isTest && !unpaidPro) return null
+  const unpaidPro = (u.plan === 'pro' || u.plan === 'founder') && !u.isTest && !u.paying && !u.comped
+  if (me.role !== 'owner' && !u.isTest && !unpaidPro && !u.comped) return null
   return (
     <div className="test-row">
       <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-        <div style={{ fontWeight: 600 }}>{u.isTest ? 'Test account' : unpaidPro ? 'Not paying' : 'Real account'}</div>
+        <div style={{ fontWeight: 600 }}>{u.isTest ? 'Test account' : u.comped ? 'Comped' : unpaidPro ? 'Not paying' : 'Real account'}</div>
         <div className="sub">
           {u.isTest
             ? 'Brings in no income in Finance and takes no founding place. Its AI use still counts as a cost.'
-            : unpaidPro
+            : u.comped
+              ? 'Pro given for free from the dashboard, so it brings in no income. Its AI use still counts as a cost.'
+              : unpaidPro
               ? u.plan === 'founder'
                 ? 'No paid founding order in Polar, so it brings in no income and takes no founding place.'
                 : 'Pro without a Polar subscription, so it brings in no income in Finance.'
@@ -181,6 +192,7 @@ export function UserPage() {
 
   const history: { what: string; detail: string; when: number | null }[] = u
     ? [
+        ...u.history.map((e) => ({ ...eventText(e), when: e.createdAt })),
         ...(u.welcomedAt ? [{ what: 'Welcome email sent', detail: 'Sayd welcome email', when: u.welcomedAt }] : []),
         { what: 'Account created', detail: `${METHOD[u.method] ?? u.method} sign-in`, when: u.createdAt },
       ]
@@ -199,6 +211,8 @@ export function UserPage() {
           <div className="uhead-meta">
             {u && <PlanPill u={u} />}
             {u?.isTest && <TestPill />}
+            {u?.comped && <span className="pill comp" title="Pro given for free from the dashboard">Comped</span>}
+            {u?.suspended && <span className="pill bad" title="Cloud paused from the dashboard">Suspended</span>}
             {u?.billing && <span className="pill free">{u.billing === 'yearly' ? 'Yearly' : 'Monthly'}</span>}
             {u?.endsAt && <span className="pill lim">Cancelling</span>}
             {u && <span className="pill free">{METHOD[u.method] ?? u.method} sign-in</span>}
@@ -234,7 +248,7 @@ export function UserPage() {
             </div>
           </section>
 
-          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.plan !== 'free' && !u.paying ? 'Not paying' : null} />}
+          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.comped ? 'Comped' : u.plan !== 'free' && !u.paying ? 'Not paying' : null} />}
 
           <section className="card">
             <div className="ucard-row">
@@ -265,22 +279,15 @@ export function UserPage() {
         </div>
 
         <div className="ucol">
-          <section className="card">
-            <div className="lbl" style={{ marginBottom: 10 }}>Actions</div>
-            <div className="acts">
-              {['Give Pro for free', "Reset this week's words", 'Edit name or email', 'Sign out everywhere', 'Suspend', 'Delete account'].map((a) => (
-                <button key={a} className={`btn${a === 'Delete account' ? ' dng' : ''}`} disabled>
-                  {a}
-                </button>
-              ))}
-            </div>
-            <div className="sub" style={{ marginTop: 12 }}>
-              These switch on in phase 2. Each will ask for a reason and go into the log.
-            </div>
-          </section>
+          {u ? <ActionsCard u={u} /> : <section className="card"><div className="lbl">Actions</div></section>}
 
           <section className="card">
             <div className="lbl" style={{ marginBottom: 8 }}>History</div>
+            {u?.suspended && u.suspendedAt && (
+              <div className="note" style={{ marginBottom: 8 }}>
+                Suspended since {dayYear(u.suspendedAt)}. Cloud dictation, polishing and summaries are off; Sayd still works privately on their Mac.
+              </div>
+            )}
             {history.map((h, i) => (
               <div key={i} className="hrow">
                 <div style={{ fontWeight: 600 }}>{h.what}</div>

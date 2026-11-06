@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { to: '/infrastructure', label: 'Infrastructure', icon: 'infra', section: 'infrastructure', tab: 'Health' },
   { to: '/emails', label: 'Emails', icon: 'mail', section: 'emails' },
   { to: '/founders', label: 'Founders', icon: 'star', section: 'founders', count: 'founders' },
+  { to: '/alerts', label: 'Alerts', icon: 'bell', owner: true },
   { to: '/team', label: 'Team', icon: 'team', owner: true },
 ]
 
