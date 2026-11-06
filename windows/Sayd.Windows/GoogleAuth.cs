@@ -47,18 +47,39 @@ internal static class GoogleAuth
             while (true)
             {
                 using var client = await listener.AcceptTcpClientAsync(cts.Token);
-                using var stream = client.GetStream();
-                var buf = new byte[8192];
-                int n = await stream.ReadAsync(buf, cts.Token);
-                string request = Encoding.ASCII.GetString(buf, 0, n);
-                string line = request.Split("\r\n")[0];            // GET /?state=...&code=... HTTP/1.1
-                string path = line.Split(' ').Length > 1 ? line.Split(' ')[1] : "/";
+                string? path = null;
+                NetworkStream? stream = null;
+                try
+                {
+                    // Browsers open spare "warm-up" connections that send nothing; skip those instead of stopping.
+                    stream = client.GetStream();
+                    using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                    readTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+                    var buf = new byte[8192];
+                    int n = await stream.ReadAsync(buf, readTimeout.Token);
+                    if (n <= 0) continue;
+                    string line = Encoding.ASCII.GetString(buf, 0, n).Split("\r\n")[0];   // GET /?state=...&code=... HTTP/1.1
+                    var parts = line.Split(' ');
+                    if (parts.Length > 1 && parts[0] == "GET") path = parts[1];
+                }
+                catch (OperationCanceledException) when (!cts.IsCancellationRequested) { continue; }
+                catch (System.IO.IOException) { continue; }
+                if (path == null || stream == null) continue;
+
                 var query = System.Web.HttpUtility.ParseQueryString(path.Contains('?') ? path[(path.IndexOf('?') + 1)..] : "");
-                if (query["state"] == null && query["code"] == null && query["error"] == null) { await Reply(stream, 404, ""); continue; } // favicon and the like
+                if (query["state"] == null && query["code"] == null && query["error"] == null)
+                {
+                    try { await Reply(stream, 404, ""); } catch { }
+                    continue; // favicon and the like
+                }
                 bool ok = query["state"] == state && query["code"] != null;
-                await Reply(stream, 200, ok
-                    ? Page("You're signed in", "You can close this tab and go back to Sayd.")
-                    : Page("Sign-in didn't finish", "Go back to Sayd and try again."));
+                try
+                {
+                    await Reply(stream, 200, ok
+                        ? Page("You're signed in", "You can close this tab and go back to Sayd.")
+                        : Page("Sign-in didn't finish", "Go back to Sayd and try again."));
+                }
+                catch { }
                 if (query["error"] == "access_denied") throw new Cancelled();
                 if (!ok) throw new Exception("Google sign-in didn't work. Try again.");
                 App.Shared.BringToFront();
