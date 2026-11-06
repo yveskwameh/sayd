@@ -8,5 +8,5 @@ export const LEGAL = {
   trading: 'Sayd',
   email: CONTACT_EMAIL,
   address: '',
-  updated: '5 November 2026',
+  updated: '6 November 2026',
 };

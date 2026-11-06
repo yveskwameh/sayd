@@ -20,10 +20,12 @@ const mail = `mailto:${LEGAL.email}`;
     <li>your billing (monthly or yearly) and your renewal date;</li>
     <li>your subscription reference from our reseller;</li>
     <li>how many cloud words you used each week (the count, never the words);</li>
-    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use.</li>
+    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the Mac model and macOS version it uses;</li>
+    <li>how many cloud requests you make each day and how much they hold (seconds of audio, amount of text), counted per AI model: the counts, never the audio or the words;</li>
+    <li>if we act on your account (for example to give you Pro for free, reset your weekly words or pause cloud features), what we did, when and why.</li>
   </ul>
   <p>The server never stores your audio or your text. If you sign in with Google, Google shares your name and email address with us, and we don't ask for anything else. We never see or store your card details.</p>
-  <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
+  <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. We use the Sayd version, Mac model and request counts to keep the service working, to see what it costs to run, and to help you when you write to us, which is in our legitimate interest in running Sayd well. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
 
   <h2>What happens to what you say</h2>
   <ul>
@@ -58,7 +60,7 @@ const mail = `mailto:${LEGAL.email}`;
   <p>The reseller is shown on the checkout page and on your receipt. To find out exactly which companies hold your payment data, email <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>Technical logs</h2>
-  <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. They never include what you said or wrote. Our hosting provider may process your IP address to keep the service secure.</p>
+  <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. It also counts all cloud requests and failures every 15 minutes, with no link to anyone, so we hear quickly when something breaks; those totals are kept for two days. None of this includes what you said or wrote. Our hosting provider may process your IP address to keep the service secure.</p>
 
   <h2>International transfers</h2>
   <p>Our providers may process data in the United States and other countries. Where the law requires it, transfers are protected by safeguards such as the European Commission's Standard Contractual Clauses or the UK's International Data Transfer Addendum.</p>
@@ -66,6 +68,8 @@ const mail = `mailto:${LEGAL.email}`;
   <h2>How long we keep it</h2>
   <ul>
     <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account), which erases it straight away, or email <a href={mail}>{LEGAL.email}</a> from your account's email address and we erase it within 30 days. Deleting cancels any Pro subscription first, so you aren't charged again.</li>
+    <li>Daily counts of your cloud requests: up to 400 days, and deleted with your account.</li>
+    <li>Records of what we did to your account and why: up to two years. If we delete your account because you asked us to by email, a short record that it was deleted and why is kept for that time, so we can show your request was carried out.</li>
     <li>Billing records: kept by our reseller for as long as tax law requires.</li>
     <li>Emails to us: up to two years after the conversation ends.</li>
     <li>Audio and text from Fast: not kept.</li>
