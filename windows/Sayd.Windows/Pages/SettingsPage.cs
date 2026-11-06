@@ -30,7 +30,7 @@ internal sealed class SettingsPage : UserControl
     private readonly Grid root = new();
     private readonly StackPanel sideItems = new() { Spacing = 2 };
     private readonly Border sideIndicator = new() { Height = 34, CornerRadius = new CornerRadius(9), VerticalAlignment = VerticalAlignment.Top };
-    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
+    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private string pane;
     private bool shown;
 
@@ -133,7 +133,7 @@ internal sealed class SettingsPage : UserControl
         };
         if (rise) Motion.SetRise(body, 0.08);
         var page = new StackPanel { Spacing = 20, MaxWidth = 760, Padding = new Thickness(40, 28, 40, 28), Children = { head, body } };
-        scroll.Content = page;
+        scroll.Content = Ui.Centered(page, 760);
         if (animate) scroll.ChangeView(null, 0, null, true);
     }
 

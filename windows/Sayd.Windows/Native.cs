@@ -146,4 +146,48 @@ internal static partial class Native
         var options = new DispatcherQueueOptions { dwSize = Marshal.SizeOf<DispatcherQueueOptions>(), threadType = 2, apartmentType = 0 };
         CreateDispatcherQueueController(options, out systemQueue);
     }
+
+    // MARK: See-through windows (the pill and the tray panel)
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS { public int Left, Right, Top, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DWM_BLURBEHIND
+    {
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.Bool)] public bool fEnable;
+        public IntPtr hRgnBlur;
+        [MarshalAs(UnmanagedType.Bool)] public bool fTransitionOnMaximized;
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+    [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref DWM_BLURBEHIND blur);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int x1, int y1, int x2, int y2);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+
+    private delegate IntPtr SubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
+    [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id, UIntPtr data);
+    [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private const uint WM_ERASEBKGND = 0x0014;
+    private static readonly SubclassProc NoErase = (h, msg, w, l, id, data) => msg == WM_ERASEBKGND ? new IntPtr(1) : DefSubclassProc(h, msg, w, l);
+
+    /// Lets the desktop show through wherever Sayd draws nothing. Without this Windows fills the window's
+    /// background with white, which was the white box around the pill.
+    /// 1. The window's glass covers all of it, 2. per-pixel see-through is switched on with an empty blur area,
+    /// 3. Windows is told not to paint the background itself.
+    public static void MakeSeeThrough(IntPtr hwnd)
+    {
+        try
+        {
+            var all = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            DwmExtendFrameIntoClientArea(hwnd, ref all);
+            var region = CreateRectRgn(-2, -2, -1, -1);
+            var blur = new DWM_BLURBEHIND { dwFlags = 0x1 | 0x2, fEnable = true, hRgnBlur = region };
+            DwmEnableBlurBehindWindow(hwnd, ref blur);
+            DeleteObject(region);
+            SetWindowSubclass(hwnd, NoErase, (UIntPtr)0x5341, UIntPtr.Zero);
+        }
+        catch (Exception e) { App.Log(e); }
+    }
 }

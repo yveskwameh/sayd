@@ -49,6 +49,9 @@ internal sealed class PillWindow : Window
     private readonly StackPanel bars = new() { Orientation = Orientation.Horizontal, Spacing = 3, Height = 24, VerticalAlignment = VerticalAlignment.Center };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private TextBlock? clockText;
+    /// Where the waveform bars sit right now. Windows doesn't always report this itself, and an element
+    /// that still has a parent can't be added anywhere else (that was the crash on the first dictation).
+    private Panel? barsHost;
     private Shadow? shadow;
     private bool visible;
     private int hideToken;
@@ -82,12 +85,13 @@ internal sealed class PillWindow : Window
         int none = Native.DWMWA_COLOR_NONE, square = Native.DWMWCP_DONOTROUND;
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_BORDER_COLOR, ref none, sizeof(int));
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref square, sizeof(int));
+        Native.MakeSeeThrough(hwnd);
 
         root.Loaded += (_, _) => shadow ??= new Shadow(shadowHost, 22, blur: 14, offsetY: 8);
         capsule.SizeChanged += (_, _) => { shadowHost.Width = capsule.ActualWidth; glow.Width = capsule.ActualWidth + 8; };
         clock.Tick += (_, _) => UpdateClock();
-        App.Shared.Changed += () => { if (visible) Refresh(); };
-        root.ActualThemeChanged += (_, _) => { contentKey = ""; if (visible) Refresh(); };
+        App.Shared.Changed += () => { if (visible) SafeRefresh(); };
+        root.ActualThemeChanged += (_, _) => { contentKey = ""; if (visible) SafeRefresh(); };
         root.RequestedTheme = App.Shared.Theme;
         App.Shared.ThemeChanged += () => root.RequestedTheme = App.Shared.Theme;
     }
@@ -97,6 +101,16 @@ internal sealed class PillWindow : Window
     // MARK: Showing and hiding
 
     public void Show()
+    {
+        try { ShowNow(); } catch (Exception e) { App.Log(e); }
+    }
+
+    public void Hide()
+    {
+        try { HideNow(); } catch (Exception e) { App.Log(e); }
+    }
+
+    private void ShowNow()
     {
         hideToken++;
         Refresh();
@@ -125,7 +139,7 @@ internal sealed class PillWindow : Window
         v.StartAnimation("Opacity", fade);
     }
 
-    public void Hide()
+    private void HideNow()
     {
         if (!visible) return;
         visible = false;
@@ -203,6 +217,11 @@ internal sealed class PillWindow : Window
         };
     }
 
+    private void SafeRefresh()
+    {
+        try { Refresh(); } catch (Exception e) { App.Log(e); }
+    }
+
     private void Refresh()
     {
         var key = Key();
@@ -237,7 +256,7 @@ internal sealed class PillWindow : Window
                 ? new Image { Source = icon, Width = 28, Height = 28 }
                 : Ui.Tile("hi-laptop", 16, 28, 7, Br("Sunken"), Br("Muted")));
             if (icon == null && app.TargetApp?.ExePath is string path)
-                _ = AppIcons.Get(path).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => { contentKey = ""; if (visible) Refresh(); }));
+                _ = AppIcons.Get(path).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => { contentKey = ""; if (visible) SafeRefresh(); }));
         }
         capsule.Padding = new Thickness(error ? 14 : 8, 0, 16, 0);
 
@@ -248,8 +267,9 @@ internal sealed class PillWindow : Window
             case "handsfree":
                 content.Children.Add(Ui.Icon(app.HandsFree ? "hi-lock" : "hi-mic", 18, Br(app.HandsFree ? "AccentText" : "Record")));
                 foreach (Border b in bars.Children) b.Background = Br("Accent");
-                if (bars.Parent is Panel old) old.Children.Remove(bars);
+                barsHost?.Children.Remove(bars);
                 content.Children.Add(bars);
+                barsHost = content;
                 clockText = Ui.Text("0:00", 12, "medium", Br("Muted"));
                 clockText.FontFeatures();
                 content.Children.Add(clockText);

@@ -15,7 +15,7 @@ namespace Sayd;
 internal sealed class HomePage : UserControl
 {
     private readonly Action<string> go;
-    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
+    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private Border? micCircle;
     private Ellipse? pulse;
     private bool wasListening;
@@ -70,7 +70,7 @@ internal sealed class HomePage : UserControl
         Grid.SetColumn(side, 1);
         lower.Children.Add(side);
         page.Children.Add(lower);
-        scroll.Content = page;
+        scroll.Content = Ui.Centered(page, 1200);
     }
 
     // MARK: Talk button, title and styles

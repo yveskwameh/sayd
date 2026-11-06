@@ -87,7 +87,9 @@ internal sealed class Recorder
 
     private void OnData(object? sender, WaveInEventArgs e)
     {
-        var f = capture!.WaveFormat;
+        // The sound card can hand over one last chunk just after a stop, when capture is already gone: use the sender.
+        if (sender is not WasapiCapture source) return;
+        var f = source.WaveFormat;
         chunks++;
         int ch = f.Channels;
         int before;

@@ -33,6 +33,21 @@ internal static class Ui
         throw new KeyNotFoundException(key);
     }
 
+    /// A page in a column of at most `max` wide, always in the middle of the space it has (inside a scroll area too).
+    /// A cap on the page itself isn't enough: a scroll area lets it sit wherever its content puts it.
+    public static Grid Centered(FrameworkElement page, double max)
+    {
+        page.MaxWidth = double.PositiveInfinity;
+        page.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = max });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(page, 1);
+        g.Children.Add(page);
+        return g;
+    }
+
     public static FontFamily Font(string key) => (FontFamily)Res(key);
     public static Style Style(string key) => (Style)Res(key);
 
