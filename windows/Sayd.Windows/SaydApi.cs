@@ -89,11 +89,16 @@ internal static class SaydApi
     /// Whisper through Sayd's server, which checks the plan and counts the words.
     public static async Task<string> Transcribe(byte[] wav)
     {
-        var form = new MultipartFormDataContent("sayd-" + Guid.NewGuid().ToString("N"));
-        form.Add(new StringContent("Names and terms: Sayd."), "prompt");
-        var file = new ByteArrayContent(wav);
-        file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
-        form.Add(file, "file", "audio.wav");
+        // Built by hand, byte for byte like the Mac app (WhisperCloud.swift), so the server reads it the same way.
+        string boundary = "sayd-" + Guid.NewGuid().ToString("N");
+        using var body = new System.IO.MemoryStream();
+        void Text(string t) { var b = Encoding.UTF8.GetBytes(t); body.Write(b, 0, b.Length); }
+        Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: Sayd.\r\n");
+        Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
+        body.Write(wav, 0, wav.Length);
+        Text($"\r\n--{boundary}--\r\n");
+        var form = new ByteArrayContent(body.ToArray());
+        form.Headers.TryAddWithoutValidation("Content-Type", $"multipart/form-data; boundary={boundary}");
         var r = await Send("/v1/transcribe", HttpMethod.Post, form, TimeSpan.FromSeconds(15));
         return (r.GetProperty("text").GetString() ?? "").Trim();
     }
