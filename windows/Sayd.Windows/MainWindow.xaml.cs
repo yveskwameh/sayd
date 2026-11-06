@@ -52,6 +52,7 @@ public sealed partial class MainWindow : Window
     private void Refresh()
     {
         StatusText.Text = App.Shared.Status;
+        KeyText.Text = App.Shared.LastKey;
         LastText.Text = App.Shared.LastText.Length > 0 ? "Last: " + App.Shared.LastText : "";
         MemoryText.Text = App.MemoryLine();
     }

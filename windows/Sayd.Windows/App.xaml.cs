@@ -22,6 +22,16 @@ public partial class App : Application
 
     public string Status { get; private set; } = "Starting";
     public string LastText { get; private set; } = "";
+    public string LastKey { get; private set; } = "Windows saw: no key yet";
+
+    private static string KeyName(uint vk) => vk switch
+    {
+        0xA4 => "Left Alt", 0xA5 => "Right Alt", 0x12 => "Alt", 0xA2 => "Left Ctrl", 0xA3 => "Right Ctrl",
+        0xA0 => "Left Shift", 0xA1 => "Right Shift", 0x5B => "Left Windows", 0x5C => "Right Windows",
+        0x5D => "Menu", 0x14 => "Caps Lock", 0x20 => "Space", 0x0D => "Enter", 0x09 => "Tab",
+        >= 0x41 and <= 0x5A => ((char)vk).ToString(), >= 0x70 and <= 0x87 => "F" + (vk - 0x6F),
+        _ => "another key",
+    };
     public event Action? Changed;
 
     public App()
@@ -41,6 +51,7 @@ public partial class App : Application
             talkKey = new TalkKey(queue);
             talkKey.Pressed += StartTalking;
             talkKey.Released += () => _ = StopTalking();
+            talkKey.Seen += (vk, injected) => { LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
             SetStatus("Hold Right Alt and talk");
         }
         catch (Exception e) { SetStatus(e.Message); }

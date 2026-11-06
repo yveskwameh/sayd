@@ -33,6 +33,7 @@
                 <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="14,10" Margin="0,8,0,0">
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="StatusText" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{StaticResource AccentText}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="KeyText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{StaticResource AccentText}"/>
                         <TextBlock x:Name="MemoryText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{StaticResource AccentText}"/>
                     </StackPanel>
                 </Border>

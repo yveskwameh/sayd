@@ -15,6 +15,8 @@ internal sealed class TalkKey : IDisposable
 
     public event Action? Pressed;
     public event Action? Released;
+    /// Every key Windows reports (code and whether it was injected), for the test screen's key readout.
+    public event Action<uint, bool>? Seen;
     public ushort Key { get; set; } = Native.VK_RMENU;
 
     public TalkKey(DispatcherQueue queue)
@@ -31,6 +33,12 @@ internal sealed class TalkKey : IDisposable
         {
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
             bool ours = (info.flags & Native.LLKHF_INJECTED) != 0 || info.dwExtraInfo == Native.SaydTag;
+            int m = wParam.ToInt32();
+            if (m == Native.WM_KEYDOWN || m == Native.WM_SYSKEYDOWN)
+            {
+                uint vk = info.vkCode; bool inj = (info.flags & Native.LLKHF_INJECTED) != 0;
+                queue.TryEnqueue(() => Seen?.Invoke(vk, inj));
+            }
             if (!ours && info.vkCode == Key)
             {
                 int msg = wParam.ToInt32();
