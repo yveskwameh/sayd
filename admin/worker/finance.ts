@@ -147,13 +147,16 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
   if (polar) {
     const gross = Math.round(polar.totals.revenue)
     const net = Math.round(polar.totals.netRevenue)
-    revenueBlock = { grossCents: gross, netCents: net, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'polar' }
+    // Polar's net is after refunds and fees. Refunds this month are counted apart, so the rest is Polar's fees.
+    const monthStart = Date.UTC(Number(b.month.slice(0, 4)), Number(b.month.slice(5, 7)) - 1, 1) / 1000
+    const refunds = polar.refunds.filter((r) => r.createdAt >= monthStart && r.status !== 'failed' && r.status !== 'canceled').reduce((a, r) => a + r.amountCents, 0)
+    revenueBlock = { grossCents: gross, netCents: net, refundsCents: refunds, feesCents: Math.max(0, gross - refunds - net), mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'polar' }
   } else {
     const gross = Math.round((rev.mrrCents * b.days) / b.daysInMonth)
     const fees = everyone.reduce((a, p) => a + p.feeCents, 0)
     const net = gross - Math.round((fees * b.days) / b.daysInMonth)
     revenueBlock = {
-      grossCents: gross, netCents: net, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'estimate',
+      grossCents: gross, netCents: net, refundsCents: 0, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'estimate',
       note: b.current
         ? `${polarProblem ?? "Polar didn't answer."} So this is worked out from what people pay.`
         : 'Past months are worked out from what people pay today.',
@@ -164,6 +167,10 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
   const servicesMonth = items.reduce((a, s) => a + (s.per === 'year' ? Math.round(s.cents / 12) : s.cents), 0)
   const scale = b.daysInMonth / Math.max(1, b.days)
   const net = revenueBlock.netCents ?? 0
+  // Month end: what's earned so far plus what paying Pro subscribers bring in over the days left, after fees.
+  // Refunds and one-off payments are not repeated. AI keeps its daily pace; services are a fixed monthly cost.
+  const leftShare = (b.daysInMonth - b.days) / b.daysInMonth
+  const expectedNet = net + Math.round(everyone.reduce((a, p) => a + (p.paysCents - p.feeCents), 0) * leftShare)
   return {
     month: b.month,
     days: b.days,
@@ -183,8 +190,8 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     services: { items, monthCents: servicesMonth },
     profit: {
       soFarCents: Math.round(net - aiActual * 100 - servicesMonth),
-      expectedCents: Math.round(net * scale - aiActual * 100 * scale - servicesMonth),
-      atListPriceCents: Math.round(net * scale - aiList * 100 * scale - servicesMonth),
+      expectedCents: Math.round(expectedNet - aiActual * 100 * scale - servicesMonth),
+      atListPriceCents: Math.round(expectedNet - aiList * 100 * scale - servicesMonth),
     },
     people: { rows: filtered.slice(offset, offset + limit), total: filtered.length },
     canEdit: me.role === 'owner',

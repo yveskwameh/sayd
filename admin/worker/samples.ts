@@ -28,7 +28,8 @@ export function samplePolar(days: number): NonNullable<Money['polar']> {
   const cents = [600, 5400, 7900]
   return {
     periods,
-    totals: { revenue: sum('revenue'), netRevenue: sum('netRevenue'), orders: sum('orders'), newSubscriptions: sum('newSubscriptions'), canceledSubscriptions: sum('canceledSubscriptions') },
+    totals: { revenue: sum('revenue'), netRevenue: sum('netRevenue') - 5400, // Polar's net is after refunds
+      orders: sum('orders'), newSubscriptions: sum('newSubscriptions'), canceledSubscriptions: sum('canceledSubscriptions') },
     orders: Array.from({ length: 12 }, (_, i) => ({
       id: `o${i}`,
       createdAt: t - i * 20000,

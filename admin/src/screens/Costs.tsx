@@ -246,6 +246,7 @@ export function CostsPage() {
   const sk = d ? '' : ' skel'
   const pages = d ? Math.max(1, Math.ceil(d.people.total / PAGE)) : 1
   const fees = d?.revenue.feesCents ?? 0
+  const refunds = d?.revenue.refundsCents ?? 0
   const ai = d?.ai
   const pace = d ? d.daysInMonth / Math.max(1, d.days) : 1
 
@@ -263,8 +264,12 @@ export function CostsPage() {
       <div className="bento">
         <div className="card">
           <div className="lbl">Earned this month</div>
-          <div className={`big${sk}`} style={{ margin: '8px 0 4px' }}>{d ? money(d.revenue.netCents ?? 0) : '$0'}</div>
-          <div className="sub">{d ? `${money(d.revenue.grossCents ?? 0)} paid, ${money(fees)} to Polar` : ''}</div>
+          <div className={`big${sk}${(d?.revenue.netCents ?? 0) < 0 ? ' neg' : ''}`} style={{ margin: '8px 0 4px' }}>{d ? signed(d.revenue.netCents ?? 0) : '$0'}</div>
+          <div className="sub">
+            {d
+              ? [`${money(d.revenue.grossCents ?? 0)} paid`, refunds > 0 ? `${money(refunds)} refunded` : null, `${money(fees)} in Polar fees`].filter(Boolean).join(', ')
+              : ''}
+          </div>
         </div>
         <div className="card">
           <div className="lbl">AI this month</div>

@@ -215,7 +215,7 @@ export type Finance = {
   days: number // days so far this month
   daysInMonth: number
   groqPlan: 'free' | 'developer'
-  revenue: { grossCents: number | null; netCents: number | null; feesCents: number | null; mrrCents: number; foundersCents: number; source: 'polar' | 'estimate'; note?: string }
+  revenue: { grossCents: number | null; netCents: number | null; feesCents: number | null; refundsCents: number; mrrCents: number; foundersCents: number; source: 'polar' | 'estimate'; note?: string }
   ai: { listCost: number; actualCost: number; models: FinanceModel[]; byDay: { day: string; cost: number }[]; byPlan: { plan: Plan | 'test'; people: number; cost: number }[] }
   services: { items: ServiceCost[]; monthCents: number }
   profit: { soFarCents: number; expectedCents: number; atListPriceCents: number }
