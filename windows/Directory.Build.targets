@@ -1,0 +1,13 @@
+<Project>
+  <!-- Just before C# compiles, copy the reference libraries and the code generated from the XAML into windows\.refs
+       on the shared drive, so Claude can check new C# code from the Mac without a Windows build. Runs even when the
+       compile then fails. Not committed (.gitignore). -->
+  <Target Name="SaydCopyRefs" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <SaydGenerated Include="$(IntermediateOutputPath)**\*.g.cs;$(IntermediateOutputPath)**\*.g.i.cs" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ReferencePath)" DestinationFolder="$(MSBuildThisFileDirectory).refs\ref" SkipUnchangedFiles="true" ContinueOnError="true" />
+    <Copy SourceFiles="@(SaydGenerated)" DestinationFolder="$(MSBuildThisFileDirectory).refs\gen\%(RecursiveDir)" SkipUnchangedFiles="true" ContinueOnError="true" />
+    <WriteLinesToFile File="$(MSBuildThisFileDirectory).refs\defines.txt" Lines="$(DefineConstants)" Overwrite="true" ContinueOnError="true" />
+  </Target>
+</Project>

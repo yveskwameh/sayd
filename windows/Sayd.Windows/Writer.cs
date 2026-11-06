@@ -101,9 +101,10 @@ internal static class Writer
     /// StyleTuning.standard(for:).promptNote: balanced tone, as said, lists only for Structure, no emoji.
     private static string PromptNote(string mode) => "\nDo not add emoji.";
 
-    private static string VocabularyHint(IEnumerable<string> words)
+    private static string VocabularyHint(IEnumerable<DictionaryEntry> entries)
     {
-        var items = words.Select(w => w.Trim()).Where(w => w.Length > 0).Take(40).ToList();
+        var items = entries.Where(e => e.Word.Trim().Length > 0).Take(40)
+            .Select(e => e.HeardAs.Count == 0 ? e.Word.Trim() : $"{e.Word.Trim()} (may be misheard as {string.Join(", ", e.HeardAs)})").ToList();
         if (items.Count == 0) return "";
         return "\nThe speaker uses these names and words. When a word in the text sounds like one of them and the context fits, use this exact spelling: " + string.Join("; ", items) + ".";
     }
@@ -114,7 +115,7 @@ internal static class Writer
         if (!UsesAI(mode)) return text;
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words > 1200) throw new InvalidOperationException("Too long to polish");
-        string prompt = TaskReminder(mode) + PromptNote(mode) + VocabularyHint(Settings.Current.Words) + "\n\n<text>\n" + text + "\n</text>";
+        string prompt = TaskReminder(mode) + PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
         var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
         var result = await SaydApi.Chat(Instructions(mode), prompt, words * 2 + 150, timeout);
         result = result.Trim();

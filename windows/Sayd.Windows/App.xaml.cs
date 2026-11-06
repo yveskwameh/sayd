@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using H.NotifyIcon;
 using Microsoft.UI.Dispatching;
@@ -9,6 +11,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Sayd;
 
+/// Sayd's brain (AppState.swift): the tray icon, the talk key, one dictation at a time, the pill, history.
 public partial class App : Application
 {
     public static App Shared => (App)Current;
@@ -16,48 +19,16 @@ public partial class App : Application
     private MainWindow? window;
     private TaskbarIcon? tray;
     private TalkKey? talkKey;
+    private PillWindow? pill;
     private readonly Recorder recorder = new();
     private DispatcherQueue queue = null!;
-    private bool busy;
-    private Stopwatch? pressedAt;
+
+    /// Something changed that the window or the pill shows. Raised on the UI thread.
+    public event Action? Changed;
+    /// A short message for the window's toast ("Copied to your clipboard").
+    public event Action<string>? Toast;
 
     public string Status { get; private set; } = "Starting";
-    public string LastText { get; private set; } = "";
-    public string LastKey { get; private set; } = "Windows saw: no key yet";
-    private uint lastVk;
-    public string TalkKeyName => talkKey == null ? "none" : KeyName(talkKey.Key);
-
-    private Action<ushort>? recordNext;
-
-    /// Setup's key recorder: the next key pressed anywhere becomes the talk key.
-    public void RecordNextKey(Action<ushort> done) => recordNext = done;
-
-    public void SetTalkKey(ushort vk)
-    {
-        if (talkKey != null) talkKey.Key = vk;
-        Settings.Current.TalkKey = vk;
-        Settings.Current.Save();
-        Changed?.Invoke();
-    }
-
-    /// Test screen: makes the last key pressed (other than the current talk key) the talk key.
-    public void UseLastKey()
-    {
-        if (talkKey == null || lastVk == 0) { SetStatus("Press the key you want first, then click the button"); return; }
-        talkKey.Key = (ushort)lastVk;
-        Settings.Current.TalkKey = talkKey.Key; Settings.Current.Save();
-        SetStatus($"Talk key is now {KeyName(lastVk)}. Hold it and talk");
-    }
-
-    private static string KeyName(uint vk) => vk switch
-    {
-        0xA4 => "Left Alt", 0xA5 => "Right Alt", 0x12 => "Alt", 0xA2 => "Left Ctrl", 0xA3 => "Right Ctrl",
-        0xA0 => "Left Shift", 0xA1 => "Right Shift", 0x5B => "Left Windows", 0x5C => "Right Windows",
-        0x5D => "Menu", 0x14 => "Caps Lock", 0x20 => "Space", 0x0D => "Enter", 0x09 => "Tab",
-        >= 0x41 and <= 0x5A => ((char)vk).ToString(), >= 0x70 and <= 0x87 => "F" + (vk - 0x6F),
-        _ => "another key",
-    };
-    public event Action? Changed;
 
     public App()
     {
@@ -79,29 +50,46 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        CloseOldCopy();
         queue = DispatcherQueue.GetForCurrentThread();
         // Sayd keeps running from the tray when its window closes, like the menu bar app on the Mac.
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        Ducker.End(); // in case Sayd quit while the music was lowered
 
         CreateTray();
         try
         {
-            talkKey = new TalkKey(queue) { Key = Settings.Current.TalkKey };
-            talkKey.Pressed += StartTalking;
-            talkKey.Released += () => _ = StopTalking();
-            talkKey.Seen += (vk, injected) => { if (!injected && recordNext != null) { var done = recordNext; recordNext = null; SetTalkKey((ushort)vk); done((ushort)vk); } if (!injected && vk != talkKey!.Key) lastVk = vk; LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
+            talkKey = new TalkKey(queue) { Combo = Settings.Current.Talk };
+            talkKey.Pressed += KeyPressed;
+            talkKey.Released += KeyReleased;
+            talkKey.OnEscape = EscapePressed;
+            talkKey.Seen += (vk, down, injected) => { if (!injected) queue.TryEnqueue(() => KeySeen?.Invoke(vk, down)); };
             SetStatus($"Hold {TalkKeyShort} and talk");
         }
         catch (Exception e) { SetStatus(e.Message); }
 
-        recorder.Level += level => queue.TryEnqueue(() => MicLevel?.Invoke(level));
-
-        var timer = queue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
-        timer.Tick += (_, _) => UpdateTooltip();
-        timer.Start();
+        recorder.Level += level => queue.TryEnqueue(() => PushLevel(level));
+        try { pill = new PillWindow(); } catch (Exception e) { Log(e); }
 
         OpenWindow();
+    }
+
+    /// A new start closes a copy that's still running, so a rebuild never finds the old one in the way.
+    private static void CloseOldCopy()
+    {
+        try
+        {
+            using var me = Process.GetCurrentProcess();
+            foreach (var other in Process.GetProcessesByName(me.ProcessName))
+            {
+                using (other)
+                {
+                    if (other.Id == me.Id) continue;
+                    try { other.Kill(); other.WaitForExit(3000); } catch { }
+                }
+            }
+        }
+        catch (Exception e) { Log(e); }
     }
 
     private void CreateTray()
@@ -147,16 +135,75 @@ public partial class App : Application
 
     private void Quit()
     {
+        Ducker.End();
         talkKey?.Dispose();
         tray?.Dispose();
+        pill?.Close();
         window?.Close();
         Exit();
     }
 
+    public void SetStatus(string s)
+    {
+        Status = s;
+        Changed?.Invoke();
+        if (tray != null) tray.ToolTipText = $"Sayd: {s}";
+    }
+
+    public static string MemoryLine()
+    {
+        using var me = Process.GetCurrentProcess();
+        me.Refresh();
+        static double mb(long b) => b / 1024.0 / 1024.0;
+        return $"{mb(me.PrivateMemorySize64):0} MB private, {mb(me.WorkingSet64):0} MB in use";
+    }
+
+    public void Flash(string text) => Toast?.Invoke(text);
+
+    public void Copy(string text)
+    {
+        Paster.Copy(text);
+        Flash("Copied to your clipboard");
+    }
+
+    // MARK: Talk key
+
+    internal TalkCombo TalkCombo => talkKey?.Combo ?? Settings.Current.Talk;
+    public string TalkKeyShort => TalkCombo.Short;
+    /// True while the talk key is held, so the setup keyboard can light it up.
+    public bool TalkKeyDown => talkKey?.IsDown ?? false;
+    /// Every key you press (code, down), for the setup keyboard.
+    public event Action<ushort, bool>? KeySeen;
+
+    internal void SetTalkKey(TalkCombo combo)
+    {
+        if (talkKey != null) talkKey.Combo = combo;
+        Settings.Current.Talk = combo.Copy();
+        Settings.Current.Save();
+        SetStatus($"Hold {TalkKeyShort} and talk");
+    }
+
+    /// While recording a new talk key every key comes here and nothing reaches other apps or starts dictation.
+    internal bool RecordKeys(Action<KeyKind, ushort, HashSet<ushort>>? handler) => talkKey?.Record(handler) ?? false;
+
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit }
+
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
+    /// Writing with an AI style ("Polishing") rather than just writing down.
+    public bool Polishing { get; private set; }
+    public bool HandsFree { get; private set; }
+    public DateTime? RecordingStartedAt { get; private set; }
+    internal FrontApp? TargetApp { get; private set; }
+    public Notice CurrentNotice { get; private set; }
+    public string NoticeText { get; private set; } = "";
+    public int NoticeWords { get; private set; }
+    /// The last few loudness readings, newest last. Drives the pill's waveform and the setup mic test.
+    public float[] Levels { get; } = new float[14];
+    public string LastTranscript { get; private set; } = "";
+    private string lastRaw = "";
 
     /// Setup's key test: pressing the talk key counts a hit instead of recording.
     public bool KeyTesting { get; set; }
@@ -168,19 +215,27 @@ public partial class App : Application
     public string? PracticeStyle { get; set; }
     public event Action<string, string>? Practiced;
 
-    /// Live loudness, 0 to 1, on the UI thread: the mic test bars.
+    /// Live loudness, 0 to 1, on the UI thread.
     public event Action<float>? MicLevel;
     public bool MicTesting { get; private set; }
     /// The microphone wouldn't open (Windows privacy settings, or no microphone).
     public bool MicFailed { get; private set; }
 
-    public ushort TalkKeyCode => talkKey?.Key ?? Settings.Current.TalkKey;
-    public string TalkKeyShort => KeyName(TalkKeyCode);
-
-    private bool handsFree;
-    private string? targetApp;
+    private bool busy;
+    private int noticeToken;
+    private DateTime lastLevelAt;
 
     private void SetPhase(Phase p) { CurrentPhase = p; Changed?.Invoke(); }
+
+    private void PushLevel(float level)
+    {
+        MicLevel?.Invoke(level);
+        if ((DateTime.Now - lastLevelAt).TotalSeconds < 0.04) return;
+        lastLevelAt = DateTime.Now;
+        Array.Copy(Levels, 1, Levels, 0, Levels.Length - 1);
+        Levels[^1] = level;
+        pill?.Levels();
+    }
 
     /// Opens the microphone for Sayd (setup's Allow microphone). Windows has no prompt for desktop apps, so this
     /// simply tries it: if it opens, the mic test starts; if Windows blocks it, setup shows how to switch it on.
@@ -205,102 +260,192 @@ public partial class App : Application
         if (!MicTesting) return;
         recorder.Cancel();
         MicTesting = false;
+        Array.Clear(Levels);
     }
 
-    /// Start or stop a dictation with a click, for the practice screens.
+    /// Start or stop a dictation with a click (the practice screens and Home's talk button).
     public void ToggleDictation()
     {
-        if (CurrentPhase == Phase.Listening) { handsFree = false; _ = Finish(); }
-        else Begin();
+        if (CurrentPhase == Phase.Listening) { HandsFree = false; _ = Finish(); }
+        else if (Begin()) { HandsFree = true; ShowPill(); } // clicked: it keeps listening until clicked again
     }
 
-    private void StartTalking()
+    private void KeyPressed()
     {
-        if (KeyTesting) { KeyTested?.Invoke(); return; }
-        // A second press while hands-free recording is running stops it.
-        if (handsFree && recorder.IsRecording) { handsFree = false; _ = Finish(); return; }
+        if (KeyTesting) { KeyTested?.Invoke(); Changed?.Invoke(); return; }
+        // A press while hands-free finishes the dictation.
+        if (HandsFree && CurrentPhase == Phase.Listening) { HandsFree = false; ignoreNextRelease = true; _ = Finish(); return; }
         Begin();
-        pressedAt = Stopwatch.StartNew();
     }
 
-    private void Begin()
+    private bool ignoreNextRelease;
+
+    private void KeyReleased(bool valid, bool isTap, double held)
     {
-        if (busy || recorder.IsRecording && !MicTesting) return;
-        if (SaydApi.Token == null) { SetStatus("Sign in first, then hold " + TalkKeyShort); return; }
+        if (KeyTesting) { Changed?.Invoke(); return; }
+        if (ignoreNextRelease) { ignoreNextRelease = false; return; }
+        if (HandsFree || CurrentPhase != Phase.Listening) return;
+        // A quick tap starts hands-free: talk, then press the talk key again to finish (Esc cancels).
+        if (isTap) { HandsFree = true; ShowPill(); Changed?.Invoke(); return; }
+        if (!valid) { Cancel(); return; } // another key was pressed with it: that was a shortcut, not dictation
+        _ = Finish();
+    }
+
+    /// Esc while hands-free cancels the dictation. Runs inside the keyboard hook, so the work itself waits a moment.
+    private bool EscapePressed()
+    {
+        if (!HandsFree || CurrentPhase != Phase.Listening) return false;
+        queue.TryEnqueue(() => { HandsFree = false; Cancel(); });
+        return true;
+    }
+
+    /// The Done button on the hands-free pill.
+    public void FinishHandsFree()
+    {
+        if (!HandsFree) return;
+        HandsFree = false;
+        _ = Finish();
+    }
+
+    private bool Begin()
+    {
+        if (busy || CurrentPhase == Phase.Listening) return false;
+        if (SaydApi.Token == null) { ShowError("Sign in to Sayd first"); return false; }
         StopMicTest();
-        targetApp = Native.ForegroundProcess();
-        pressedAt = null;
-        try { recorder.Start(); MicFailed = false; SetPhase(Phase.Listening); SetStatus("Listening..."); }
-        catch (Exception e) { MicFailed = true; SetStatus("Microphone: " + e.Message); SetPhase(Phase.Idle); }
+        TargetApp = FrontApp.Current();
+        if (TargetApp?.ExePath != null) _ = AppIcons.Get(TargetApp.ExePath);
+        try { recorder.Start(); MicFailed = false; }
+        catch (Exception e) { MicFailed = true; Log(e); ShowError("Couldn't start the microphone"); return false; }
+        noticeToken++;
+        CurrentNotice = Notice.None;
+        Array.Clear(Levels);
+        RecordingStartedAt = DateTime.Now;
+        // Keep music and videos out of the mic while you talk.
+        if (!Practicing) Ducker.Begin();
+        SetPhase(Phase.Listening);
+        SetStatus("Listening...");
+        ShowPill();
+        return true;
     }
 
-    private async Task StopTalking()
+    private void Cancel()
     {
-        if (KeyTesting || !recorder.IsRecording || handsFree || pressedAt == null) return;
-        // A quick tap (under 0.3 s) starts hands-free recording: talk, then press the key again to finish.
-        if (pressedAt.Elapsed.TotalSeconds < 0.3)
-        {
-            handsFree = true;
-            SetStatus("Hands-free: talk, then press the talk key again to finish");
-            return;
-        }
-        await Finish();
+        recorder.Cancel();
+        Ducker.End();
+        HandsFree = false;
+        SetPhase(Phase.Idle);
+        SetStatus($"Hold {TalkKeyShort} and talk");
+        HidePill();
     }
 
-    private string StyleFor(string? app)
+    private string StyleFor(FrontApp? app)
     {
         if (Practicing) return PracticeStyle ?? "instant";
         var s = Settings.Current;
-        return app != null && s.AppStyles.TryGetValue(app, out var mode) ? mode : s.WritingMode;
+        return app != null && s.AppStyles.TryGetValue(app.Program, out var mode) ? mode : s.WritingMode;
     }
 
     private async Task Finish()
     {
         if (!recorder.IsRecording) return;
         var wav = recorder.Stop();
-        double held = pressedAt?.Elapsed.TotalSeconds ?? 0;
-        if (wav == null) { SetPhase(Phase.Idle); SetStatus($"Too short. Key held {held:0.00} s, {recorder.LastInfo}"); return; }
+        Ducker.End();
+        double spoke = RecordingStartedAt is DateTime t ? (DateTime.Now - t).TotalSeconds : 0;
+        HandsFree = false;
+        if (wav == null) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
         busy = true;
+        var style = StyleFor(TargetApp);
+        Polishing = false;
         SetPhase(Phase.Working);
         SetStatus("Writing...");
         var watch = Stopwatch.StartNew();
         try
         {
             var raw = await SaydApi.Transcribe(wav);
-            if (raw.Length == 0) { SetStatus("Didn't catch that"); return; }
-            var text = raw;
-            var style = StyleFor(targetApp);
+            if (raw.Length == 0) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
+            var text = Store.ApplyDictionary(raw);
+            string? engine = null;
             if (Writer.UsesAI(style) && Settings.Current.CloudEnabled)
             {
-                try { text = await Writer.Rewrite(raw, style); }
-                catch (Exception e) { Log(e); text = raw; } // the Mac pastes the instant version when the AI fails
+                Polishing = true;
+                Changed?.Invoke();
+                try { text = Store.ApplyDictionary(await Writer.Rewrite(raw, style)); engine = "Sayd cloud"; }
+                catch (Exception e) { Log(e); style = "instant"; } // the Mac pastes the instant version when the AI fails
             }
-            if (Practicing) { Practiced?.Invoke(raw, text); SetStatus("Practice done"); return; }
+            else style = "instant";
+            if (Practicing) { Practiced?.Invoke(raw, text); SetPhase(Phase.Idle); HidePill(); SetStatus("Practice done"); return; }
+
             await Paster.Paste(text);
-            LastText = text;
+            LastTranscript = text;
+            lastRaw = raw;
+            Store.Add(new HistoryEntry
+            {
+                Raw = raw, Cleaned = text, AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
+                Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
+            });
+            SetPhase(Phase.Idle);
             SetStatus($"Pasted in {watch.Elapsed.TotalSeconds:0.0} s");
+            ShowNotice(Notice.Pasted, "", 4, Stats.Words(text));
         }
-        catch (Exception e) { SetStatus(e.Message); }
-        finally { busy = false; SetPhase(Phase.Idle); }
+        catch (SaydApi.ApiError e) when (e.Code == "weekly_limit")
+        {
+            SetPhase(Phase.Idle);
+            ShowNotice(Notice.Limit, "This week's cloud words are used up", 5);
+        }
+        catch (Exception e)
+        {
+            Log(e);
+            SetPhase(Phase.Idle);
+            ShowError(e is System.Net.Http.HttpRequestException or TaskCanceledException ? "No internet. Try again" : e.Message);
+        }
+        finally { busy = false; Polishing = false; Changed?.Invoke(); }
     }
 
-    public void SetStatus(string s)
+    /// The pill's Undo: takes the pasted text back out.
+    public void UndoPaste()
     {
-        Status = s;
+        if (CurrentNotice != Notice.Pasted) return;
+        Paster.Undo();
+        HidePill();
+    }
+
+    /// The pill's Original: swaps what Sayd wrote for exactly what you said.
+    public async void PasteOriginal()
+    {
+        if (CurrentNotice != Notice.Pasted || lastRaw.Length == 0) return;
+        HidePill();
+        Paster.Undo();
+        await Task.Delay(60);
+        await Paster.Paste(lastRaw);
+    }
+
+    private void ShowError(string message)
+    {
+        SetStatus(message);
+        ShowNotice(Notice.Error, message, 3.5);
+    }
+
+    private void ShowNotice(Notice kind, string text, double seconds, int words = 0)
+    {
+        CurrentNotice = kind;
+        NoticeText = text;
+        NoticeWords = words;
+        int token = ++noticeToken;
         Changed?.Invoke();
-        UpdateTooltip();
+        if (!Practicing) ShowPill();
+        var timer = queue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(seconds);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (token != noticeToken || CurrentPhase != Phase.Idle) return;
+            CurrentNotice = Notice.None;
+            HidePill();
+            Changed?.Invoke();
+        };
+        timer.Start();
     }
 
-    public static string MemoryLine()
-    {
-        using var me = Process.GetCurrentProcess();
-        me.Refresh();
-        static double mb(long b) => b / 1024.0 / 1024.0;
-        return $"{mb(me.PrivateMemorySize64):0} MB private, {mb(me.WorkingSet64):0} MB in use";
-    }
-
-    private void UpdateTooltip()
-    {
-        if (tray != null) tray.ToolTipText = $"Sayd: {Status}\n{MemoryLine()}";
-    }
+    private void ShowPill() { if (Settings.Current.ShowPill && !KeyTesting) pill?.Show(); }
+    private void HidePill() => pill?.Hide();
 }

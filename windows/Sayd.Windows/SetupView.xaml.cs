@@ -343,7 +343,7 @@ public sealed partial class SetupView : UserControl
     private void DiffInto(TextBlock block, string raw, string cleaned)
     {
         static string bare(string w) => new string(w.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-        var kept = new HashSet<string>(cleaned.ToLowerInvariant().Split(c => !char.IsLetterOrDigit(c)).Where(w => w.Length > 0));
+        var kept = new HashSet<string>(System.Text.RegularExpressions.Regex.Split(cleaned.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length > 0));
         block.Inlines.Clear();
         foreach (var word in raw.Split(' '))
         {
@@ -391,11 +391,16 @@ public sealed partial class SetupView : UserControl
     private async void OnOpenMicSettings(object sender, RoutedEventArgs e) =>
         await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-microphone"));
 
+    private KeyboardPicker? picker;
+
     private void PaintKey()
     {
-        // Part 2 replaces this with the drawn PC keyboard (KeyboardPicker.swift). For now: the current key, and record another.
-        if (KeyboardHost.Content == null) KeyboardHost.Content = BuildKeyRecorder();
-        keyCapLabel!.Text = App.Shared.TalkKeyShort;
+        if (picker == null)
+        {
+            picker = new KeyboardPicker(34);
+            picker.Tested += () => { if (step == Step.Key && !keyTested) { keyTested = true; Refresh(); } };
+            KeyboardHost.Content = picker;
+        }
         KeyTestPill.Background = Br(keyTested ? "AccentSoft" : "Sunken");
         KeyTestIcon.Icon = keyTested ? "hi-check" : "hi-keyboard";
         KeyTestIcon.Foreground = Br(keyTested ? "AccentText" : "Ink");
@@ -403,31 +408,8 @@ public sealed partial class SetupView : UserControl
         KeyTestText.Foreground = Br(keyTested ? "AccentText" : "Ink");
     }
 
-    private TextBlock? keyCapLabel;
-    private Button? recordButton;
-    private bool recording;
-
-    private FrameworkElement BuildKeyRecorder()
-    {
-        keyCapLabel = new TextBlock { FontFamily = Font("GeistSemiBold"), FontSize = 15, Foreground = Br("OnAccent"),
-                                      HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var cap = new Border { MinWidth = 120, Height = 52, Padding = new Thickness(18, 0, 18, 0), CornerRadius = new CornerRadius(10), Background = Br("Accent"), Child = keyCapLabel };
-        recordButton = new Button { Style = (Style)Res("SecondaryButton"), Content = "Record another key", VerticalAlignment = VerticalAlignment.Center };
-        Motion.SetLift(recordButton, true);
-        recordButton.Click += (_, _) =>
-        {
-            recording = true;
-            recordButton.Content = "Press the key you want";
-            App.Shared.RecordNextKey(vk =>
-            {
-                recording = false;
-                recordButton.Content = "Record another key";
-                keyTested = false;
-                Refresh();
-            });
-        };
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { cap, recordButton } };
-    }
+    /// Recording a new key stops when you switch to another app, since Sayd keeps every key to itself meanwhile.
+    internal void CancelKeyRecording() => picker?.Cancel();
 
     // MARK: Fast or Private
 
@@ -615,7 +597,7 @@ public sealed partial class SetupView : UserControl
         AddWord.Opacity = AddWord.IsEnabled ? 1 : 0.5;
         Chips.Children.Clear();
         Chips.RowDefinitions.Clear();
-        var words = Settings.Current.Words;
+        var words = Store.Dictionary.Select(e => e.Word).ToList();
         Chips.Visibility = words.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         for (int i = 0; i < words.Count; i++)
         {
@@ -623,7 +605,7 @@ public sealed partial class SetupView : UserControl
             var word = words[i];
             var remove = new Button { Style = (Style)Resources["Bare"], Content = new HugeIcon { Icon = "hi-close", Size = 12, Foreground = Br("Muted") }, VerticalAlignment = VerticalAlignment.Center };
             Motion.SetPress(remove, true);
-            remove.Click += (_, _) => { Settings.Current.Words.Remove(word); Settings.Current.Save(); Refresh(); };
+            remove.Click += (_, _) => { var hit = Store.Dictionary.FirstOrDefault(d => d.Word == word); if (hit != null) Store.RemoveWord(hit); Refresh(); };
             var row = new Grid { ColumnSpacing = 6 };
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -652,8 +634,7 @@ public sealed partial class SetupView : UserControl
     {
         var word = WordBox.Text.Trim();
         if (word.Length == 0) return;
-        if (!Settings.Current.Words.Contains(word, StringComparer.OrdinalIgnoreCase)) Settings.Current.Words.Add(word);
-        Settings.Current.Save();
+        Store.AddWord(word, "");
         WordBox.Text = "";
         PaintWords();
     }

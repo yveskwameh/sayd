@@ -5,10 +5,9 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Sayd;
 
+/// The Sayd window (MainWindow.swift): setup the first time, sign-in when signed out, otherwise the tabs.
 public sealed partial class MainWindow : Window
 {
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-
     public MainWindow()
     {
         InitializeComponent();
@@ -16,16 +15,12 @@ public sealed partial class MainWindow : Window
         var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sayd.ico");
         if (System.IO.File.Exists(icon)) AppWindow.SetIcon(icon);
 
-        App.Shared.Changed += Refresh;
-        Closed += (_, _) => { App.Shared.Changed -= Refresh; timer.Stop(); };
-        timer.Tick += (_, _) => MemoryText.Text = App.MemoryLine();
-        timer.Start();
-
         Root.ActualThemeChanged += (_, _) => ShowWordmark();
         Root.Loaded += (_, _) => ShowWordmark();
-        SignIn.SignedIn += account => ShowSignedIn(account);
+        SignIn.SignedIn += _ => ShowMain();
         Setup.Finished += () => { Setup.Visibility = Visibility.Collapsed; _ = LoadAccount(); };
-        Refresh();
+        // Recording a new talk key keeps every key in Sayd, so it stops when you switch to another app.
+        Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) Setup.CancelKeyRecording(); };
         _ = LoadAccount();
     }
 
@@ -45,7 +40,10 @@ public sealed partial class MainWindow : Window
         int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = w; p.PreferredMinimumHeight = h; }
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
+        // The first time, a comfortable size for the screen: about 1360 by 900 (ChromeView.sizeOnce).
+        int bw = (int)Math.Min(1360 * scale, area.Width * 0.94), bh = (int)Math.Min(900 * scale, area.Height * 0.94);
+        bw = Math.Max(bw, w); bh = Math.Max(bh, h);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - bw) / 2, area.Y + (area.Height - bh) / 2, bw, bh));
     }
 
     private async System.Threading.Tasks.Task LoadAccount()
@@ -54,56 +52,35 @@ public sealed partial class MainWindow : Window
         {
             var account = await SaydApi.Account();
             // First run on this PC: the setup flow, like the Mac (MainWindow.swift: !setupDone shows SetupView).
-            if (!Settings.Current.SetupDone) { Setup.ShowAccount(account); Setup.Visibility = Visibility.Visible; return; }
-            if (account != null && !account.NeedsName) ShowSignedIn(account);
+            if (!Settings.Current.SetupDone) { ShowOnly(null); Setup.ShowAccount(account); Setup.Visibility = Visibility.Visible; return; }
+            if (account != null && !account.NeedsName) ShowMain();
             else { SignIn.ShowAccount(account); ShowSignedOut(); }
         }
         catch (Exception e)
         {
             App.Shared.SetStatus(e.Message);
-            if (!Settings.Current.SetupDone) { Setup.Visibility = Visibility.Visible; return; }
-            ShowSignedOut();
+            if (!Settings.Current.SetupDone) { ShowOnly(null); Setup.Visibility = Visibility.Visible; return; }
+            // Offline but signed in before: show the app; it works again once the connection is back.
+            if (SaydApi.Token != null) ShowMain(); else ShowSignedOut();
         }
     }
 
-    private void ShowSignedIn(SaydApi.AccountInfo account)
+    private void ShowOnly(UIElement? visible)
     {
-        AccountText.Text = $"Signed in as {account.Name} ({account.Email})";
-        SignInScroll.Visibility = Visibility.Collapsed;
-        TestScroll.Visibility = Visibility.Visible;
-        App.Shared.SetStatus("Signed in. Hold the talk key and talk");
+        SignInScroll.Visibility = visible == SignInScroll ? Visibility.Visible : Visibility.Collapsed;
+        ShellHost.Visibility = visible == ShellHost ? Visibility.Visible : Visibility.Collapsed;
+        Setup.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowMain()
+    {
+        ShowOnly(ShellHost);
+        ShellHost.Content = new MainShell(() => { ShellHost.Content = null; _ = LoadAccount(); });
     }
 
     private void ShowSignedOut()
     {
-        SignInScroll.Visibility = Visibility.Visible;
-        TestScroll.Visibility = Visibility.Collapsed;
-    }
-
-    private void Refresh()
-    {
-        StatusText.Text = App.Shared.Status;
-        KeyText.Text = App.Shared.LastKey;
-        TalkKeyText.Text = "Talk key: " + App.Shared.TalkKeyName;
-        LastText.Text = App.Shared.LastText.Length > 0 ? "Last: " + App.Shared.LastText : "";
-        MemoryText.Text = App.MemoryLine();
-    }
-
-    private void OnGallery(object sender, RoutedEventArgs e) => new GalleryWindow().Activate();
-    private void OnUseLastKey(object sender, RoutedEventArgs e) => App.Shared.UseLastKey();
-
-    private async void OnSignOut(object sender, RoutedEventArgs e)
-    {
-        await SaydApi.SignOut();
-        SignIn.ShowAccount(null);
-        ShowSignedOut();
-    }
-
-    /// Developer button on the test panel: run setup again.
-    private void OnRunSetup(object sender, RoutedEventArgs e)
-    {
-        Settings.Current.SetupDone = false;
-        Settings.Current.Save();
-        _ = LoadAccount();
+        ShellHost.Content = null;
+        ShowOnly(SignInScroll);
     }
 }

@@ -135,7 +135,7 @@ internal static class SaydApi
         string boundary = "sayd-" + Guid.NewGuid().ToString("N");
         using var body = new System.IO.MemoryStream();
         void Text(string t) { var b = Encoding.UTF8.GetBytes(t); body.Write(b, 0, b.Length); }
-        string words = string.Join(", ", new[] { "Sayd" }.Concat(Settings.Current.Words).Take(40));
+        string words = string.Join(", ", new[] { "Sayd" }.Concat(Store.Words).Take(40));
         Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: {words}.\r\n");
         Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
         body.Write(wav, 0, wav.Length);

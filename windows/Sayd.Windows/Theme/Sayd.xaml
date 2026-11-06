@@ -211,4 +211,33 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- A borderless text field for search boxes and the dictionary (the text part of the Mac's fields): no Windows focus line or hover fill. -->
+    <Style x:Key="PlainFieldStyle" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <TextBlock x:Name="PlaceholderTextContentPresenter" Text="{TemplateBinding PlaceholderText}" Foreground="{ThemeResource Muted}"
+                                   FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <ScrollViewer x:Name="ContentElement" VerticalAlignment="Center" HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled"
+                                      ZoomMode="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" IsTabStop="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Tooltips (TipBubble): an ink capsule, Geist 12 medium in the bg colour, padding 10 x 6. -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{ThemeResource Ink}"/>
+        <Setter Property="Foreground" Value="{ThemeResource Bg}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="13"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="FontFamily" Value="{StaticResource GeistMedium}"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
 </ResourceDictionary>

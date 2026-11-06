@@ -87,7 +87,7 @@
 
         <ScrollViewer x:Name="Scroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
             <Grid Padding="0,40">
-                <Grid x:Name="Content" MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid x:Name="ContentHost" MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center">
 
                     <!-- Welcome -->
                     <StackPanel x:Name="WelcomeStep" Spacing="30" HorizontalAlignment="Center">

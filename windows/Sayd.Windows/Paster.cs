@@ -42,6 +42,21 @@ internal static class Paster
         }
     }
 
+    /// Ctrl+Z in the app in front: the pill's Undo.
+    public static void Undo()
+    {
+        var keys = new[] { Native.Key(Native.VK_CONTROL, false), Native.Key(0x5A, false), Native.Key(0x5A, true), Native.Key(Native.VK_CONTROL, true) };
+        Native.SendInput((uint)keys.Length, keys, Marshal.SizeOf<Native.INPUT>());
+    }
+
+    /// Puts text on the clipboard and leaves it there (Copy buttons).
+    public static void Copy(string text)
+    {
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
+    }
+
     private static bool IsTerminal(IntPtr hwnd)
     {
         var buf = new char[256];

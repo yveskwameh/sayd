@@ -8,7 +8,7 @@ internal static partial class Native
 {
     public const int WH_KEYBOARD_LL = 13;
     public const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
-    public const uint LLKHF_INJECTED = 0x10;
+    public const uint LLKHF_INJECTED = 0x10, LLKHF_EXTENDED = 0x01;
     public const ushort VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_V = 0x56, VK_RMENU = 0xA5, VK_LMENU = 0xA4, VK_MENU = 0x12;
     public const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x0002;
     /// Marks Sayd's own key presses so the hook can skip them.
@@ -79,4 +79,71 @@ internal static partial class Native
         type = INPUT_KEYBOARD,
         u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYEVENTF_KEYUP : 0, dwExtraInfo = SaydTag } }
     };
+
+    /// A key that does nothing (0xE8, unassigned), pressed by Sayd so letting go of Alt or the Windows key alone
+    /// doesn't open the app's menu bar or the Start menu.
+    public static void SendMaskKey()
+    {
+        var keys = new[] { Key(0xE8, false), Key(0xE8, true) };
+        SendInput((uint)keys.Length, keys, Marshal.SizeOf<INPUT>());
+    }
+
+    // MARK: Hotkeys (checking whether another app already uses a combination)
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
+
+    // MARK: Windows that float (the pill)
+
+    public const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
+    public const long WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_TOPMOST = 0x8, WS_EX_APPWINDOW = 0x40000;
+    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+    public static readonly IntPtr HWND_TOPMOST = new(-1);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34, DWMWCP_DONOTROUND = 1, DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT p);
+
+    // MARK: The system compositor's dispatcher queue, which a transparent window backdrop needs
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DispatcherQueueOptions { public int dwSize, threadType, apartmentType; }
+
+    [DllImport("CoreMessaging.dll")]
+    public static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr controller);
+
+    private static IntPtr systemQueue;
+
+    /// Windows.UI.Composition needs a Windows.System dispatcher queue on the thread. WinUI only makes its own kind.
+    public static void EnsureSystemDispatcherQueue()
+    {
+        if (systemQueue != IntPtr.Zero || Windows.System.DispatcherQueue.GetForCurrentThread() != null) return;
+        var options = new DispatcherQueueOptions { dwSize = Marshal.SizeOf<DispatcherQueueOptions>(), threadType = 2, apartmentType = 0 };
+        CreateDispatcherQueueController(options, out systemQueue);
+    }
 }

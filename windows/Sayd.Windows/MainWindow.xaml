@@ -15,41 +15,15 @@
         <Image x:Name="Wordmark" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"/>
         <Border Grid.Row="1" Background="{ThemeResource Line}"/>
 
-        <!-- Signed out: sign-in, centred both ways (SaydScroll centered), 40 above and below. -->
-        <ScrollViewer x:Name="SignInScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <!-- Signed out after setup: sign-in, centred both ways (SaydScroll centered), 40 above and below. -->
+        <ScrollViewer x:Name="SignInScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <Grid x:Name="SignInHost" Padding="0,40">
                 <local:SignInView x:Name="SignIn"/>
             </Grid>
         </ScrollViewer>
 
-        <!-- Signed in: the developer test panel for the dictation loop, until the real screens are rebuilt. -->
-        <ScrollViewer x:Name="TestScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-            <ContentControl Style="{StaticResource Card}" Width="560" Margin="0,40" Padding="40,36" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Dictation test" FontFamily="{StaticResource GeistSerif}" FontSize="40" Foreground="{ThemeResource Ink}"/>
-                    <TextBlock Text="Hold the talk key in any app, talk, let go. A quick tap starts hands-free; tap again to finish."
-                               FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="AccountText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Ink}"/>
-                    <Border Background="{ThemeResource AccentSoft}" CornerRadius="10" Padding="14,10">
-                        <StackPanel Spacing="4">
-                            <TextBlock x:Name="StatusText" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource AccentText}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="KeyText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
-                            <TextBlock x:Name="MemoryText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
-                        </StackPanel>
-                    </Border>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Use the last key I pressed as the talk key" Click="OnUseLastKey"/>
-                        <TextBlock x:Name="TalkKeyText" VerticalAlignment="Center" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource Muted}"/>
-                    </StackPanel>
-                    <TextBlock x:Name="LastText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Component gallery" Click="OnGallery"/>
-                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Run setup again" Click="OnRunSetup"/>
-                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Sign out" Click="OnSignOut"/>
-                    </StackPanel>
-                </StackPanel>
-            </ContentControl>
-        </ScrollViewer>
+        <!-- Set up and signed in: the main window with its tabs. -->
+        <ContentControl x:Name="ShellHost" Grid.RowSpan="3" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed"/>
 
         <!-- First run: the setup flow fills the window, with its own top bar. -->
         <local:SetupView x:Name="Setup" Grid.RowSpan="3" Visibility="Collapsed"/>
