@@ -105,3 +105,52 @@ export type Team = { members: Member[]; log: AuditEntry[] }
 // What inviting returns: whether the email went out, and the temporary password only when it didn't,
 // so the owner can pass it on another way.
 export type InviteResult = { member: Member; emailSent: boolean; temporaryPassword?: string; link: string }
+
+// MARK: Money (Polar's numbers through the backend, plans from D1)
+
+export type MoneyPeriod = {
+  day: string
+  mrr: number // cents
+  revenue: number
+  netRevenue: number
+  orders: number
+  newSubscriptions: number
+  canceledSubscriptions: number
+  activeSubscriptions: number
+  oneTime: number
+}
+export type MoneyOrder = { id: string; createdAt: number; email: string; userId: string | null; product: string; netCents: number; totalCents: number; refundedCents: number; status: string; reason: string }
+export type MoneyRefund = { id: string; createdAt: number; amountCents: number; reason: string; status: string; orderId: string }
+export type PlanPerson = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number }
+
+export type Money = {
+  days: number
+  plans: { proMonthly: number; proYearly: number; founders: number; free: number; mrrCents: number }
+  renewals: PlanPerson[] // Pro renewing in the next 30 days, soonest first
+  ending: PlanPerson[] // cancelled Pro, with the day it ends
+  polar: null | { periods: MoneyPeriod[]; totals: { revenue: number; netRevenue: number; orders: number; newSubscriptions: number; canceledSubscriptions: number }; orders: MoneyOrder[]; refunds: MoneyRefund[] }
+  polarError?: string
+}
+
+// MARK: Founders
+
+export type Founder = { id: string; seat: number | null; name: string; email: string; joinedAt: number; words: number; lastSeen: number | null }
+export type Founders = { taken: number; places: number; revenueCents: number | null; founders: Founder[] }
+
+// MARK: Infrastructure
+
+export type ProviderLimit = { provider: string; model: string; limitRequests: number | null; remainingRequests: number | null; resetAt: number | null; limitTokens: number | null; remainingTokens: number | null; updatedAt: number }
+export type AiDay = { day: string; requests: number; errors: number; audioSeconds: number; avgMs: number }
+export type AiRoute = { provider: string; model: string; kind: string; requests: number; errors: number; avgMs: number; audioSeconds: number }
+export type Infrastructure = { services: Service[]; limits: ProviderLimit[]; days: AiDay[]; today: AiRoute[]; week: AiRoute[] }
+
+// MARK: Usage
+
+export type UsageWeek = { week: string; free: number; paid: number; people: number }
+export type UsageTop = { id: string | null; name: string; plan: Plan; words: number }
+export type Usage = { weeks: UsageWeek[]; dictationsByDay: { day: string; transcribe: number; chat: number }[]; top: UsageTop[]; freeAtLimit: number; freeUsers: number }
+
+// MARK: Emails
+
+export type SentEmail = { id: string; to: string; subject: string; createdAt: number; status: string }
+export type Emails = { emails: SentEmail[]; hasMore: boolean; error?: string }

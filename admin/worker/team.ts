@@ -88,8 +88,8 @@ async function sendInvitation(c: Context<App>, row: { id: string; email: string;
   let emailSent = false
   try {
     emailSent =
-      !!c.env.MAILER &&
-      (await c.env.MAILER.sendInvite({ to: row.email, name: row.name, inviter: c.get('me').name || 'Sayd', password, link, expiresAt }))
+      !!c.env.ADMIN_RPC &&
+      (await c.env.ADMIN_RPC.sendInvite({ to: row.email, name: row.name, inviter: c.get('me').name || 'Sayd', password, link, expiresAt }))
   } catch {
     emailSent = false
   }

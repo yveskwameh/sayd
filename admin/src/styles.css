@@ -268,3 +268,31 @@ a.av { text-decoration: none }
   .mem-acts, .mem .access-chips { padding-left: 0; margin-left: 0 }
   .top .btn.pri { width: 100%; order: 6 }
 }
+
+/* Money, Founders, Infrastructure, Usage, Emails */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start }
+.plink { font-weight: 600 }
+.plink:hover { text-decoration: underline; text-underline-offset: 3px }
+tbody.static tr { cursor: default }
+tbody.static tr:hover { background: none }
+.pill.bad { background: var(--bad-soft); color: var(--bad) }
+.fhead { display: flex; align-items: center; gap: 20px }
+.health { display: flex; align-items: center; gap: 10px; margin-bottom: 14px }
+.health.good { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-text) }
+.health.warn { background: var(--warn-soft); border-color: var(--warn-soft); color: var(--warn) }
+.health.bad { background: var(--bad-soft); border-color: var(--bad-soft); color: var(--bad) }
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px }
+.svc-tile .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lim-row { padding: 12px 0; border-top: 1px solid var(--line) }
+.lim-row:first-of-type { border-top: 0 }
+.legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; flex-wrap: wrap }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px }
+.lg.a { background: var(--accent) }
+.lg.b { background: var(--accent-text); opacity: .35 }
+@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 760px) {
+  .svc-grid { grid-template-columns: 1fr 1fr; gap: 10px }
+  .fhead { gap: 14px }
+  .bento > .card:not(.t-wide):not(.rc):not(.rc-m) { grid-column: span 1 }
+}
+.mrow .pill.founder { min-width: 40px; justify-content: center }

@@ -1,0 +1,216 @@
+import type { Context } from 'hono'
+import type { App } from './env'
+import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
+import { checkServices } from './services'
+import { isLocal } from './auth'
+import { isoWeek, lastWeeks, nowSec } from './time'
+import { sampleEmails, samplePolar } from './samples'
+
+const sample = (c: Context<App>) => isLocal(c) && c.env.DEV_SAMPLE_SERVICES === '1'
+
+// Money, Founders, Infrastructure, Usage and Emails. Each route is guarded in index.ts by its section.
+// Polar and Resend are read through the backend's private AdminRPC entrypoint, so their keys stay there.
+
+const DAY = 86400
+const utcDay = (unix: number) => new Date(unix * 1000).toISOString().slice(0, 10)
+const safe = async <T,>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback)
+
+// MARK: Money
+
+export async function money(c: Context<App>): Promise<Money> {
+  const days = [7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30
+  const tz = /^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/.test(c.req.query('tzName') ?? '') ? c.req.query('tzName')! : 'UTC'
+  const t = nowSec()
+  type Row = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number }
+  const [plans, renewals, ending, polar] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly') pm, sum(plan = 'pro' AND billing = 'yearly') py,
+        sum(plan = 'founder') f, sum(plan = 'free') fr FROM users`,
+    ).first<{ pm: number | null; py: number | null; f: number | null; fr: number | null }>(),
+    c.env.DB.prepare(
+      `SELECT id, name, email, billing, renews_at at FROM users WHERE plan = 'pro' AND ends_at IS NULL AND renews_at BETWEEN ? AND ? ORDER BY renews_at LIMIT 50`,
+    )
+      .bind(t, t + 30 * DAY)
+      .all<Row>(),
+    c.env.DB.prepare(`SELECT id, name, email, billing, ends_at at FROM users WHERE plan = 'pro' AND ends_at IS NOT NULL ORDER BY ends_at LIMIT 50`).all<Row>(),
+    sample(c)
+      ? Promise.resolve({ p: samplePolar(days), e: undefined as string | undefined })
+      : c.env.ADMIN_RPC
+      ? c.env.ADMIN_RPC.money(days, tz).then(
+          (p) => ({ p, e: undefined as string | undefined }),
+          () => ({ p: null, e: "Couldn't reach Polar through the backend." }),
+        )
+      : Promise.resolve({ p: null, e: isLocal(c) ? 'Polar is only read on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing.' }),
+  ])
+  const pm = plans?.pm ?? 0
+  const py = plans?.py ?? 0
+  const person = (r: Row): PlanPerson => ({ id: r.id, name: r.name, email: r.email, billing: r.billing, at: r.at })
+  return {
+    days,
+    plans: { proMonthly: pm, proYearly: py, founders: plans?.f ?? 0, free: plans?.fr ?? 0, mrrCents: pm * PRICES.proMonthly + Math.round((py * PRICES.proYearly) / 12) },
+    renewals: renewals.results.map(person),
+    ending: ending.results.map(person),
+    polar: polar.p,
+    ...(polar.e ? { polarError: polar.e } : {}),
+  }
+}
+
+// MARK: Founders
+
+export async function founders(c: Context<App>): Promise<Founders> {
+  const week = isoWeek(nowSec())
+  const rows = await c.env.DB.prepare(
+    `SELECT u.id, u.founder_seat seat, u.name, u.email, u.created_at joined, coalesce(w.words, 0) words,
+       (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) seen
+     FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?
+     WHERE u.plan = 'founder' ORDER BY u.founder_seat IS NULL, u.founder_seat, u.created_at`,
+  )
+    .bind(week)
+    .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null }>()
+  const taken = rows.results.length
+  return {
+    taken,
+    places: FOUNDING_PLACES,
+    revenueCents: c.get('me').access.includes('money') ? taken * PRICES.founder : null,
+    founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen })),
+  }
+}
+
+// MARK: Infrastructure
+
+export async function infrastructure(c: Context<App>): Promise<Infrastructure> {
+  const t = nowSec()
+  const today = utcDay(t)
+  const from = utcDay(t - 13 * DAY)
+  const weekFrom = utcDay(t - 6 * DAY)
+  type R = { provider: string; model: string; kind: string; requests: number; errors: number; ms: number; audio: number }
+  const [services, limits, days, todayRows, weekRows] = await Promise.all([
+    checkServices(c.env, isLocal(c)),
+    safe(
+      c.env.DB.prepare('SELECT * FROM provider_limits ORDER BY provider, model').all<Record<string, number | string | null>>().then((r) => r.results),
+      [],
+    ),
+    safe(
+      c.env.DB.prepare(
+        `SELECT day, sum(requests) requests, sum(errors) errors, sum(audio_seconds) audio, sum(ms_total) ms FROM ai_daily WHERE day >= ? GROUP BY day ORDER BY day`,
+      )
+        .bind(from)
+        .all<{ day: string; requests: number; errors: number; audio: number; ms: number }>()
+        .then((r) => r.results),
+      [],
+    ),
+    safe(
+      c.env.DB.prepare(
+        `SELECT provider, model, kind, requests, errors, ms_total ms, audio_seconds audio FROM ai_daily WHERE day = ? ORDER BY requests DESC`,
+      )
+        .bind(today)
+        .all<R>()
+        .then((r) => r.results),
+      [],
+    ),
+    safe(
+      c.env.DB.prepare(
+        `SELECT provider, model, kind, sum(requests) requests, sum(errors) errors, sum(ms_total) ms, sum(audio_seconds) audio FROM ai_daily
+         WHERE day >= ? GROUP BY provider, model, kind ORDER BY requests DESC`,
+      )
+        .bind(weekFrom)
+        .all<R>()
+        .then((r) => r.results),
+      [],
+    ),
+  ])
+  const byDay = new Map(days.map((d) => [d.day, d]))
+  const dayList: AiDay[] = []
+  for (let i = 13; i >= 0; i--) {
+    const d = utcDay(t - i * DAY)
+    const r = byDay.get(d)
+    dayList.push({ day: d, requests: r?.requests ?? 0, errors: r?.errors ?? 0, audioSeconds: r?.audio ?? 0, avgMs: r && r.requests ? Math.round(r.ms / r.requests) : 0 })
+  }
+  const route = (r: R): AiRoute => ({ provider: r.provider, model: r.model, kind: r.kind, requests: r.requests, errors: r.errors, avgMs: r.requests ? Math.round(r.ms / r.requests) : 0, audioSeconds: r.audio })
+  return {
+    services,
+    limits: limits.map(
+      (l): ProviderLimit => ({
+        provider: String(l.provider),
+        model: String(l.model),
+        limitRequests: l.limit_requests as number | null,
+        remainingRequests: l.remaining_requests as number | null,
+        resetAt: l.requests_reset_at as number | null,
+        limitTokens: l.limit_tokens as number | null,
+        remainingTokens: l.remaining_tokens as number | null,
+        updatedAt: Number(l.updated_at),
+      }),
+    ),
+    days: dayList,
+    today: todayRows.map(route),
+    week: weekRows.map(route),
+  }
+}
+
+// MARK: Usage
+
+export async function usage(c: Context<App>): Promise<Usage> {
+  const t = nowSec()
+  const weeks = lastWeeks(t, 12)
+  const showNames = c.get('me').access.includes('users')
+  const [byWeek, calls, top, limit] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT w.week, sum(CASE WHEN u.plan = 'free' THEN w.words ELSE 0 END) free, sum(CASE WHEN u.plan <> 'free' THEN w.words ELSE 0 END) paid,
+         count(*) people FROM usage w JOIN users u ON u.id = w.user_id WHERE w.week >= ? AND w.words > 0 GROUP BY w.week`,
+    )
+      .bind(weeks[0])
+      .all<{ week: string; free: number; paid: number; people: number }>(),
+    safe(
+      c.env.DB.prepare(
+        `SELECT day, sum(CASE WHEN kind = 'transcribe' THEN requests - errors ELSE 0 END) tr, sum(CASE WHEN kind = 'chat' THEN requests - errors ELSE 0 END) ch
+         FROM ai_daily WHERE day >= ? GROUP BY day`,
+      )
+        .bind(utcDay(t - 13 * DAY))
+        .all<{ day: string; tr: number; ch: number }>()
+        .then((r) => r.results),
+      [],
+    ),
+    c.env.DB.prepare(
+      `SELECT u.id, u.name, u.email, u.plan, w.words FROM usage w JOIN users u ON u.id = w.user_id WHERE w.week = ? AND w.words > 0 ORDER BY w.words DESC LIMIT 10`,
+    )
+      .bind(isoWeek(t))
+      .all<{ id: string; name: string; email: string; plan: 'free' | 'pro' | 'founder'; words: number }>(),
+    c.env.DB.prepare(
+      `SELECT sum(u.plan = 'free') free, sum(u.plan = 'free' AND coalesce(w.words, 0) >= ?) atlimit FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?`,
+    )
+      .bind(FREE_WEEKLY_WORDS, isoWeek(t))
+      .first<{ free: number | null; atlimit: number | null }>(),
+  ])
+  const wk = new Map(byWeek.results.map((r) => [r.week, r]))
+  const cl = new Map(calls.map((r) => [r.day, r]))
+  const days: Usage['dictationsByDay'] = []
+  for (let i = 13; i >= 0; i--) {
+    const d = utcDay(t - i * DAY)
+    days.push({ day: d, transcribe: cl.get(d)?.tr ?? 0, chat: cl.get(d)?.ch ?? 0 })
+  }
+  return {
+    weeks: weeks.map((w) => ({ week: w, free: wk.get(w)?.free ?? 0, paid: wk.get(w)?.paid ?? 0, people: wk.get(w)?.people ?? 0 })),
+    dictationsByDay: days,
+    top: top.results.map((r, i) => ({
+      id: showNames ? r.id : null,
+      name: showNames ? r.name || r.email.split('@')[0] : `Person ${i + 1}`,
+      plan: r.plan,
+      words: r.words,
+    })),
+    freeAtLimit: limit?.atlimit ?? 0,
+    freeUsers: limit?.free ?? 0,
+  }
+}
+
+// MARK: Emails
+
+export async function emails(c: Context<App>): Promise<Emails> {
+  if (sample(c)) return sampleEmails()
+  if (!c.env.ADMIN_RPC) return { emails: [], hasMore: false, error: isLocal(c) ? 'Emails are only read on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing.' }
+  const after = c.req.query('after') || undefined
+  try {
+    return await c.env.ADMIN_RPC.emails(50, after)
+  } catch {
+    return { emails: [], hasMore: false, error: "Couldn't reach Resend through the backend." }
+  }
+}

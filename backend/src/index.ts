@@ -9,6 +9,7 @@ import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcom
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
+import { moneyData, recentEmails } from "./admin";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -232,16 +233,25 @@ app.post("/v1/polar/webhook", async (c) => {
 });
 
 /**
- * For the admin dashboard Worker only, through its service binding (entrypoint "AdminMail"). Not reachable
- * from the internet. Sends the invitation email with Sayd's email template and key.
+ * For the admin dashboard Worker only, through its service binding (entrypoint "AdminRPC"). Not reachable
+ * from the internet. Sends invitation emails and reads Polar and Resend with the keys only this Worker holds.
  */
-export class AdminMail extends WorkerEntrypoint<Env> {
+export class AdminRPC extends WorkerEntrypoint<Env> {
   async sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean> {
     const ok = await sendEmail(this.env, i.to, adminInviteEmail(this.env, i));
     console.log(JSON.stringify({ event: "admin_invite_email", ok }));
     return ok;
   }
+  async money(days: number, timezone: string) {
+    return moneyData(this.env, Math.min(Math.max(Math.round(days), 1), 365), timezone || "UTC");
+  }
+  async emails(limit: number, after?: string) {
+    return recentEmails(this.env, limit, after);
+  }
 }
+
+/** The earlier name of the same entrypoint, kept so an older admin deploy keeps working. */
+export class AdminMail extends AdminRPC {}
 
 export default {
   fetch: app.fetch,

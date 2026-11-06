@@ -1,4 +1,4 @@
-import type { InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -42,6 +42,12 @@ export const api = {
   users: (filter: UserFilter, q: string, limit: number, offset: number) =>
     get<UsersPage>('/users', { filter, q, limit: String(limit), offset: String(offset) }),
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
+
+  money: (days: number) => get<Money>('/money', { days: String(days), tzName: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  founders: () => get<Founders>('/founders'),
+  infrastructure: () => get<Infrastructure>('/infrastructure'),
+  usage: () => get<Usage>('/usage'),
+  emails: (after?: string) => get<Emails>('/emails', after ? { after } : {}),
 
   team: () => get<Team>('/team'),
   invite: (email: string, name: string, access: Section[]) => send<InviteResult>('POST', '/team', { email, name, access }),

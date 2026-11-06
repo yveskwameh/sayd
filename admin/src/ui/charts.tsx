@@ -60,3 +60,21 @@ export function Spark({ values, height = 48 }: { values: number[]; height?: numb
     </svg>
   )
 }
+
+/** Bars split in two: the lower part `a` (accent), the upper part `b` (soft). */
+export function StackBars({ a, b, height, labels }: { a: number[]; b: number[]; height: number; labels?: string[] }) {
+  const max = Math.max(1, ...a.map((v, i) => v + (b[i] ?? 0)))
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', height }} role="img" aria-label="Bars">
+      {a.map((v, i) => {
+        const total = v + (b[i] ?? 0)
+        return (
+          <div key={i} title={labels?.[i]} style={{ flex: 1, height: `${Math.max(3, (total / max) * 100)}%`, display: 'flex', flexDirection: 'column', borderRadius: 4, overflow: 'hidden', background: total ? undefined : 'var(--track)' }}>
+            <i style={{ flex: b[i] ?? 0, background: 'var(--accent-text)', opacity: 0.35 }} />
+            <i style={{ flex: v, background: 'var(--accent)' }} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}

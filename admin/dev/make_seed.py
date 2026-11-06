@@ -39,7 +39,14 @@ for i in range(N):
 day = datetime.datetime.fromtimestamp(now, datetime.UTC).strftime('%Y-%m-%d')
 out.append(f"INSERT INTO provider_limits VALUES ('groq','whisper-large-v3-turbo',2000,588,{now+5*3600},NULL,NULL,{now-60});")
 out.append(f"INSERT INTO provider_limits VALUES ('groq','openai/gpt-oss-20b',1000,360,{now+5*3600},200000,150000,{now-60});")
-out.append(f"INSERT INTO ai_daily VALUES ('{day}','groq','whisper-large-v3-turbo','transcribe',1412,6,18720,700000);")
+for k in range(13, -1, -1):
+    d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')
+    base = 600 + (13 - k) * 55 + random.randint(-80, 80)
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','whisper-large-v3-turbo','transcribe',{base},{random.randint(0,4)},{base*13},{base*480});")
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-20b','chat',{int(base*0.7)},{random.randint(0,3)},0,{int(base*0.7)*620});")
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-120b','chat',{int(base*0.12)},0,0,{int(base*0.12)*900});")
+    if k % 4 == 0:
+        out.append(f"INSERT INTO ai_daily VALUES ('{d}','workers-ai','@cf/openai/whisper-large-v3-turbo','transcribe',{random.randint(3,20)},0,{random.randint(40,200)},{random.randint(5000,20000)});")
 mrr = 12000
 for k in range(29, -1, -1):
     d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')

@@ -1,12 +1,16 @@
-import type { Me } from '../shared/types'
+import type { Me, Money, SentEmail } from '../shared/types'
 
 export type Env = {
   DB: D1Database
   ASSETS: Fetcher
   BACKEND?: Fetcher // service binding to sayd-backend (owner sign-in and health check)
   WEB?: Fetcher // service binding to sayd-web
-  // service binding to sayd-backend's private AdminMail entrypoint, which sends invitation emails
-  MAILER?: { sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean> }
+  // service binding to sayd-backend's private AdminRPC entrypoint: invitation emails, Polar and Resend data
+  ADMIN_RPC?: {
+    sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean>
+    money(days: number, timezone: string): Promise<NonNullable<Money['polar']>>
+    emails(limit: number, after?: string): Promise<{ emails: SentEmail[]; hasMore: boolean }>
+  }
   ADMIN_EMAILS: string // the owners: full access, sign in with an email code
   BACKEND_URL: string
   SITE_URL: string

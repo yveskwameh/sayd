@@ -20,7 +20,7 @@
   ],
   "services": [
     { "binding": "BACKEND", "service": "sayd-backend" },
-    { "binding": "MAILER", "service": "sayd-backend", "entrypoint": "AdminMail" },
+    { "binding": "ADMIN_RPC", "service": "sayd-backend", "entrypoint": "AdminRPC" },
     { "binding": "WEB", "service": "sayd-web" }
   ],
   "vars": {

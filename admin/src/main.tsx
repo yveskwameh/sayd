@@ -3,11 +3,16 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Navigate, RouterProvider } from '@tanstack/react-router'
 import { useMe } from './me'
-import { Guard, homeFor, More, Shell, Soon } from './shell'
+import { Guard, homeFor, More, Shell } from './shell'
+import { MoneyPage } from './screens/Money'
+import { UsagePage } from './screens/Usage'
+import { InfrastructurePage } from './screens/Infrastructure'
+import { EmailsPage } from './screens/Emails'
+import { FoundersPage } from './screens/Founders'
 import { Overview } from './screens/Overview'
 import { Users, type UsersSearch } from './screens/Users'
 import { UserPage } from './screens/User'
-import type { Me, Section, UserFilter } from '../shared/types'
+import type { Me, UserFilter } from '../shared/types'
 import { SignIn } from './screens/SignIn'
 import { ChoosePassword } from './screens/Password'
 import { Account } from './screens/Account'
@@ -36,17 +41,11 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/more', component: More }),
   createRoute({ getParentRoute: () => root, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => root, path: '/team', component: () => <Guard owner><TeamPage /></Guard> }),
-  ...(
-    [
-      ['/money', 'money', 'Money', 'MRR over time, plans, renewals, refunds and Polar payouts.'],
-      ['/usage', 'usage', 'Usage', 'Cloud words, dictations and styles across everyone.'],
-      ['/infrastructure', 'infrastructure', 'Infrastructure', 'Each service with errors and speed over the last day, plus Groq’s daily limits.'],
-      ['/emails', 'emails', 'Emails', 'Every email Sayd sent, delivered or bounced, from Resend.'],
-      ['/founders', 'founders', 'Founders', 'The founding members by seat number, with what they paid.'],
-    ] as const
-  ).map(([path, section, title, what]) =>
-    createRoute({ getParentRoute: () => root, path, component: () => <Guard section={section as Section}><Soon title={title} what={what} /></Guard> }),
-  ),
+  createRoute({ getParentRoute: () => root, path: '/money', component: () => <Guard section="money"><MoneyPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/usage', component: () => <Guard section="usage"><UsagePage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/infrastructure', component: () => <Guard section="infrastructure"><InfrastructurePage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/emails', component: () => <Guard section="emails"><EmailsPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/founders', component: () => <Guard section="founders"><FoundersPage /></Guard> }),
 ]
 
 // "/" is the Overview for people who can see it, otherwise their first section.

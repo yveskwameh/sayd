@@ -22,7 +22,7 @@ function apiBase(env: Env): string {
 }
 
 /** Calls Polar's API with the server-side token. Logs only the route and status, never names or emails. */
-async function polar<T>(env: Env, method: string, path: string, body?: unknown, allow404 = false): Promise<T | null> {
+export async function polar<T>(env: Env, method: string, path: string, body?: unknown, allow404 = false): Promise<T | null> {
   if (!env.POLAR_ACCESS_TOKEN) throw new AuthError(503, "billing_not_set_up", "Upgrading opens soon.");
   const res = await fetch(apiBase(env) + path, {
     method,

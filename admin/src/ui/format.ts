@@ -31,3 +31,16 @@ export const initials = (name: string, email: string) =>
   (name.trim() ? name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]) : [email[0]]).join('').toUpperCase()
 
 export const plural = (count: number, one: string, many = one + 's') => `${n(count)} ${count === 1 ? one : many}`
+
+export const minutes = (sec: number) => (sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.round(sec / 60)} min` : `${(Math.round((sec / 3600) * 10) / 10).toString()} h`)
+
+export const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`)
+
+export function timeIn(unix: number | null) {
+  if (!unix) return ''
+  const s = unix - Date.now() / 1000
+  if (s <= 0) return 'any moment'
+  if (s < 3600) return `in ${Math.max(1, Math.round(s / 60))} min`
+  if (s < 86400) return `in ${Math.round(s / 3600)} h`
+  return `in ${Math.round(s / 86400)} days`
+}

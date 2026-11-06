@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { App } from './env'
 import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, signInWithPassword, signOut, startCode } from './auth'
 import { getTeam, invite, remove, resend, setAccess } from './team'
+import { emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
@@ -38,6 +39,12 @@ api.post('/team', ownerOnly, invite)
 api.post('/team/:id/resend', ownerOnly, resend)
 api.patch('/team/:id', ownerOnly, setAccess)
 api.delete('/team/:id', ownerOnly, remove)
+
+api.get('/money', need('money'), async (c) => c.json(await money(c)))
+api.get('/founders', need('founders'), async (c) => c.json(await founders(c)))
+api.get('/infrastructure', need('infrastructure'), async (c) => c.json(await infrastructure(c)))
+api.get('/usage', need('usage'), async (c) => c.json(await usage(c)))
+api.get('/emails', need('emails'), async (c) => c.json(await emails(c)))
 
 api.use('/users', need('users'))
 api.use('/users/*', need('users'))
