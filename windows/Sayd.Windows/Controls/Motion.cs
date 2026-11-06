@@ -330,7 +330,11 @@ internal sealed class Shadow
         if (Motion.ReducedMotion) { drop.Opacity = opacity; if (opacity == 0) Detach(); return; }
         var c = drop.Compositor;
         var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-        drop.StartAnimation("Opacity", Motion.SpringAnimation(c, opacity, duration, bounce));
+        // Opacity never springs: an overshoot below zero makes Windows draw a dark patch. Ease out over the spring's time instead.
+        var a = c.CreateScalarKeyFrameAnimation();
+        a.InsertKeyFrame(1, Math.Clamp(opacity, 0, 1), c.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(0.58f, 1)));
+        a.Duration = TimeSpan.FromSeconds(Math.Max(duration, 0.05));
+        drop.StartAnimation("Opacity", a);
         batch.End();
         batch.Completed += (_, _) => host.DispatcherQueue.TryEnqueue(() => { if (target == 0) Detach(); });
     }
