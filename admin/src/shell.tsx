@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { api } from './api'
+import { api, SIGNED_OUT } from './api'
 import { Icon, type IconName } from './ui/icons'
 import { Logo } from './ui/logo'
 import { initials, n } from './ui/format'
@@ -43,6 +43,11 @@ function useTheme() {
   return { theme, toggle }
 }
 
+async function signOut() {
+  await api.signOut().catch(() => null)
+  window.dispatchEvent(new Event(SIGNED_OUT))
+}
+
 export function Shell() {
   const { data } = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 60_000 })
   const { theme, toggle } = useTheme()
@@ -76,6 +81,9 @@ export function Shell() {
               </div>
               <button className="theme-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Use light mode' : 'Use dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
                 <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </button>
+              <button className="theme-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
+                <Icon name="logout" size={16} />
               </button>
             </div>
           </aside>
@@ -125,6 +133,10 @@ export function More() {
             <span style={{ fontWeight: 500 }}>{item.label}</span>
           </Link>
         ))}
+        <button className="mrow" onClick={signOut}>
+          <Icon name="logout" size={18} />
+          <span style={{ fontWeight: 500 }}>Sign out</span>
+        </button>
       </div>
     </>
   )

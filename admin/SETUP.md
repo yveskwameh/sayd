@@ -4,37 +4,35 @@ The admin dashboard at admin.getsayd.xyz: a React app plus a small read-only API
 
 ## What's in here
 
-- `src/` the web app (React 19, Vite, TanStack Router and Query, Tailwind, Geist). Screens: Overview (the bento) and Users (list with a side sheet). The other menu items show "Coming next".
-- `worker/` the API under `/api` (Hono): `/api/overview`, `/api/users`, `/api/users/:id`. Every request needs a Cloudflare Access sign-in whose email is on `ADMIN_EMAILS`.
+- `src/` the web app (React 19, Vite, TanStack Router and Query, Tailwind, Geist). Screens: Overview (the bento), Users (list with pages) and a page per person, plus the sign-in screen. The other menu items show "Coming next".
+- `worker/` the API under `/api` (Hono): `/api/overview`, `/api/users`, `/api/users/:id`. Every request needs a signed-in admin (see Sign-in).
 - `shared/` types and prices shared by both (and later a mobile app). Prices must match Sayd/Pricing.swift, web/src/data/pricing.ts, backend/src/emails.ts and Polar.
 - `dev/` local tools only: a copy of the database schema, made-up sample data (`make_seed.py`), the screenshot check (`shoot.cjs`) and the icon maker.
 
-## One-time setup (Yves)
+## Sign-in
 
-Do step 1 before the first deploy, so the address is never open.
+The dashboard uses Sayd's own sign-in, so there's nothing to set up and no card: enter your email, Sayd emails a 6-digit code (the same sign-in email as the app), and you're in for 30 days on that browser.
 
-1. **Cloudflare Access** (free up to 50 people), in the Cloudflare account that holds `sayd-backend`:
-   1. Open Zero Trust. If asked, pick a team name (for example `sayd`) and the Free plan. Your team domain is then `sayd.cloudflareaccess.com`.
-   2. Access, Applications, Add an application, Self-hosted. Name `Sayd Admin`, domain `admin.getsayd.xyz`, session 1 month.
-   3. Policy: Allow, Include, Emails, `kvonsaata@gmail.com`. Login method: One-time PIN (Google can be added later).
-   4. Save, then copy the application's **Audience (AUD) tag** from its Overview.
-2. In `admin/wrangler.jsonc`, fill `ACCESS_TEAM_DOMAIN` (such as `sayd.cloudflareaccess.com`) and `ACCESS_AUD` (the tag). Neither is a secret.
-3. Deploy from Terminal:
-   ```
-   cd ~/Documents/Porjects/sayd/admin
-   npm ci
-   npm run deploy
-   ```
-   The first deploy creates the custom domain admin.getsayd.xyz on the getsayd.xyz zone.
-4. Open https://admin.getsayd.xyz, sign in with the one-time code Access emails you.
-5. On iPhone: open it in Safari, Share, Add to Home Screen. It opens full screen like an app. (Phone alerts come in phase 2 and need it installed this way.)
+- Only emails on `ADMIN_EMAILS` (wrangler.jsonc) can get a code. The backend must list the same email in its own `ADMIN_EMAILS`, because the dashboard asks the backend whether the account is an admin on every check (every 5 minutes).
+- The session token sits in an HttpOnly cookie, so the page's code can't read it. Sign out (sidebar, or More on phones) ends the session on the server too.
+- The dashboard reaches the backend through a service binding (`BACKEND` to `sayd-backend`), so both Workers must be in the same Cloudflare account. On localhost it uses `BACKEND_URL` instead.
+
+## Deploy (Yves)
+
+```
+cd ~/Documents/Porjects/sayd/admin
+npx wrangler login      # first time only: pick the account with getsayd.xyz and sayd-backend
+npm run deploy
+```
+
+The first deploy also creates admin.getsayd.xyz. Open it, sign in with the code, and on iPhone use Safari, Share, Add to Home Screen.
 
 ## Working on it locally
 
 ```
 cd ~/Documents/Porjects/sayd/admin
 npm install                       # first time only
-cp .dev.vars.example .dev.vars    # first time only; skips Access on localhost only
+cp .dev.vars.example .dev.vars    # first time only; skips signing in on localhost only
 npm run setup:local               # first time only: local copy of the database, made-up people
 npm run dev                       # then open http://localhost:5173
 ```

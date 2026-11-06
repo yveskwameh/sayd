@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import type { App } from './env'
-import { requireAdmin } from './access'
+import { finishSignIn, requireAdmin, signOut, startSignIn } from './auth'
 import { getOverview } from './overview'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
@@ -15,7 +15,14 @@ api.use('*', async (c, next) => {
   await next()
   c.header('Cache-Control', 'no-store')
 })
+// Signing in and out happen before the admin check.
+api.post('/auth/start', startSignIn)
+api.post('/auth/verify', finishSignIn)
+api.post('/auth/signout', signOut)
+
 api.use('*', requireAdmin)
+
+api.get('/me', (c) => c.json({ email: c.get('email') }))
 
 api.get('/overview', async (c) => {
   const host = new URL(c.req.url).hostname

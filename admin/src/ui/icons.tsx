@@ -7,6 +7,7 @@ import {
   Crown02Icon,
   Home01Icon,
   Laptop,
+  Logout01Icon,
   Mail01Icon,
   Money03Icon,
   Moon02Icon,
@@ -36,6 +37,7 @@ const ICONS = {
   back: ArrowLeft01Icon,
   next: ArrowRight01Icon,
   laptop: Laptop,
+  logout: Logout01Icon,
 }
 
 export type IconName = keyof typeof ICONS

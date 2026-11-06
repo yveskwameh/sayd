@@ -1,6 +1,6 @@
 {
   // Sayd admin dashboard: the web app plus its read-only API, at admin.getsayd.xyz.
-  // Cloudflare Access must protect the whole hostname (see SETUP.md).
+  // Sign-in: a 6-digit email code through Sayd's own backend, only for ADMIN_EMAILS (see SETUP.md).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sayd-admin",
   "main": "worker/index.ts",
@@ -24,8 +24,6 @@
   ],
   "vars": {
     "ADMIN_EMAILS": "kvonsaata@gmail.com",
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
     "BACKEND_URL": "https://api.getsayd.xyz",
     "SITE_URL": "https://getsayd.xyz"
   },
