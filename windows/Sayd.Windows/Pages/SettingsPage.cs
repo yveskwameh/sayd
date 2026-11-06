@@ -74,8 +74,11 @@ internal sealed class SettingsPage : UserControl
         Ui.Attach(itemsHost, sideItems);
         Grid.SetRow(itemsHost, 1);
         side.Children.Add(itemsHost);
-        var credit = Ui.Text($"Sayd {SaydApi.AppVersion}, by Yves Kwameh", 11, "regular", Br("Muted"));
-        credit.Margin = new Thickness(10, 0, 0, 0);
+        // The Mac says "Sayd 1.0 (5), by Yves Kwameh" on one line; Windows' version is longer, so the name gets its own line
+        // instead of being cut off. Lined up with the sidebar icons, like the Mac.
+        var credit = Ui.Column(2, Ui.Text($"Sayd {SaydApi.AppVersion}", 11, "regular", Br("Muted")),
+                                  Ui.Text("by Yves Kwameh", 11, "regular", Br("Muted")));
+        credit.Margin = new Thickness(10, 0, 10, 0);
         Grid.SetRow(credit, 2);
         side.Children.Add(credit);
         root.Children.Add(side);
@@ -473,9 +476,9 @@ internal sealed class SettingsPage : UserControl
         signOff.TextChanged += (_, _) => { tuning.SignOff = signOff.Text; keep(); };
         var extra = new TextBox
         {
-            Style = Ui.Style("PlainFieldStyle"), Text = tuning.Extra, PlaceholderText = "Write the way you would brief a colleague",
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, FontFamily = Ui.Font("Geist"), FontSize = 13, Foreground = Br("Ink"),
+            Style = Ui.Style("SaydArea"), Text = tuning.Extra, PlaceholderText = "Write the way you would brief a colleague",
         };
+        Motion.SetField(extra, true);
         extra.TextChanged += (_, _) => { tuning.Extra = extra.Text; keep(); };
         var reset = Secondary($"Reset {Writer.ShortTitle(editing)}", () =>
         {
@@ -489,7 +492,7 @@ internal sealed class SettingsPage : UserControl
             Ui.Row(12, Ui.Tile("hi-brush", 16, 32, 9, Br("Sunken"), Br("Ink")),
                    Ui.Column(2, Ui.Text("Your own instructions", 13, "semibold", Br("Ink")),
                              Ui.Text("Anything else, in your words. For example: use British spelling, never say \"just\".", 12, "regular", Br("Muted"), wrap: true))),
-            Widgets.Box(extra, this, "Bg", 10, new Thickness(12), line: true),
+            extra,
             reset);
         own.Padding = new Thickness(16);
         col.Children.Add(Group(this, $"{Writer.Title(editing)} settings",
@@ -503,9 +506,10 @@ internal sealed class SettingsPage : UserControl
         // Try it
         var sample = new TextBox
         {
-            Style = Ui.Style("PlainFieldStyle"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 44, FontFamily = Ui.Font("Geist"), FontSize = 13, Foreground = Br("Ink"),
+            Style = Ui.Style("SaydArea"), MinHeight = 64,
             Text = "Um, hi Ada thanks for sending this over, I had a look and like it works for me, can we move the call to Wednesday, no, Thursday at 3",
         };
+        Motion.SetField(sample, true);
         var result = new StackPanel { Spacing = 6 };
         var tryButton = new Button { Style = Ui.Style("PrimaryButton"), Content = Ui.Row(7, Ui.Icon("hi-sparkles", 15, Br("OnAccent")), Ui.Text("Try it", 13, "semibold", Br("OnAccent"))) };
         Motion.SetLift(tryButton, true);
@@ -531,7 +535,7 @@ internal sealed class SettingsPage : UserControl
         };
         var tryBody = Ui.Column(12,
             Ui.Text($"Type or paste something the way you'd say it, then see what {Writer.Title(editing)} writes with your settings.", 12, "regular", Br("Muted"), wrap: true),
-            Widgets.Box(sample, this, "Bg", 10, new Thickness(12), line: true),
+            sample,
             tryButton, result);
         tryBody.Padding = new Thickness(16);
         col.Children.Add(Group(this, "Try it", tryBody));

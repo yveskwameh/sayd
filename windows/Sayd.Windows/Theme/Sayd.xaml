@@ -212,6 +212,37 @@
         </Setter>
     </Style>
     <!-- A borderless text field for search boxes and the dictionary (the text part of the Mac's fields): no Windows focus line or hover fill. -->
+    <!-- SaydArea: a box for several lines (your own instructions, Try it). The whole box takes clicks; text and placeholder
+         start at the top left, 12 x 10 in; radius 10, bg fill, line border, 2 pt accent ring when focused (Motion.SetField). -->
+    <Style x:Key="SaydArea" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{StaticResource Geist}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="Background" Value="{ThemeResource Bg}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="Padding" Value="12,10"/>
+        <Setter Property="MinHeight" Value="84"/>
+        <Setter Property="AcceptsReturn" Value="True"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="10"/>
+                        <Border x:Name="FocusRing" BorderBrush="{ThemeResource Accent}" BorderThickness="2" CornerRadius="10" Opacity="0"/>
+                        <TextBlock x:Name="PlaceholderTextContentPresenter" Text="{TemplateBinding PlaceholderText}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource Muted}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                                   Margin="{TemplateBinding Padding}" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                        <ScrollViewer x:Name="ContentElement" Margin="{TemplateBinding Padding}" VerticalAlignment="Stretch"
+                                      HorizontalScrollMode="Disabled" VerticalScrollMode="Auto" ZoomMode="Disabled"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" IsTabStop="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="PlainFieldStyle" TargetType="TextBox">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
