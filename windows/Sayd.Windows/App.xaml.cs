@@ -114,8 +114,12 @@ public partial class App : Application
         Exit();
     }
 
+    private bool handsFree;
+
     private void StartTalking()
     {
+        // A second press while hands-free recording is running stops it.
+        if (handsFree && recorder.IsRecording) { handsFree = false; _ = Finish(); return; }
         if (busy || recorder.IsRecording) return;
         if (SaydApi.Token == null) { SetStatus("Sign in first, then hold Right Alt"); return; }
         try { pressedAt = Stopwatch.StartNew(); recorder.Start(); SetStatus("Listening..."); }
@@ -123,6 +127,19 @@ public partial class App : Application
     }
 
     private async Task StopTalking()
+    {
+        if (!recorder.IsRecording || handsFree) return;
+        // A quick tap (under 0.3 s) starts hands-free recording: talk, then press the key again to finish.
+        if ((pressedAt?.Elapsed.TotalSeconds ?? 1) < 0.3)
+        {
+            handsFree = true;
+            SetStatus("Hands-free: talk, then press the talk key again to finish");
+            return;
+        }
+        await Finish();
+    }
+
+    private async Task Finish()
     {
         if (!recorder.IsRecording) return;
         var wav = recorder.Stop();
