@@ -48,6 +48,19 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // Test builds: any crash is written to the shared project folder (Z:\windows\last-crash.txt), so it can be read from the Mac.
+        UnhandledException += (_, e) => { Log(e.Exception); };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => Log(e.Exception);
+    }
+
+    public static void Log(Exception? e)
+    {
+        var text = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e}\n\n";
+        foreach (var dir in new[] { @"Z:\windows", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd") })
+        {
+            try { System.IO.Directory.CreateDirectory(dir); System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "last-crash.txt"), text); } catch { }
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
