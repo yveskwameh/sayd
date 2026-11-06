@@ -20,7 +20,7 @@ public static class Motion
 
     // MARK: Springs
 
-    public static Visual VisualOf(UIElement e) => ElementCompositionPreview.GetElementVisual(e);
+    public static Visual VisualOf(UIElement e) => VisualFor(e);
 
     public static void Spring(UIElement e, string property, Vector3 to, double duration, double bounce = 0, double delay = 0)
     {
@@ -155,7 +155,7 @@ public static class Motion
             if (ReducedMotion) return;
             var v = VisualOf(e);
             ElementCompositionPreview.SetIsTranslationEnabled(e, true);
-            e.Opacity = 0;
+            v.Opacity = 0;
             v.Scale = new Vector3(0.97f, 0.97f, 1);
             v.Properties.InsertVector3("Translation", new Vector3(0, 22, 0));
             Spring(e, "Translation", Vector3.Zero, 0.55, 0.28, delay);
@@ -186,8 +186,19 @@ public static class Motion
     // MARK: Helpers
 
     /// Fades through the element's own Opacity, which XAML owns, with a short transition.
+    /// Elements whose composition visual Sayd animates (springy buttons, cards, rising content) must fade on that visual;
+    /// Windows refuses XAML's OpacityTransition on them.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> composed = new();
+
+    public static Visual VisualFor(UIElement e)
+    {
+        composed.TryAdd(e, true);
+        return ElementCompositionPreview.GetElementVisual(e);
+    }
+
     public static void FadeTo(UIElement e, double opacity, double seconds)
     {
+        if (composed.TryGetValue(e, out _)) { Ease(e, "Opacity", (float)opacity, seconds); return; }
         e.OpacityTransition = ReducedMotion ? null : new ScalarTransition { Duration = TimeSpan.FromSeconds(seconds) };
         e.Opacity = opacity;
     }
