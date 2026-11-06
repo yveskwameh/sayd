@@ -133,7 +133,7 @@ internal sealed class SettingsPage : UserControl
         };
         if (rise) Motion.SetRise(body, 0.08);
         var page = new StackPanel { Spacing = 20, MaxWidth = 760, Padding = new Thickness(40, 28, 40, 28), Children = { head, body } };
-        scroll.Content = Ui.Centered(page, 760);
+        scroll.Content = Ui.Centered(page, 760 + 80); // the Mac caps the content at 760, then adds 40 each side
         if (animate) scroll.ChangeView(null, 0, null, true);
     }
 

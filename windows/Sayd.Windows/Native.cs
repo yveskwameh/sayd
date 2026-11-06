@@ -169,25 +169,57 @@ internal static partial class Native
     private delegate IntPtr SubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
     [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id, UIntPtr data);
     [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
-    private const uint WM_ERASEBKGND = 0x0014;
-    private static readonly SubclassProc NoErase = (h, msg, w, l, id, data) => msg == WM_ERASEBKGND ? new IntPtr(1) : DefSubclassProc(h, msg, w, l);
 
-    /// Lets the desktop show through wherever Sayd draws nothing. Without this Windows fills the window's
-    /// background with white, which was the white box around the pill.
-    /// 1. The window's glass covers all of it, 2. per-pixel see-through is switched on with an empty blur area,
-    /// 3. Windows is told not to paint the background itself.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern int FillRect(IntPtr hdc, ref RECT rect, IntPtr brush);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+    [DllImport("user32.dll")] private static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint color);
+
+    private const uint WM_ERASEBKGND = 0x0014, WM_DWMCOMPOSITIONCHANGED = 0x031E;
+    private static readonly IntPtr Black = CreateSolidBrush(0);
+    private static readonly SubclassProc SeeThroughProc = (h, msg, w, l, id, data) =>
+    {
+        if (msg == WM_ERASEBKGND) { ClearTo(h, w); return new IntPtr(1); }
+        if (msg == WM_DWMCOMPOSITIONCHANGED) ConfigureDwm(h);
+        return DefSubclassProc(h, msg, w, l);
+    };
+
+    /// With blur-behind on, black is fully see-through. Windows' own background is white, so it's painted black.
+    private static void ClearTo(IntPtr hwnd, IntPtr hdc)
+    {
+        GetClientRect(hwnd, out var r);
+        FillRect(hdc, ref r, Black);
+    }
+
+    private static void ConfigureDwm(IntPtr hwnd)
+    {
+        var none = new MARGINS();
+        DwmExtendFrameIntoClientArea(hwnd, ref none);
+        var region = CreateRectRgn(-2, -2, -1, -1);
+        var blur = new DWM_BLURBEHIND { dwFlags = 0x1 | 0x2, fEnable = true, hRgnBlur = region };
+        DwmEnableBlurBehindWindow(hwnd, ref blur);
+        DeleteObject(region);
+    }
+
+    /// Lets the desktop show through wherever Sayd draws nothing (the same method as WinUIEx's TransparentTintBackdrop).
+    /// Without it Windows fills the window with white: the white box around the pill.
     public static void MakeSeeThrough(IntPtr hwnd)
     {
         try
         {
-            var all = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            DwmExtendFrameIntoClientArea(hwnd, ref all);
-            var region = CreateRectRgn(-2, -2, -1, -1);
-            var blur = new DWM_BLURBEHIND { dwFlags = 0x1 | 0x2, fEnable = true, hRgnBlur = region };
-            DwmEnableBlurBehindWindow(hwnd, ref blur);
-            DeleteObject(region);
-            SetWindowSubclass(hwnd, NoErase, (UIntPtr)0x5341, UIntPtr.Zero);
+            ConfigureDwm(hwnd);
+            SetWindowSubclass(hwnd, SeeThroughProc, (UIntPtr)0x5341, UIntPtr.Zero);
+            var dc = GetDC(hwnd);
+            ClearTo(hwnd, dc);
+            ReleaseDC(hwnd, dc);
         }
         catch (Exception e) { App.Log(e); }
     }
+
+    /// Paints the background clear again (after the window moves or changes size).
+    public static void Repaint(IntPtr hwnd) => InvalidateRect(hwnd, IntPtr.Zero, true);
 }

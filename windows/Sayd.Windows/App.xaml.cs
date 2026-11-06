@@ -617,8 +617,10 @@ public partial class App : Application
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(seconds);
         timer.IsRepeating = false;
+        Motion.Keep(timer);
         timer.Tick += (_, _) =>
         {
+            Motion.Release(timer);
             if (token != noticeToken || CurrentPhase != Phase.Idle) return;
             CurrentNotice = Notice.None;
             HidePill();

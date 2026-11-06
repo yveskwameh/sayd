@@ -22,14 +22,15 @@ internal static class Tween
         var started = DateTime.Now.AddSeconds(delay);
         var timer = owner.DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(16);
+        Motion.Keep(timer);
         int version = Version(owner) + 1;
         Versions[owner] = version;
         timer.Tick += (_, _) =>
         {
-            if (Version(owner) != version) { timer.Stop(); return; }
+            if (Version(owner) != version) { Motion.Release(timer); return; }
             double t = (DateTime.Now - started).TotalSeconds;
             if (t < 0) { apply(from); return; }
-            if (t >= seconds) { apply(to); timer.Stop(); return; }
+            if (t >= seconds) { apply(to); Motion.Release(timer); return; }
             double i = t / seconds * (p.Length - 1);
             int a = (int)i; double f = i - a;
             double progress = p[a] + (p[Math.Min(a + 1, p.Length - 1)] - p[a]) * f;

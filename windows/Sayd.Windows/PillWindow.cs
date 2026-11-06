@@ -183,6 +183,7 @@ internal sealed class PillWindow : Window
             default: y = area.Y + area.Height - h - (int)(28 * scale); break;
         }
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, w, h));
+        Native.Repaint(hwnd); // a resized window starts white again until its background is cleared
     }
 
     // MARK: What it shows

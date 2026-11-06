@@ -33,19 +33,12 @@ internal static class Ui
         throw new KeyNotFoundException(key);
     }
 
-    /// A page in a column of at most `max` wide, always in the middle of the space it has (inside a scroll area too).
-    /// A cap on the page itself isn't enough: a scroll area lets it sit wherever its content puts it.
-    public static Grid Centered(FrameworkElement page, double max)
+    /// A page as wide as the space it has, up to `max`, always in the middle (inside a scroll area too).
+    public static Panel Centered(FrameworkElement page, double max)
     {
         page.MaxWidth = double.PositiveInfinity;
         page.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition());
-        g.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = max });
-        g.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(page, 1);
-        g.Children.Add(page);
-        return g;
+        return new CenterPanel { Max = max, Children = { page } };
     }
 
     public static FontFamily Font(string key) => (FontFamily)Res(key);
@@ -141,5 +134,29 @@ internal static class Ui
             }
         }
         return host;
+    }
+}
+
+/// Lays out its one child at min(available width, Max), centred. The page gets all the room it can use, never more.
+internal sealed class CenterPanel : Panel
+{
+    public double Max { get; set; } = 760;
+
+    private double WidthFor(double available) => double.IsInfinity(available) ? Max : Math.Min(Max, available);
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        double w = WidthFor(available.Width);
+        double h = 0;
+        foreach (var c in Children) { c.Measure(new Windows.Foundation.Size(w, available.Height)); h = Math.Max(h, c.DesiredSize.Height); }
+        return new Windows.Foundation.Size(double.IsInfinity(available.Width) ? w : available.Width, h);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        double w = WidthFor(final.Width);
+        double x = Math.Max(0, (final.Width - w) / 2);
+        foreach (var c in Children) c.Arrange(new Windows.Foundation.Rect(x, 0, w, final.Height));
+        return final;
     }
 }

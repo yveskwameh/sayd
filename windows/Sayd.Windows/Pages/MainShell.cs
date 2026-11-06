@@ -76,6 +76,8 @@ internal sealed class MainShell : UserControl
         var searchKey = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.K, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         searchKey.Invoked += (_, e) => { e.Handled = true; OpenSearch(); };
         KeyboardAccelerators.Add(searchKey);
+        // Windows otherwise pops up "Ctrl+," tooltips over the page when these shortcuts exist.
+        KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     private Brush Br(string k) => Ui.Br(k, this);

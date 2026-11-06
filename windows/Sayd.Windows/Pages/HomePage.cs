@@ -70,7 +70,7 @@ internal sealed class HomePage : UserControl
         Grid.SetColumn(side, 1);
         lower.Children.Add(side);
         page.Children.Add(lower);
-        scroll.Content = Ui.Centered(page, 1200);
+        scroll.Content = Ui.Centered(page, 1200 + 112); // the Mac caps the content at 1200, then adds 56 each side
     }
 
     // MARK: Talk button, title and styles

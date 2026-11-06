@@ -246,9 +246,16 @@ public static class Motion
         var t = e.DispatcherQueue.CreateTimer();
         t.Interval = TimeSpan.FromSeconds(seconds);
         t.IsRepeating = false;
-        t.Tick += (_, _) => run();
+        Keep(t);
+        t.Tick += (_, _) => { Release(t); run(); };
         t.Start();
     }
+
+    /// Timers nothing else points to can be thrown away by .NET before they fire (the pill that never hid).
+    /// Every timer is kept here while it runs.
+    private static readonly System.Collections.Generic.HashSet<Microsoft.UI.Dispatching.DispatcherQueueTimer> Running = new();
+    public static void Keep(Microsoft.UI.Dispatching.DispatcherQueueTimer t) => Running.Add(t);
+    public static void Release(Microsoft.UI.Dispatching.DispatcherQueueTimer t) { t.Stop(); Running.Remove(t); }
 
     public static DependencyObject? Find(DependencyObject root, string name)
     {
