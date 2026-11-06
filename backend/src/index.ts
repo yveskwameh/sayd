@@ -7,6 +7,7 @@ import { cancelSubscriptionNow, FOUNDING_SEATS, foundersTaken, handlePolar, port
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
+import { dailySnapshot, trimStats } from "./stats";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -165,7 +166,8 @@ app.post("/v1/chat", requireUser, async (c) => {
   }
 
   const started = Date.now();
-  const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000));
+  const bg = (p: Promise<unknown>) => c.executionCtx.waitUntil(p);
+  const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000), bg);
   if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
   const ms = Date.now() - started;
@@ -190,7 +192,7 @@ app.post("/v1/transcribe", requireUser, async (c) => {
   const prompt = typeof form.get("prompt") === "string" ? (form.get("prompt") as string) : "";
 
   const started = Date.now();
-  const text = await transcribe(c.env, file, prompt);
+  const text = await transcribe(c.env, file, prompt, (p) => c.executionCtx.waitUntil(p));
   await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
   const ms = Date.now() - started;
@@ -230,9 +232,11 @@ app.post("/v1/polar/webhook", async (c) => {
 
 export default {
   fetch: app.fetch,
-  // Daily: clean-up and yearly renewal reminders (see the cron in wrangler.toml).
+  // Daily: clean-up, yearly renewal reminders and the admin snapshot (see the cron in wrangler.toml).
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
+    // A snapshot of users and plans for the admin dashboard's history, and old AI call counts trimmed.
+    ctx.waitUntil(dailySnapshot(env).then(() => trimStats(env)));
   },
 } satisfies ExportedHandler<Env>;

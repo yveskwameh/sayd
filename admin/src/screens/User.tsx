@@ -7,6 +7,7 @@ import { Icon } from '../ui/icons'
 import { ago, dayYear, initials, money, n, plural } from '../ui/format'
 import { FREE_WEEKLY_WORDS, PRICES, type UserDetail } from '../../shared/types'
 import { METHOD, PlanPill } from './Users'
+import { macName } from '../ui/macs'
 
 // The full page for one person (Yves chose this over the side sheet, 6 Nov 2026).
 
@@ -162,15 +163,17 @@ export function UserPage() {
                     <Icon name="laptop" size={18} />
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600 }}>Mac {u.sessions.length > 1 ? i + 1 : ''}</div>
-                    <div className="sub">Signed in {dayYear(s.createdAt)}</div>
+                    <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{s.device ? macName(s.device).name : `Mac ${u.sessions.length > 1 ? i + 1 : ''}`}</div>
+                    <div className="sub">
+                      {[s.device && macName(s.device).os, s.appVersion && `Sayd ${s.appVersion}`, `signed in ${dayYear(s.createdAt)}`].filter(Boolean).join(' · ').replace(/^s/, 'S')}
+                    </div>
                   </div>
                   <span className="sub" style={{ whiteSpace: 'nowrap' }}>Used {ago(s.lastUsedAt)}</span>
                 </div>
               ))}
             </div>
             <div className="sub" style={{ fontSize: 12, marginTop: 8 }}>
-              Last seen {u ? ago(u.lastSeen) : ''}. Mac names and app versions aren't saved yet.
+              Last seen {u ? ago(u.lastSeen) : ''}.{u && u.sessions.some((x) => !x.device) ? ' The Mac model and app version show once they use an updated Sayd.' : ''}
             </div>
           </section>
         </div>

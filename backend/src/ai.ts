@@ -2,6 +2,7 @@
 // Nothing the user said or wrote is logged or stored: only timings and status codes.
 
 import type { Env, User } from "./env";
+import { noteCall, noteLimits, wavSeconds, type Background } from "./stats";
 
 export type Provider = "groq" | "cerebras" | "gemini" | "anthropic" | "moonshot" | "workers-ai";
 
@@ -103,15 +104,19 @@ export async function chatFirst(
   choices: ModelChoice[],
   instructions: string,
   prompt: string,
-  maxTokens: number
+  maxTokens: number,
+  bg?: Background
 ): Promise<{ text: string } & ModelChoice> {
   let last: unknown = new ProviderError(503);
   for (const choice of choices) {
+    const started = Date.now();
     try {
-      const text = await chat(env, choice.provider, choice.model, instructions, prompt, maxTokens);
+      const text = await chat(env, choice.provider, choice.model, instructions, prompt, maxTokens, bg);
+      noteCall(env, bg, { ...choice, kind: "chat", ok: true, ms: Date.now() - started });
       return { text, ...choice };
     } catch (err) {
       last = err;
+      if (err instanceof ProviderError && err.status !== 503) noteCall(env, bg, { ...choice, kind: "chat", ok: false, ms: Date.now() - started });
       if (!(err instanceof ProviderError)) throw err;
       console.log(JSON.stringify({ event: "provider_fallback", provider: choice.provider, status: err.status }));
     }
@@ -125,7 +130,8 @@ export async function chat(
   model: string,
   instructions: string,
   prompt: string,
-  maxTokens: number
+  maxTokens: number,
+  bg?: Background
 ): Promise<string> {
   const key = keyFor(env, provider);
   if (!key) throw new ProviderError(503);
@@ -176,6 +182,7 @@ export async function chat(
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify(body),
   });
+  noteLimits(env, bg, provider, model, res.headers);
   if (!res.ok) throw new ProviderError(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   return data.choices?.[0]?.message?.content ?? "";
@@ -184,7 +191,7 @@ export async function chat(
 const WHISPER_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
 
 /** Whisper on Groq. The audio is passed straight through and never stored. */
-async function transcribeGroq(env: Env, audio: Blob, vocabularyPrompt: string): Promise<string> {
+async function transcribeGroq(env: Env, audio: Blob, vocabularyPrompt: string, bg?: Background): Promise<string> {
   if (!env.GROQ_API_KEY) throw new ProviderError(503);
   let lastStatus = 502;
   for (const model of WHISPER_MODELS) {
@@ -195,11 +202,14 @@ async function transcribeGroq(env: Env, audio: Blob, vocabularyPrompt: string): 
     form.append("response_format", "json");
     if (vocabularyPrompt) form.append("prompt", vocabularyPrompt.slice(0, 800));
     form.append("file", audio, "audio.wav");
+    const started = Date.now();
     const res = await send("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
       headers: { authorization: `Bearer ${env.GROQ_API_KEY}` },
       body: form,
     });
+    noteLimits(env, bg, "groq", model, res.headers);
+    noteCall(env, bg, { provider: "groq", model, kind: "transcribe", ok: res.ok, ms: Date.now() - started, audioSeconds: res.ok ? wavSeconds(audio.size) : 0 });
     if (res.ok) return (((await res.json()) as { text?: string }).text ?? "").trim();
     lastStatus = res.status;
     // A retired or renamed model: try the next one. Anything else: stop.
@@ -212,20 +222,27 @@ async function transcribeGroq(env: Env, audio: Blob, vocabularyPrompt: string): 
  * Speech to text: Whisper on Groq, and if Groq is busy, out of quota or down,
  * the same Whisper model on Cloudflare Workers AI (free daily allowance, no data kept).
  */
-export async function transcribe(env: Env, audio: Blob, vocabularyPrompt: string): Promise<string> {
+export async function transcribe(env: Env, audio: Blob, vocabularyPrompt: string, bg?: Background): Promise<string> {
   try {
-    return await transcribeGroq(env, audio, vocabularyPrompt);
+    return await transcribeGroq(env, audio, vocabularyPrompt, bg);
   } catch (err) {
     if (!(err instanceof ProviderError) || !env.AI) throw err;
     console.log(JSON.stringify({ event: "provider_fallback", provider: "groq", kind: "transcribe", status: err.status }));
     const bytes = new Uint8Array(await audio.arrayBuffer());
     let binary = "";
     for (let k = 0; k < bytes.length; k += 0x8000) binary += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
-    const res = (await runWorkersAI(env, WORKERS_AI_WHISPER, {
-      audio: btoa(binary),
-      language: "en",
-      ...(vocabularyPrompt ? { initial_prompt: vocabularyPrompt.slice(0, 800) } : {}),
-    })) as { text?: string };
-    return (res?.text ?? "").trim();
+    const started = Date.now();
+    try {
+      const res = (await runWorkersAI(env, WORKERS_AI_WHISPER, {
+        audio: btoa(binary),
+        language: "en",
+        ...(vocabularyPrompt ? { initial_prompt: vocabularyPrompt.slice(0, 800) } : {}),
+      })) as { text?: string };
+      noteCall(env, bg, { provider: "workers-ai", model: WORKERS_AI_WHISPER, kind: "transcribe", ok: true, ms: Date.now() - started, audioSeconds: wavSeconds(audio.size) });
+      return (res?.text ?? "").trim();
+    } catch (fallbackErr) {
+      noteCall(env, bg, { provider: "workers-ai", model: WORKERS_AI_WHISPER, kind: "transcribe", ok: false, ms: Date.now() - started });
+      throw fallbackErr;
+    }
   }
 }

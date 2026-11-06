@@ -3,6 +3,7 @@
 import type { Context, Next } from "hono";
 import type { Env, User, Variables } from "./env";
 import { signInEmail } from "./emails";
+import { clientValue } from "./stats";
 import { fromBase64url, hmac, looksLikeEmail, now, randomId, randomToken, safeEqual, sixDigitCode } from "./util";
 
 type C = Context<{ Bindings: Env; Variables: Variables }>;
@@ -39,11 +40,11 @@ export async function requireUser(c: C, next: Next) {
 
   const tokenHash = await hmac(c.env.AUTH_SECRET, "session:" + token);
   const row = await c.env.DB.prepare(
-    `SELECT u.*, s.expires_at AS session_expires, s.last_used_at AS session_used
+    `SELECT u.*, s.expires_at AS session_expires, s.last_used_at AS session_used, s.app_version AS session_version, s.device AS session_device
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
   )
     .bind(tokenHash)
-    .first<User & { session_expires: number; session_used: number }>();
+    .first<User & { session_expires: number; session_used: number; session_version: string | null; session_device: string | null }>();
 
   const t = now();
   if (!row || row.session_expires < t) {
@@ -55,7 +56,21 @@ export async function requireUser(c: C, next: Next) {
       .bind(t, t + SESSION_DAYS * 86_400, tokenHash)
       .run();
   }
-  const { session_expires: _a, session_used: _b, ...user } = row;
+  // Which Sayd version and which Mac this sign-in uses (for the admin dashboard). Written only when it changes.
+  const version = clientValue(c.req.header("X-Sayd-Version"));
+  const device = clientValue(c.req.header("X-Sayd-Device"));
+  if ((version && version !== row.session_version) || (device && device !== row.session_device)) {
+    const write = c.env.DB.prepare("UPDATE sessions SET app_version = coalesce(?, app_version), device = coalesce(?, device) WHERE token_hash = ?")
+      .bind(version, device, tokenHash)
+      .run()
+      .catch(() => {});
+    try {
+      c.executionCtx.waitUntil(write);
+    } catch {
+      await write;
+    }
+  }
+  const { session_expires: _a, session_used: _b, session_version: _c, session_device: _d, ...user } = row;
   c.set("user", user as User);
   c.set("tokenHash", tokenHash);
   await next();

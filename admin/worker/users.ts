@@ -18,6 +18,8 @@ type Raw = {
   welcomed_at?: number | null
 }
 
+type Session = { created_at: number; last_used_at: number; expires_at: number; app_version: string | null; device: string | null }
+
 const SELECT = `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
   u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
@@ -95,9 +97,15 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
   const weeks = lastWeeks(now, 12)
   const [user, sessions, usage] = await Promise.all([
     env.DB.prepare(`${SELECT} WHERE u.id = ?2`).bind(isoWeek(now), id).first<Raw>(),
-    env.DB.prepare('SELECT created_at, last_used_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_used_at DESC')
+    // app_version and device arrive with migration 0006; before it, fall back to the older columns.
+    env.DB.prepare('SELECT created_at, last_used_at, expires_at, app_version, device FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_used_at DESC')
       .bind(id, now)
-      .all<{ created_at: number; last_used_at: number; expires_at: number }>(),
+      .all<Session>()
+      .catch(() =>
+        env.DB.prepare('SELECT created_at, last_used_at, expires_at, NULL app_version, NULL device FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_used_at DESC')
+          .bind(id, now)
+          .all<Session>(),
+      ),
     env.DB.prepare(`SELECT week, words FROM usage WHERE user_id = ? AND week >= ?`).bind(id, weeks[0]).all<{ week: string; words: number }>(),
   ])
   if (!user) return null
@@ -105,7 +113,8 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
   return {
     ...toRow(user),
     welcomedAt: user.welcomed_at ?? null,
-    sessions: sessions.results.map((s) => ({ createdAt: s.created_at, lastUsedAt: s.last_used_at, expiresAt: s.expires_at })),
+    appVersion: sessions.results.find((s) => s.app_version)?.app_version ?? null,
+    sessions: sessions.results.map((s) => ({ createdAt: s.created_at, lastUsedAt: s.last_used_at, expiresAt: s.expires_at, appVersion: s.app_version, device: s.device })),
     weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
   }
 }

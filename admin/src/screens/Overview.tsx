@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api'
-import { Bars, Ring } from '../ui/charts'
+import { Bars, Ring, Spark } from '../ui/charts'
 import { money, n, plural } from '../ui/format'
-import type { Overview as O, Service } from '../../shared/types'
+import type { Capacity, Overview as O, Service } from '../../shared/types'
 
 function greeting() {
   const h = new Date().getHours()
@@ -14,6 +14,38 @@ function JoinedDelta({ today, lastWeek }: { today: number; lastWeek: number }) {
   if (lastWeek === 0) return today > 0 ? <span className="delta">+{n(today)}</span> : null
   const pct = Math.round(((today - lastWeek) / lastWeek) * 100)
   return <span className={`delta${pct < 0 ? ' down' : ''}`}>{pct >= 0 ? '+' : ''}{pct}%</span>
+}
+
+const shortDay = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'))
+
+const hours = (sec: number) => (sec / 3600 >= 10 ? Math.round(sec / 3600).toString() : (Math.round((sec / 3600) * 10) / 10).toString())
+
+function resetText(at: number | null) {
+  if (!at) return ''
+  const left = at - Date.now() / 1000
+  if (left <= 0) return 'Resets any moment'
+  if (left < 3600) return `Resets in ${Math.max(1, Math.round(left / 60))} min`
+  return `Resets in ${Math.round(left / 3600)} h`
+}
+
+function CapacityTile({ label, c, loading, kind }: { label: string; c: Capacity | null; loading: boolean; kind: 'whisper' | 'writing' }) {
+  const warn = c !== null && c.pct >= 70
+  const audioLeads = kind === 'whisper' && c?.audioSeconds !== undefined && c.audioLimit && c.audioSeconds / c.audioLimit > c.requestsUsed / c.requestsLimit
+  return (
+    <Link to="/infrastructure" className="card rc">
+      <div className="lbl">{label}</div>
+      <Ring pct={loading ? 0 : c ? c.pct : null} color={warn ? 'var(--warn)' : 'var(--accent)'} />
+      <div className={`sub${loading ? ' skel' : ''}`}>
+        {loading
+          ? 'Loading'
+          : !c
+            ? 'Not measured yet. Starts with the next dictation after the backend update.'
+            : audioLeads
+              ? `${hours(c.audioSeconds!)} of ${hours(c.audioLimit!)} hours of audio. ${resetText(c.resetAt)}`
+              : `${n(c.requestsUsed)} of ${n(c.requestsLimit)} requests. ${resetText(c.resetAt)}`}
+      </div>
+    </Link>
+  )
 }
 
 const STATUS: Record<Service['status'], string> = { up: 'Up', slow: 'Slow', down: 'Down', unchecked: 'Not checked' }
@@ -72,17 +104,8 @@ function Bento({ d }: { d?: O }) {
         </div>
       </Link>
 
-      <div className="card rc">
-        <div className="lbl">Whisper today</div>
-        <Ring pct={null} />
-        <div className="sub">Not measured yet. Starts when the backend saves Groq's limits.</div>
-      </div>
-
-      <div className="card rc">
-        <div className="lbl">Writing today</div>
-        <Ring pct={null} />
-        <div className="sub">Not measured yet. Starts when the backend saves Groq's limits.</div>
-      </div>
+      <CapacityTile label="Whisper today" c={d?.capacity.whisper ?? null} loading={!d} kind="whisper" />
+      <CapacityTile label="Writing today" c={d?.capacity.writing ?? null} loading={!d} kind="writing" />
 
       <div className="card t-wide">
         <div className="lbl">MRR</div>
@@ -96,18 +119,32 @@ function Bento({ d }: { d?: O }) {
               : `${plural(d.money.pro, 'person', 'people')} on Pro: ${n(d.money.proMonthly)} monthly, ${n(d.money.proYearly)} yearly${d.money.cancelling ? `. ${n(d.money.cancelling)} cancelling` : ''}`
             : 'Loading'}
         </div>
-        <div className="bar" style={{ marginTop: 16, height: 10 }} aria-label="Monthly and yearly split">
-          {d && d.money.pro > 0 && (
-            <>
-              <b className="split" style={{ width: `${monthlyShare}%` }} />
-              <b className="split" style={{ width: `${100 - monthlyShare}%` }} />
-            </>
-          )}
-        </div>
-        <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-          <span>Monthly</span>
-          <span>Yearly</span>
-        </div>
+        {d && d.mrrHistory.length >= 2 ? (
+          <>
+            <div style={{ marginTop: 14 }}>
+              <Spark values={d.mrrHistory.map((h) => h.mrrCents)} />
+            </div>
+            <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+              <span>{shortDay(d.mrrHistory[0].day)}</span>
+              <span>Today</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="bar" style={{ marginTop: 16, height: 10 }} aria-label="Monthly and yearly split">
+              {d && d.money.pro > 0 && (
+                <>
+                  <b className="split" style={{ width: `${monthlyShare}%` }} />
+                  <b className="split" style={{ width: `${100 - monthlyShare}%` }} />
+                </>
+              )}
+            </div>
+            <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+              <span>Monthly</span>
+              <span>Yearly</span>
+            </div>
+          </>
+        )}
       </div>
 
       <Link to="/users" search={{ f: 'founder' }} className="card rc">

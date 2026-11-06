@@ -250,6 +250,22 @@ await new Promise((r) => setTimeout(r, 500));
 check("renewal reminder goes out about 7 days before a yearly renewal", sqlRows(`SELECT renewal_reminded_for FROM users WHERE id = '${userId}'`)[0]?.renewal_reminded_for === renewsAt);
 sql(`UPDATE users SET plan = 'free', billing = NULL, renews_at = NULL WHERE id = '${userId}'`);
 
+// Admin dashboard numbers: app version and Mac per sign-in, and the daily snapshot
+{
+  await call("GET", "/v1/me", { token, headers: { "X-Sayd-Version": "1.0 (1)", "X-Sayd-Device": "Mac14,2, macOS 26.1" } });
+  await new Promise((r) => setTimeout(r, 300));
+  const s = sqlRows(`SELECT app_version, device FROM sessions WHERE user_id = '${userId}'`)[0];
+  check("sign-in remembers the app version and Mac", s?.app_version === "1.0 (1)" && s?.device === "Mac14,2, macOS 26.1", JSON.stringify(s));
+  await call("GET", "/v1/me", { token, headers: { "X-Sayd-Version": "  1.1 (2)  " } });
+  await new Promise((r) => setTimeout(r, 300));
+  const s2 = sqlRows(`SELECT app_version, device FROM sessions WHERE user_id = '${userId}'`)[0];
+  check("a new app version replaces the old one, and keeps the Mac", s2?.app_version === "1.1 (2)" && s2?.device === "Mac14,2, macOS 26.1", JSON.stringify(s2));
+  const day = new Date().toISOString().slice(0, 10);
+  const snap = sqlRows(`SELECT users, mrr_cents FROM daily_stats WHERE day = '${day}'`)[0];
+  const users = sqlRows(`SELECT COUNT(*) AS n FROM users`)[0]?.n;
+  check("the daily cron saves a snapshot for the dashboard", snap && snap.users >= 1 && snap.users <= users && typeof snap.mrr_cents === "number", JSON.stringify(snap));
+}
+
 // Sign out
 check("sign out", (await call("POST", "/v1/auth/signout", { token })).status === 200);
 check("token stops working after sign out", (await call("GET", "/v1/me", { token })).status === 401);

@@ -60,6 +60,28 @@ enum SaydAPI {
         }
     }
 
+    // MARK: About this Mac
+
+    /// "1.0 (1)": the version and build from Info.plist.
+    static let appVersion: String = {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }()
+
+    /// "Mac14,2, macOS 26.1": the hardware model identifier and the macOS version. Never the Mac's own name.
+    static let deviceLabel: String = {
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        var model = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        let modelName = String(cString: model)
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let osText = os.patchVersion > 0 ? "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)" : "\(os.majorVersion).\(os.minorVersion)"
+        return "\(modelName.isEmpty ? "Mac" : modelName), macOS \(osText)"
+    }()
+
     // MARK: Sending
 
     static func send<T: Decodable>(
@@ -75,6 +97,9 @@ enum SaydAPI {
         request.timeoutInterval = timeout
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let dictationID { request.setValue(dictationID, forHTTPHeaderField: "X-Sayd-Dictation") }
+        // Which Sayd version and which kind of Mac, for the admin dashboard. No names, no serial numbers.
+        request.setValue(appVersion, forHTTPHeaderField: "X-Sayd-Version")
+        request.setValue(deviceLabel, forHTTPHeaderField: "X-Sayd-Device")
         if let json {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: json)

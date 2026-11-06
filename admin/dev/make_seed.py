@@ -8,7 +8,7 @@ last = "Okafor Bello Lindqvist Eze Raman Mensah Alves Musa Fischer Park Adeyemi 
 def iso(t):
     d = datetime.datetime.fromtimestamp(t, datetime.UTC).isocalendar(); return f"{d[0]}-W{d[1]:02d}"
 weeks = [iso(now - i*7*86400) for i in range(12)]
-out = ["DELETE FROM usage; DELETE FROM sessions; DELETE FROM users;"]
+out = ["DELETE FROM usage; DELETE FROM sessions; DELETE FROM users; DELETE FROM provider_limits; DELETE FROM ai_daily; DELETE FROM daily_stats;"]
 seat = 0
 for i in range(N):
     age = int(random.expovariate(1/9) * 86400) if i > 40 else random.randint(0, 86400*2)
@@ -25,13 +25,25 @@ for i in range(N):
     if random.random() < 0.8:
         seen = now - int(random.expovariate(1/(3*86400)))
         seen = max(seen, created)
-        out.append(f"INSERT INTO sessions VALUES ('t{i}',{q(uid)},{created},{seen},{seen+180*86400});")
+        dev = random.choice(['Mac14,2, macOS 26.1', 'Mac15,12, macOS 26.1', 'Mac16,1, macOS 26.0', 'MacBookPro18,3, macOS 26.1'])
+        ver = random.choice(["'1.0 (1)'", "'1.0 (2)'", 'NULL'])
+        out.append(f"INSERT INTO sessions (token_hash,user_id,created_at,last_used_at,expires_at,app_version,device) VALUES ('t{i}',{q(uid)},{created},{seen},{seen+180*86400},{ver},{'NULL' if ver=='NULL' else q(dev)});")
         if random.random() < 0.2:
-            out.append(f"INSERT INTO sessions VALUES ('t{i}b',{q(uid)},{created+86400},{seen-3*86400},{seen+170*86400});")
+            out.append(f"INSERT INTO sessions (token_hash,user_id,created_at,last_used_at,expires_at) VALUES ('t{i}b',{q(uid)},{created+86400},{seen-3*86400},{seen+170*86400});")
     for k, w in enumerate(weeks):
         if now - k*7*86400 < created: break
         if random.random() < 0.7:
             words = random.randint(100, 9000) if plan != 'free' else min(4000, int(random.expovariate(1/1600)))
             out.append(f"INSERT INTO usage VALUES ({q(uid)},{q(w)},{words});")
+# Groq limits and AI calls today, and 30 days of snapshots (made up)
+day = datetime.datetime.fromtimestamp(now, datetime.UTC).strftime('%Y-%m-%d')
+out.append(f"INSERT INTO provider_limits VALUES ('groq','whisper-large-v3-turbo',2000,588,{now+5*3600},NULL,NULL,{now-60});")
+out.append(f"INSERT INTO provider_limits VALUES ('groq','openai/gpt-oss-20b',1000,360,{now+5*3600},200000,150000,{now-60});")
+out.append(f"INSERT INTO ai_daily VALUES ('{day}','groq','whisper-large-v3-turbo','transcribe',1412,6,18720,700000);")
+mrr = 12000
+for k in range(29, -1, -1):
+    d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')
+    mrr += random.randint(0, 900)
+    out.append(f"INSERT INTO daily_stats VALUES ('{d}',{N},{N-60},40,9,{seat},{mrr},800,{now - k*86400});")
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")
 print(N, 'users,', seat, 'founders')

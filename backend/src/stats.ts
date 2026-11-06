@@ -1,0 +1,111 @@
+// Numbers for the admin dashboard: provider rate limits, AI calls per day, which app version and Mac
+// each sign-in uses, and a daily snapshot of plans. Counts and technical facts only, never audio or text.
+// Every write here runs in the background (waitUntil), so it never slows a dictation down.
+
+import type { Env } from "./env";
+import { now } from "./util";
+
+/** Runs a promise after the reply is sent. */
+export type Background = (p: Promise<unknown>) => void;
+
+const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+
+const quiet = (p: Promise<unknown>) => p.catch((err) => console.log(JSON.stringify({ event: "stats_error", message: String(err) })));
+
+/** "2m59.56s", "7.66s", "1h2m" or "120ms" as seconds. */
+export function durationSeconds(text: string | null): number | null {
+  if (!text) return null;
+  let total = 0;
+  let found = false;
+  for (const [, num, unit] of text.matchAll(/([\d.]+)(ms|h|m|s)/g)) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) continue;
+    found = true;
+    total += unit === "h" ? n * 3600 : unit === "m" ? n * 60 : unit === "ms" ? n / 1000 : n;
+  }
+  return found ? total : null;
+}
+
+const int = (v: string | null) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
+
+/** Saves the rate limits a provider reported in its reply headers (Groq sends x-ratelimit-*). */
+export function noteLimits(env: Env, bg: Background | undefined, provider: string, model: string, headers: Headers) {
+  const limitRequests = int(headers.get("x-ratelimit-limit-requests"));
+  const remainingRequests = int(headers.get("x-ratelimit-remaining-requests"));
+  if (!bg || limitRequests === null || remainingRequests === null) return;
+  const reset = durationSeconds(headers.get("x-ratelimit-reset-requests"));
+  const t = now();
+  bg(
+    quiet(
+      env.DB.prepare(
+        `INSERT INTO provider_limits (provider, model, limit_requests, remaining_requests, requests_reset_at, limit_tokens, remaining_tokens, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(provider, model) DO UPDATE SET limit_requests = excluded.limit_requests, remaining_requests = excluded.remaining_requests,
+           requests_reset_at = excluded.requests_reset_at, limit_tokens = excluded.limit_tokens, remaining_tokens = excluded.remaining_tokens,
+           updated_at = excluded.updated_at`
+      )
+        .bind(provider, model, limitRequests, remainingRequests, reset === null ? null : Math.round(t + reset), int(headers.get("x-ratelimit-limit-tokens")), int(headers.get("x-ratelimit-remaining-tokens")), t)
+        .run()
+    )
+  );
+}
+
+/** Counts one AI call for today: success or failure, how long it took, and seconds of audio for speech to text. */
+export function noteCall(
+  env: Env,
+  bg: Background | undefined,
+  call: { provider: string; model: string; kind: "transcribe" | "chat"; ok: boolean; ms: number; audioSeconds?: number }
+) {
+  if (!bg) return;
+  bg(
+    quiet(
+      env.DB.prepare(
+        `INSERT INTO ai_daily (day, provider, model, kind, requests, errors, audio_seconds, ms_total) VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT(day, provider, model, kind) DO UPDATE SET requests = requests + 1, errors = errors + excluded.errors,
+           audio_seconds = audio_seconds + excluded.audio_seconds, ms_total = ms_total + excluded.ms_total`
+      )
+        .bind(utcDay(), call.provider, call.model, call.kind, call.ok ? 0 : 1, Math.round(call.audioSeconds ?? 0), Math.round(call.ms))
+        .run()
+    )
+  );
+}
+
+/** Seconds of audio in a 16 kHz, 16-bit mono WAV (what the app sends), from its size. */
+export const wavSeconds = (bytes: number) => Math.max(0, (bytes - 44) / 32_000);
+
+/** Cleans up what the app sends in X-Sayd-Version and X-Sayd-Device: printable text, 60 characters at most. */
+export function clientValue(v: string | undefined): string | null {
+  const clean = (v ?? "").replace(/[^\x20-\x7E]/g, "").trim().slice(0, 60);
+  return clean || null;
+}
+
+// Keep in step with admin/shared/types.ts PRICES.
+const PRO_MONTHLY_CENTS = 600;
+const PRO_YEARLY_CENTS = 5400;
+
+/** The daily snapshot (from the cron). Running it twice on one day just replaces that day's row. */
+export async function dailySnapshot(env: Env): Promise<void> {
+  const t = now();
+  const row = await env.DB.prepare(
+    `SELECT count(*) users, sum(plan = 'free') free,
+       sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly') pro_monthly,
+       sum(plan = 'pro' AND billing = 'yearly') pro_yearly, sum(plan = 'founder') founders,
+       (SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= ?) active_7d
+     FROM users`
+  )
+    .bind(t - 7 * 86_400)
+    .first<Record<"users" | "free" | "pro_monthly" | "pro_yearly" | "founders" | "active_7d", number | null>>();
+  const v = (k: keyof NonNullable<typeof row>) => row?.[k] ?? 0;
+  const mrr = v("pro_monthly") * PRO_MONTHLY_CENTS + Math.round((v("pro_yearly") * PRO_YEARLY_CENTS) / 12);
+  await env.DB.prepare(
+    `INSERT OR REPLACE INTO daily_stats (day, users, free, pro_monthly, pro_yearly, founders, mrr_cents, active_7d, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(utcDay(), v("users"), v("free"), v("pro_monthly"), v("pro_yearly"), v("founders"), mrr, v("active_7d"), t)
+    .run();
+}
+
+/** Keeps 400 days of AI call counts. */
+export async function trimStats(env: Env): Promise<void> {
+  await env.DB.prepare("DELETE FROM ai_daily WHERE day < ?").bind(utcDay(Date.now() - 400 * 86_400_000)).run();
+}

@@ -12,6 +12,18 @@ export const FREE_WEEKLY_WORDS = 4000
 export type ServiceStatus = 'up' | 'slow' | 'down' | 'unchecked'
 export type Service = { name: string; status: ServiceStatus; ms: number | null; note?: string }
 
+// Groq's free plan for one model today, from the rate limit headers the backend saves.
+export type Capacity = {
+  model: string
+  pct: number // the most used of requests and (for Whisper) audio, 0 to 100
+  requestsUsed: number
+  requestsLimit: number
+  audioSeconds?: number
+  audioLimit?: number
+  resetAt: number | null // unix seconds
+  checkedAt: number
+}
+
 export type Overview = {
   admin: { name: string; email: string }
   users: { total: number; joinedToday: number; joinedSameDayLastWeek: number; joinedByDay: number[] }
@@ -20,7 +32,8 @@ export type Overview = {
   limit: { hit: number; free: number } // Free users at the weekly limit
   active: { week: number; lastSeenByDay: number[] } // lastSeenByDay: Monday .. today
   cloudWords: { week: number }
-  capacity: null // filled once the backend saves Groq's rate limit headers
+  capacity: { whisper: Capacity | null; writing: Capacity | null }
+  mrrHistory: { day: string; mrrCents: number }[] // oldest first, up to 30 days, from the daily snapshot
   services: Service[]
 }
 
@@ -48,6 +61,7 @@ export type UsersPage = {
 
 export type UserDetail = UserRow & {
   welcomedAt: number | null
-  sessions: { createdAt: number; lastUsedAt: number; expiresAt: number }[]
+  appVersion: string | null // from the most recently used sign-in
+  sessions: { createdAt: number; lastUsedAt: number; expiresAt: number; appVersion: string | null; device: string | null }[]
   weeks: { week: string; words: number }[] // oldest first, 12 weeks
 }

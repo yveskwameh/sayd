@@ -46,3 +46,17 @@ export function Ring({ pct, size = 104, stroke = 11, color = 'var(--accent)', la
     </svg>
   )
 }
+
+export function Spark({ values, height = 48 }: { values: number[]; height?: number }) {
+  const w = 200
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const pts = values.map((v, i) => [(i * w) / Math.max(1, values.length - 1), height - 4 - ((v - min) / (max - min || 1)) * (height - 8)])
+  const d = 'M' + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L')
+  return (
+    <svg viewBox={`0 0 ${w} ${height}`} width="100%" height={height} preserveAspectRatio="none" role="img" aria-label="Trend">
+      <path d={`${d} L${w} ${height} L0 ${height} Z`} fill="var(--accent-soft)" />
+      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={1.8} vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}

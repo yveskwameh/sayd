@@ -109,7 +109,7 @@ Going live later: in the live account (polar.sh) make the access token and webho
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
 2. `npm run db:local`
 3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
-4. In a second Terminal tab: `npm test`. It runs 48 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Polar payments and sign out.
+4. In a second Terminal tab: `npm test`. It runs 76 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Polar payments and sign out.
 
 ## Privacy
 
@@ -117,3 +117,4 @@ Going live later: in the live account (polar.sh) make the access token and webho
 - Dictated text is sent to the model and the answer goes back to the app. Neither is saved or logged.
 - The logs only hold timings, status codes, the model name and the plan.
 - The database holds email addresses, names, plans, hashed session tokens, hashed sign-in codes and word counts.
+- For the admin dashboard (migration 0006): each sign-in's Sayd version and Mac model with its macOS version (never the Mac's own name), the rate limits Groq reports, AI calls per day (count, failures, speed, seconds of audio) and a daily count of users and plans. No audio, no text.
