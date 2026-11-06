@@ -1,1 +1,5 @@
 .refs/
+.vs/
+bin/
+obj/
+*.user
