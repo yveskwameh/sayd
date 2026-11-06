@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.*" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.*" />
+    <PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.*" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />

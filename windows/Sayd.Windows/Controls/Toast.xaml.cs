@@ -9,7 +9,7 @@ public sealed partial class Toast : UserControl
     public Toast()
     {
         InitializeComponent();
-        Loaded += (_, _) => { shadow ??= new Shadow(ShadowHost, 20, blur: 14, offsetY: 8); shadow.To(0.18f, 0.01, 0); };
+        Loaded += (_, _) => { shadow ??= new Shadow(Pill, 20, blur: 14, offsetY: 8); shadow.To(0.18f, 0.01, 0); };
     }
 
     public string Text { get => Label.Text; set => Label.Text = value; }

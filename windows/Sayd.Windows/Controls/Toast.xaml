@@ -6,7 +6,7 @@
     <!-- Components.swift Toast: ink capsule 40 tall, padding 16, green check 15, Geist 13 semibold in the bg colour, shadow black 18% r14 y8. -->
     <Grid>
         <Border x:Name="ShadowHost"/>
-        <Border Background="{ThemeResource Ink}" CornerRadius="20" Height="40" Padding="16,0">
+        <Border x:Name="Pill" Background="{ThemeResource Ink}" CornerRadius="20" Height="40" Padding="16,0">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <local:HugeIcon Icon="hi-check" Size="15" Foreground="{ThemeResource Accent}" VerticalAlignment="Center"/>
                 <TextBlock x:Name="Label" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource Bg}" VerticalAlignment="Center"/>

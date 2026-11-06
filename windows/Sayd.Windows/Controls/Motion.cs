@@ -16,6 +16,13 @@ namespace Sayd;
 /// local:Motion.HoverLift="True" (cards), local:Motion.Rise="0.1" (appear from below after a delay), local:Motion.Field="True" (text fields).
 public static class Motion
 {
+    /// How far things move. The Mac uses press 0.94, lift 1.03, card 1.012, shadows 14% and 10%;
+    /// Yves asked for a little subtler on 6 Nov 2026.
+    public static class Subtle
+    {
+        public const float Press = 0.965f, PressOpacity = 0.9f, Lift = 1.015f, LiftShadow = 0.08f, Card = 1.006f, CardShadow = 0.06f;
+    }
+
     public static bool ReducedMotion => !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
     // MARK: Springs
@@ -126,18 +133,18 @@ public static class Motion
         if (lift)
             e.Loaded += (_, _) =>
             {
-                var host = Find(e, "ShadowHost") as FrameworkElement;
-                double radius = host?.Parent is Grid g && g.Children.Count > 1 && g.Children[1] is Border b ? b.CornerRadius.TopLeft : 10;
+                var host = Find(e, "ShadowHost") is FrameworkElement h && h.Parent is Grid g && g.Children.Count > 1 && g.Children[1] is Border b ? b : null;
+                double radius = host?.CornerRadius.TopLeft ?? 10;
                 // Only solid shapes cast the lift shadow; an outline button has nothing to lift a shadow from.
                 bool solid = e is Control ctl && ctl.Background is SolidColorBrush sb && sb.Color.A > 0;
                 if (host != null && solid) shadow = new Shadow(host, radius, blur: 10, offsetY: 5);
             };
         void apply(double duration, double bounce)
         {
-            float s = pressed ? 0.94f : (lift && hovering ? 1.03f : 1f);
+            float s = pressed ? Subtle.Press : (lift && hovering ? Subtle.Lift : 1f);
             Spring(e, "Scale", new Vector3(s, s, 1), duration, bounce);
-            FadeTo(e, pressed ? 0.85 : 1, 0.15);
-            shadow?.To(lift && hovering && !pressed ? 0.14f : 0f, duration, bounce);
+            FadeTo(e, pressed ? Subtle.PressOpacity : 1, 0.15);
+            shadow?.To(lift && hovering && !pressed ? Subtle.LiftShadow : 0f, duration, bounce);
         }
         e.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { pressed = true; apply(0.3, 0.45); }), true);
         e.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => { pressed = false; apply(0.3, 0.45); }), true);
@@ -160,10 +167,10 @@ public static class Motion
         Shadow? shadow = null;
         e.Loaded += (_, _) =>
         {
-            if (Find(e, "ShadowHost") is FrameworkElement host)
-                shadow = new Shadow(host, e is Border b ? b.CornerRadius.TopLeft : 16, blur: 18, offsetY: 10);
+            if (Find(e, "ShadowHost") is FrameworkElement h && h.Parent is Grid g && g.Children.Count > 1 && g.Children[1] is Border b)
+                shadow = new Shadow(b, b.CornerRadius.TopLeft, blur: 18, offsetY: 10);
         };
-        e.PointerEntered += (_, _) => { Spring(e, "Scale", new Vector3(1.012f, 1.012f, 1), 0.35, 0.3); shadow?.To(0.10f, 0.35, 0.3); };
+        e.PointerEntered += (_, _) => { Spring(e, "Scale", new Vector3(Subtle.Card, Subtle.Card, 1), 0.35, 0.3); shadow?.To(Subtle.CardShadow, 0.35, 0.3); };
         e.PointerExited += (_, _) => { Spring(e, "Scale", Vector3.One, 0.35, 0.3); shadow?.To(0f, 0.35, 0.3); };
     }
 
@@ -184,7 +191,7 @@ public static class Motion
             ElementCompositionPreview.SetIsTranslationEnabled(e, true);
             v.Opacity = 0;
             v.Scale = new Vector3(0.97f, 0.97f, 1);
-            v.Properties.InsertVector3("Translation", new Vector3(0, 22, 0));
+            v.Properties.InsertVector3("Translation", new Vector3(0, 14, 0));
             Spring(e, "Translation", Vector3.Zero, 0.55, 0.28, delay);
             Spring(e, "Scale", Vector3.One, 0.55, 0.28, delay);
             After(e, delay, () => FadeTo(e, 1, 0.35));
@@ -264,71 +271,38 @@ internal static class Cursor
     }
 }
 
-/// A soft drop shadow behind a rounded shape, drawn on the composition layer (SwiftUI .shadow: blur 2r, same offset).
-/// It is only attached while it is visible, and removed again once it has faded out, so nothing lingers.
+/// A soft rounded shadow under an element, using the Windows Community Toolkit's AttachedCardShadow
+/// (it masks the shadow to the rounded shape, so it sits evenly under the element). The opacity springs like the Mac's.
 internal sealed class Shadow
 {
-    private readonly FrameworkElement host;
-    private readonly double cornerRadius, blur, offsetY;
-    private LayerVisual? layer;
-    private DropShadow? shadow;
-    private float target;
+    private readonly FrameworkElement element;
+    private readonly CommunityToolkit.WinUI.Media.AttachedCardShadow card;
+    private bool attached;
 
-    public Shadow(FrameworkElement host, double cornerRadius, double blur, double offsetY)
+    public Shadow(FrameworkElement element, double cornerRadius, double blur, double offsetY)
     {
-        this.host = host; this.cornerRadius = cornerRadius; this.blur = blur; this.offsetY = offsetY;
-        host.SizeChanged += (_, _) => Size();
-    }
-
-    private void Attach()
-    {
-        if (layer != null) return;
-        var c = Motion.VisualOf(host).Compositor;
-        layer = c.CreateLayerVisual();
-        var sprite = c.CreateSpriteVisual();
-        sprite.Brush = c.CreateColorBrush(Microsoft.UI.Colors.White);
-        sprite.RelativeSizeAdjustment = Vector2.One;
-        var clip = c.CreateRectangleClip();
-        float r = (float)cornerRadius;
-        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = new Vector2(r, r);
-        sprite.Clip = clip;
-        layer.Children.InsertAtTop(sprite);
-        shadow = c.CreateDropShadow();
-        shadow.Color = Microsoft.UI.Colors.Black;
-        shadow.BlurRadius = (float)(blur * 2);
-        shadow.Offset = new Vector3(0, (float)offsetY, 0);
-        shadow.Opacity = 0;
-        layer.Shadow = shadow;
-        Size();
-        ElementCompositionPreview.SetElementChildVisual(host, layer);
-    }
-
-    private void Size()
-    {
-        if (layer == null) return;
-        var s = new Vector2((float)host.ActualWidth, (float)host.ActualHeight);
-        layer.Size = s;
-        if (layer.Children.FirstOrDefault() is SpriteVisual sp && sp.Clip is RectangleClip clip) { clip.Right = s.X; clip.Bottom = s.Y; }
+        this.element = element;
+        card = new CommunityToolkit.WinUI.Media.AttachedCardShadow
+        {
+            CornerRadius = cornerRadius,
+            BlurRadius = blur * 2,
+            Offset = $"0,{offsetY.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            Color = Microsoft.UI.Colors.Black,
+            Opacity = 1,
+        };
     }
 
     public void To(float opacity, double duration, double bounce)
     {
-        target = opacity;
-        if (opacity > 0) Attach();
-        if (shadow == null) return;
-        if (Motion.ReducedMotion) { shadow.Opacity = opacity; if (opacity == 0) Detach(); return; }
-        var c = shadow.Compositor;
-        var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-        shadow.StartAnimation("Opacity", Motion.SpringAnimation(c, opacity, duration, bounce));
-        batch.End();
-        batch.Completed += (_, _) => host.DispatcherQueue.TryEnqueue(() => { if (target == 0) Detach(); });
-    }
-
-    private void Detach()
-    {
-        if (layer == null) return;
-        ElementCompositionPreview.SetElementChildVisual(host, null);
-        layer.Dispose();
-        layer = null; shadow = null;
+        if (!attached)
+        {
+            if (opacity <= 0) return;
+            CommunityToolkit.WinUI.Effects.SetShadow(element, card);
+            attached = true;
+        }
+        var drop = card.GetElementContext(element)?.Shadow;
+        if (drop == null) return;
+        if (Motion.ReducedMotion) { drop.Opacity = opacity; return; }
+        drop.StartAnimation("Opacity", Motion.SpringAnimation(drop.Compositor, opacity, duration, bounce));
     }
 }
