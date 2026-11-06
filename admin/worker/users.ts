@@ -1,0 +1,112 @@
+import type { Env } from './env'
+import { FREE_WEEKLY_WORDS, type UserDetail, type UserFilter, type UserRow, type UsersPage } from '../shared/types'
+import { isoWeek, lastWeeks, nowSec } from './time'
+
+type Raw = {
+  id: string
+  name: string
+  email: string
+  method: string
+  plan: UserRow['plan']
+  billing: UserRow['billing']
+  founder_seat: number | null
+  created_at: number
+  renews_at: number | null
+  ends_at: number | null
+  words: number
+  last_seen: number | null
+  welcomed_at?: number | null
+}
+
+const SELECT = `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
+  u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
+  (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
+  FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`
+
+const toRow = (r: Raw): UserRow => ({
+  id: r.id,
+  name: r.name,
+  email: r.email,
+  method: r.method,
+  plan: r.plan,
+  // billing stays filled in after a Pro plan ends, so only show it for Pro
+  billing: r.plan === 'pro' ? r.billing : null,
+  founderSeat: r.founder_seat,
+  createdAt: r.created_at,
+  renewsAt: r.plan === 'pro' ? r.renews_at : null,
+  endsAt: r.plan === 'pro' ? r.ends_at : null,
+  words: r.words,
+  lastSeen: r.last_seen,
+})
+
+const FILTERS: Record<UserFilter, string> = {
+  all: '1',
+  free: `u.plan = 'free'`,
+  pro: `u.plan = 'pro'`,
+  founder: `u.plan = 'founder'`,
+  limit: `u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}`,
+  week: 'u.created_at >= ?2',
+}
+
+export async function listUsers(
+  env: Env,
+  opts: { filter: UserFilter; q: string; limit: number; offset: number; weekStart: number },
+): Promise<UsersPage> {
+  const week = isoWeek(nowSec())
+  const q = opts.q.trim().toLowerCase()
+  // ?2 and ?3 are always referenced so every query takes the same bindings
+  const where = ['(?2 IS NULL OR 1)', '(?3 IS NULL OR 1)', FILTERS[opts.filter] ?? '1']
+  if (q) where.push(`(lower(u.name) LIKE ?3 OR u.email LIKE ?3)`)
+  const like = `%${q.replace(/[%_]/g, '')}%`
+  const sqlWhere = ` WHERE ${where.join(' AND ')}`
+
+  const [rows, total, counts] = await Promise.all([
+    env.DB.prepare(`${SELECT}${sqlWhere} ORDER BY u.created_at DESC LIMIT ?4 OFFSET ?5`)
+      .bind(week, opts.weekStart, like, opts.limit, opts.offset)
+      .all<Raw>(),
+    env.DB.prepare(`SELECT count(*) n FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1${sqlWhere}`)
+      .bind(week, opts.weekStart, like)
+      .first<{ n: number }>(),
+    env.DB.prepare(
+      `SELECT count(*) a, sum(u.plan = 'free') f, sum(u.plan = 'pro') p, sum(u.plan = 'founder') fo,
+        sum(u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}) l, sum(u.created_at >= ?2) wk
+        FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`,
+    )
+      .bind(week, opts.weekStart)
+      .first<Record<'a' | 'f' | 'p' | 'fo' | 'l' | 'wk', number | null>>(),
+  ])
+
+  return {
+    rows: rows.results.map(toRow),
+    total: total?.n ?? 0,
+    counts: {
+      all: counts?.a ?? 0,
+      free: counts?.f ?? 0,
+      pro: counts?.p ?? 0,
+      founder: counts?.fo ?? 0,
+      limit: counts?.l ?? 0,
+      week: counts?.wk ?? 0,
+    },
+  }
+}
+
+export async function getUser(env: Env, id: string): Promise<UserDetail | null> {
+  const now = nowSec()
+  const weeks = lastWeeks(now, 12)
+  const [user, sessions, usage] = await Promise.all([
+    env.DB.prepare(`${SELECT} WHERE u.id = ?2`).bind(isoWeek(now), id).first<Raw>(),
+    env.DB.prepare('SELECT created_at, last_used_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_used_at DESC')
+      .bind(id, now)
+      .all<{ created_at: number; last_used_at: number; expires_at: number }>(),
+    env.DB.prepare(`SELECT week, words FROM usage WHERE user_id = ? AND week >= ?`).bind(id, weeks[0]).all<{ week: string; words: number }>(),
+  ])
+  if (!user) return null
+  const byWeek = new Map(usage.results.map((r) => [r.week, r.words]))
+  return {
+    ...toRow(user),
+    welcomedAt: user.welcomed_at ?? null,
+    sessions: sessions.results.map((s) => ({ createdAt: s.created_at, lastUsedAt: s.last_used_at, expiresAt: s.expires_at })),
+    weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
+  }
+}
+

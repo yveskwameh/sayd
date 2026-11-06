@@ -1,0 +1,208 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useCanGoBack, useParams, useRouter } from '@tanstack/react-router'
+import { api } from '../api'
+import { Bars } from '../ui/charts'
+import { Icon } from '../ui/icons'
+import { ago, dayYear, initials, money, n, plural } from '../ui/format'
+import { FREE_WEEKLY_WORDS, PRICES, type UserDetail } from '../../shared/types'
+import { METHOD, PlanPill } from './Users'
+
+// The full page for one person (Yves chose this over the side sheet, 6 Nov 2026).
+
+function Back() {
+  const router = useRouter()
+  const canGoBack = useCanGoBack()
+  return canGoBack ? (
+    <button className="crumb-back" onClick={() => router.history.back()}>
+      <Icon name="back" size={16} />
+      Users
+    </button>
+  ) : (
+    <Link to="/users" className="crumb-back">
+      <Icon name="back" size={16} />
+      Users
+    </Link>
+  )
+}
+
+function Field({ label, children, faint }: { label: string; children: React.ReactNode; faint?: boolean }) {
+  return (
+    <div>
+      <span className="sub">{label}</span>
+      <b style={faint ? { color: 'var(--faint)', fontWeight: 500 } : undefined}>{children}</b>
+    </div>
+  )
+}
+
+function planFields(u: UserDetail) {
+  if (u.plan === 'pro') {
+    const price = u.billing === 'yearly' ? PRICES.proYearly : PRICES.proMonthly
+    return (
+      <>
+        <Field label="Plan">Pro, {u.billing === 'yearly' ? 'yearly' : 'monthly'}</Field>
+        <Field label={u.endsAt ? 'Pro ends' : 'Renews'}>
+          {u.endsAt ? dayYear(u.endsAt) : u.renewsAt ? `${dayYear(u.renewsAt)}, ${money(price)}` : 'Not known yet'}
+        </Field>
+        <Field label="Status">{u.endsAt ? 'Cancelled, keeps Pro until then' : 'Active'}</Field>
+      </>
+    )
+  }
+  if (u.plan === 'founder')
+    return (
+      <>
+        <Field label="Plan">Founding member, Pro for life</Field>
+        <Field label="Founding place">{u.founderSeat ? `No. ${u.founderSeat}` : 'No seat number'}</Field>
+        <Field label="Paid">{money(PRICES.founder)} once</Field>
+      </>
+    )
+  return (
+    <>
+      <Field label="Plan">Free</Field>
+      <Field label="This week">
+        {n(u.words)} of {n(FREE_WEEKLY_WORDS)}
+      </Field>
+      <Field label="Status">{u.words >= FREE_WEEKLY_WORDS ? 'Private mode until Monday' : 'Under the limit'}</Field>
+    </>
+  )
+}
+
+export function UserPage() {
+  const { id } = useParams({ from: '/users/$id' })
+  const { data: u, error } = useQuery({ queryKey: ['user', id], queryFn: () => api.user(id) })
+  const [copied, setCopied] = useState(false)
+
+  if (error)
+    return (
+      <>
+        <div className="top">
+          <Back />
+        </div>
+        <div className="card err">{error.message === 'No such user' ? 'This account no longer exists.' : `Couldn't load this person. ${error.message}`}</div>
+      </>
+    )
+
+  const sk = u ? '' : ' skel'
+  const name = u ? u.name || u.email.split('@')[0] : 'Loading name'
+  const thisWeek = u?.weeks[u.weeks.length - 1]?.words ?? 0
+  const copy = async () => {
+    if (!u) return
+    try {
+      await navigator.clipboard.writeText(u.email)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      /* clipboard blocked: nothing to do */
+    }
+  }
+
+  const history: { what: string; detail: string; when: number | null }[] = u
+    ? [
+        ...(u.welcomedAt ? [{ what: 'Welcome email sent', detail: 'Sayd welcome email', when: u.welcomedAt }] : []),
+        { what: 'Account created', detail: `${METHOD[u.method] ?? u.method} sign-in`, when: u.createdAt },
+      ]
+    : []
+
+  return (
+    <>
+      <div className="top" style={{ marginBottom: 20 }}>
+        <Back />
+      </div>
+
+      <div className="uhead">
+        <div className="av" style={{ width: 64, height: 64, fontSize: 20 }}>{u ? initials(u.name, u.email) : ''}</div>
+        <div style={{ minWidth: 0 }}>
+          <h1 className={`serif${sk}`} style={{ overflowWrap: 'anywhere' }}>{name}</h1>
+          <div className="uhead-meta">
+            {u && <PlanPill u={u} />}
+            {u?.billing && <span className="pill free">{u.billing === 'yearly' ? 'Yearly' : 'Monthly'}</span>}
+            {u?.endsAt && <span className="pill lim">Cancelling</span>}
+            {u && <span className="pill free">{METHOD[u.method] ?? u.method} sign-in</span>}
+            <button className={`email-copy${sk}`} onClick={copy} title="Copy email">
+              {u?.email ?? 'loading@example.com'}
+              <span className="copied">{copied ? 'Copied' : ''}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="ucols">
+        <div className="ucol">
+          <section className="card">
+            <h2 className="serif ucard-h">Plan and billing</h2>
+            <div className="kv3">{u ? planFields(u) : <Field label="Plan">…</Field>}</div>
+          </section>
+
+          <section className="card">
+            <div className="ucard-row">
+              <h2 className="serif ucard-h" style={{ margin: 0 }}>Cloud words</h2>
+              <span className="sub">Last 12 weeks</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '14px 0 12px', flexWrap: 'wrap' }}>
+              <span className={`big${sk}`}>{n(thisWeek)}</span>
+              <span className="sub">this week{u ? (u.plan === 'free' ? `, of ${n(FREE_WEEKLY_WORDS)} on Free` : ', no limit') : ''}</span>
+            </div>
+            <Bars values={u?.weeks.map((w) => w.words) ?? Array(12).fill(0)} height={80} />
+            <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+              <span>12 weeks ago</span>
+              <span>This week</span>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="ucard-row">
+              <h2 className="serif ucard-h" style={{ margin: 0 }}>Signed in</h2>
+              <span className="sub">{u ? plural(u.sessions.length, 'active sign-in') : ''}</span>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              {u && u.sessions.length === 0 && <div className="sub">Not signed in anywhere right now.</div>}
+              {u?.sessions.map((s, i) => (
+                <div className="lrow" key={i}>
+                  <span className="lrow-ic">
+                    <Icon name="laptop" size={18} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>Mac {u.sessions.length > 1 ? i + 1 : ''}</div>
+                    <div className="sub">Signed in {dayYear(s.createdAt)}</div>
+                  </div>
+                  <span className="sub" style={{ whiteSpace: 'nowrap' }}>Used {ago(s.lastUsedAt)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="sub" style={{ fontSize: 12, marginTop: 8 }}>
+              Last seen {u ? ago(u.lastSeen) : ''}. Mac names and app versions aren't saved yet.
+            </div>
+          </section>
+        </div>
+
+        <div className="ucol">
+          <section className="card">
+            <div className="lbl" style={{ marginBottom: 10 }}>Actions</div>
+            <div className="acts">
+              {['Give Pro for free', "Reset this week's words", 'Edit name or email', 'Sign out everywhere', 'Suspend', 'Delete account'].map((a) => (
+                <button key={a} className={`btn${a === 'Delete account' ? ' dng' : ''}`} disabled>
+                  {a}
+                </button>
+              ))}
+            </div>
+            <div className="sub" style={{ marginTop: 12 }}>
+              These switch on in phase 2. Each will ask for a reason and go into the log.
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="lbl" style={{ marginBottom: 8 }}>History</div>
+            {history.map((h, i) => (
+              <div key={i} className="hrow">
+                <div style={{ fontWeight: 600 }}>{h.what}</div>
+                <div className="sub">{h.detail}</div>
+                <div className="sub" style={{ fontSize: 12, marginTop: 2 }}>{h.when ? dayYear(h.when) : ''}</div>
+              </div>
+            ))}
+          </section>
+        </div>
+      </div>
+    </>
+  )
+}
+

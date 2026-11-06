@@ -1,0 +1,48 @@
+export function Bars({ values, height, highlightLast = true, slots }: { values: number[]; height: number; highlightLast?: boolean; slots?: number }) {
+  const max = Math.max(1, ...values)
+  const n = Math.max(slots ?? values.length, values.length)
+  return (
+    <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height }} role="img" aria-label={values.join(', ')}>
+      {Array.from({ length: n }, (_, i) => {
+        const v = values[i]
+        const empty = v === undefined
+        return (
+          <i
+            key={i}
+            className={`bv${highlightLast && i === values.length - 1 ? ' hi' : ''}`}
+            style={{ height: empty ? 4 : `${Math.max(6, (v / max) * 100)}%`, opacity: empty ? 0.5 : 1 }}
+            title={empty ? undefined : String(v)}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+export function Ring({ pct, size = 104, stroke = 11, color = 'var(--accent)', label }: { pct: number | null; size?: number; stroke?: number; color?: string; label?: string }) {
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const shown = pct === null ? 0 : Math.max(pct > 0 ? 1.5 : 0, Math.min(100, pct))
+  return (
+    <svg className="donut" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label ?? (pct === null ? 'Not measured' : `${Math.round(pct)}%`)}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} strokeDasharray={pct === null ? '3 6' : undefined} />
+      {shown > 0 && (
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${((c * shown) / 100).toFixed(1)} ${c.toFixed(1)}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          style={{ transition: 'stroke-dasharray .6s ease' }}
+        />
+      )}
+      <text x="50%" y="50%" textAnchor="middle" dominantBaseline="central" fontFamily="Geist" fontWeight={600} fontSize={Math.round(size * 0.2)} fill={pct === null ? 'var(--faint)' : 'var(--ink)'}>
+        {label ?? (pct === null ? '–' : `${Math.round(pct)}%`)}
+      </text>
+    </svg>
+  )
+}

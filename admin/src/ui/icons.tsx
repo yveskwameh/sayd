@@ -1,0 +1,45 @@
+import { HugeiconsIcon } from '@hugeicons/react'
+import {
+  Analytics01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Cancel01Icon,
+  Crown02Icon,
+  Home01Icon,
+  Laptop,
+  Mail01Icon,
+  Money03Icon,
+  Moon02Icon,
+  MoreHorizontalIcon,
+  Search01Icon,
+  ServerStack01Icon,
+  SparklesIcon,
+  Sun03Icon,
+  UserGroupIcon,
+} from '@hugeicons/core-free-icons'
+
+// Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
+const ICONS = {
+  home: Home01Icon,
+  users: UserGroupIcon,
+  money: Money03Icon,
+  usage: Analytics01Icon,
+  infra: ServerStack01Icon,
+  mail: Mail01Icon,
+  star: Crown02Icon,
+  more: MoreHorizontalIcon,
+  search: Search01Icon,
+  spark: SparklesIcon,
+  x: Cancel01Icon,
+  sun: Sun03Icon,
+  moon: Moon02Icon,
+  back: ArrowLeft01Icon,
+  next: ArrowRight01Icon,
+  laptop: Laptop,
+}
+
+export type IconName = keyof typeof ICONS
+
+export function Icon({ name, size = 18, strokeWidth = 1.6 }: { name: IconName; size?: number; strokeWidth?: number }) {
+  return <HugeiconsIcon icon={ICONS[name]} size={size} strokeWidth={strokeWidth} color="currentColor" aria-hidden />
+}

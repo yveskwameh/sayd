@@ -1,0 +1,33 @@
+{
+  // Sayd admin dashboard: the web app plus its read-only API, at admin.getsayd.xyz.
+  // Cloudflare Access must protect the whole hostname (see SETUP.md).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sayd-admin",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "admin.getsayd.xyz", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sayd", "database_id": "45ded836-2268-4052-bfc2-af9ef0a29be4", "migrations_dir": "../backend/migrations" }
+  ],
+  "services": [
+    { "binding": "BACKEND", "service": "sayd-backend" },
+    { "binding": "WEB", "service": "sayd-web" }
+  ],
+  "vars": {
+    "ADMIN_EMAILS": "kvonsaata@gmail.com",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "BACKEND_URL": "https://api.getsayd.xyz",
+    "SITE_URL": "https://getsayd.xyz"
+  },
+  "observability": { "enabled": true }
+}
