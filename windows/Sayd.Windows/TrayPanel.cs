@@ -148,7 +148,7 @@ internal sealed class TrayPanel : Window
         col.Children.Add(Divider());
         var rows = new StackPanel();
         if (needsAccess) rows.Children.Add(MenuRow("hi-mic", "Allow microphone", null, null, warn: true, () => { Close(); App.Shared.OpenPage("Settings", "general"); }));
-        rows.Children.Add(MenuRow("hi-home", "Open Sayd", "Ctrl + ,", null, false, () => { Close(); App.Shared.OpenPage("Home"); }));
+        rows.Children.Add(MenuRow("hi-home", "Open Sayd", null, null, false, () => { Close(); App.Shared.OpenPage("Home"); }));
         string micName = Settings.Current.MicrophoneId.Length == 0 ? "Automatic" : Recorder.DeviceName;
         rows.Children.Add(MenuRow("hi-mic", "Microphone", micName, showMics ? "hi-up" : "hi-down", false, () => { showMics = !showMics; Build(); Resize(); }));
         if (showMics)

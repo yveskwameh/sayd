@@ -242,6 +242,8 @@ public partial class App : Application
             ToolTipText = "Sayd",
             IconSource = new BitmapImage(new Uri("ms-appx:///Assets/Sayd.ico")),
             ContextFlyout = menu,
+            // Windows' own menu: Windows places it above the taskbar, so Quit Sayd is never hidden behind it.
+            ContextMenuMode = H.NotifyIcon.ContextMenuMode.PopupMenu,
             NoLeftClickDelay = true,
             // A click opens the panel (the Mac's menu bar panel); right-click shows the menu.
             LeftClickCommand = new RelayCommand(OpenPanel),
