@@ -1,0 +1,9 @@
+<Project>
+  <!-- Build output goes to the Windows machine's own disk, not the shared Z: drive,
+       so builds are fast and nothing lands in the Mac project folder. -->
+  <PropertyGroup>
+    <SaydBuildRoot>$(LOCALAPPDATA)\SaydBuild\</SaydBuildRoot>
+    <BaseIntermediateOutputPath>$(SaydBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(SaydBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

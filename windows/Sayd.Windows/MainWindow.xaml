@@ -1,0 +1,22 @@
+<Window
+    x:Class="Sayd.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Sayd">
+    <Grid Background="{StaticResource Bg}">
+        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                CornerRadius="16" Padding="40,36" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Sayd for Windows" FontFamily="{StaticResource GeistSerif}" FontSize="40"
+                           Foreground="{StaticResource Ink}"/>
+                <TextBlock Text="First build. Fonts, colours and memory check."
+                           FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{StaticResource Muted}"/>
+                <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="14,10" Margin="0,8,0,0">
+                    <TextBlock x:Name="MemoryText" Text="Measuring memory..."
+                               FontFamily="{StaticResource GeistSemiBold}" FontSize="13"
+                               Foreground="{StaticResource AccentText}"/>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
