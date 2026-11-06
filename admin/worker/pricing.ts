@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { App } from './env'
 import { isLocal } from './auth'
+import { payingSql, testCol } from './revenue'
 import { nowSec } from './time'
 import { LAUNCH_PRICES, type PriceChangeResult, type PriceKey, type Pricing } from '../shared/types'
 
@@ -27,11 +28,12 @@ export async function getPricing(c: Context<App>): Promise<Pricing> {
     prices[r.key] = r.cents
     updated[r.key] = { at: r.updated_at || null, by: r.updated_by }
   }
+  const paying = payingSql(await testCol(db))
   const [payers, pending, history] = await Promise.all([
     db
       .prepare(
-        `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly' AND subscription_id IS NOT NULL AND ends_at IS NULL) m,
-          sum(plan = 'pro' AND billing = 'yearly' AND subscription_id IS NOT NULL AND ends_at IS NULL) y, sum(plan = 'founder') f FROM users`,
+        `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly' AND ${paying} AND ends_at IS NULL) m,
+          sum(plan = 'pro' AND billing = 'yearly' AND ${paying} AND ends_at IS NULL) y, sum(plan = 'founder' AND ${paying}) f FROM users`,
       )
       .first<{ m: number | null; y: number | null; f: number | null }>(),
     db

@@ -6,14 +6,14 @@ import { FinanceTabs } from '../shell'
 import { Icon } from '../ui/icons'
 import { Bars } from '../ui/charts'
 import { minutes, money, n, plural } from '../ui/format'
-import { PlanPill } from './Users'
+import { PlanPill, TestPill } from './Users'
 import { PAYMENT_FEE } from '../../shared/costs'
 import type { Finance, PeopleSort, Plan, ServiceCost } from '../../shared/types'
 
 // Costs and profit: what Sayd earns this month, what it costs (AI per model and per person, services),
 // and what is left. AI costs are fractions of a cent per call, so they show with more decimals.
 
-export type CostsSearch = { plan?: Plan; sort?: PeopleSort; p?: number }
+export type CostsSearch = { plan?: Plan | 'test'; sort?: PeopleSort; p?: number }
 const PAGE = 25
 
 /** Dollars that may be tiny: "$0.0042", "$0.31", "$12.40". */
@@ -300,8 +300,8 @@ export function CostsPage() {
           <div className="lbl" style={{ marginBottom: 6 }}>Who the AI costs go to</div>
           {ai?.byPlan.map((g) => (
             <div key={g.plan} className="lrow">
-              <PlanPill u={{ plan: g.plan, founderSeat: null }} />
-              <span className="sub" style={{ flex: 1 }}>{plural(g.people, 'person', 'people')} used cloud AI</span>
+              {g.plan === 'test' ? <TestPill /> : <PlanPill u={{ plan: g.plan, founderSeat: null }} />}
+              <span className="sub" style={{ flex: 1 }}>{plural(g.people, g.plan === 'test' ? 'test account' : 'person', g.plan === 'test' ? 'test accounts' : 'people')} used cloud AI</span>
               <span className="num" style={{ fontWeight: 600 }}>{usd(g.cost)}</span>
             </div>
           ))}
@@ -371,9 +371,9 @@ export function CostsPage() {
           <span className="sub">{d ? plural(d.people.total, 'person', 'people') : ''}{isFetching && d ? ' · updating' : ''}</span>
         </div>
         <div className="chips" style={{ padding: '0 10px' }}>
-          {([undefined, 'free', 'pro', 'founder'] as (Plan | undefined)[]).map((p) => (
+          {([undefined, 'free', 'pro', 'founder', 'test'] as (Plan | 'test' | undefined)[]).map((p) => (
             <button key={p ?? 'all'} className={`chip${search.plan === p ? ' on' : ''}`} aria-pressed={search.plan === p} onClick={() => go({ plan: p, p: undefined })}>
-              {p === undefined ? 'Everyone' : p === 'free' ? 'Free' : p === 'pro' ? 'Pro' : 'Founders'}
+              {p === undefined ? 'Everyone' : p === 'free' ? 'Free' : p === 'pro' ? 'Pro' : p === 'founder' ? 'Founders' : 'Test accounts'}
             </button>
           ))}
           <span style={{ flex: 1 }} />
@@ -395,9 +395,10 @@ export function CostsPage() {
                       <span className="sub">Hidden</span>
                     )}
                     <PlanPill u={{ plan: p.plan, founderSeat: null }} />
+                        {p.isTest && <TestPill />}
                   </div>
                   <div className="sub">
-                    {p.plan === 'founder' ? 'Paid once' : p.paysCents ? `Pays ${money(p.paysCents)}` : 'Pays $0'}, AI {usd(p.aiCost)}
+                    {p.isTest ? 'Test account' : !p.paying ? 'Not paying' : p.plan === 'founder' ? 'Paid once' : p.paysCents ? `Pays ${money(p.paysCents)}` : 'Pays $0'}, AI {usd(p.aiCost)}
                   </div>
                 </div>
                 <div className={`num${p.profitCents < 0 ? ' neg' : ''}`} style={{ fontWeight: 600 }}>{signed(p.profitCents)}</div>
@@ -430,10 +431,11 @@ export function CostsPage() {
                           <span className="sub">Hidden</span>
                         )}
                         <PlanPill u={{ plan: p.plan, founderSeat: null }} />
+                        {p.isTest && <TestPill />}
                       </div>
                     </td>
                     <td className="num" style={{ textAlign: 'right' }}>
-                      {p.plan === 'founder' ? <span className="sub">Paid once</span> : p.paysCents ? money(p.paysCents) : <span className="sub">$0</span>}
+                      {p.isTest ? <span className="sub">Test</span> : !p.paying ? <span className="sub">Not paying</span> : p.plan === 'founder' ? <span className="sub">Paid once</span> : p.paysCents ? money(p.paysCents) : <span className="sub">$0</span>}
                       {p.feeCents > 0 && <div className="sub">{money(p.feeCents)} fee</div>}
                     </td>
                     <td className="num sub hide-c" style={{ textAlign: 'right' }}>{p.requests ? `${n(p.requests)} calls, ${minutes(p.audioSeconds)}` : 'None'}</td>

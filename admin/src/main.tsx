@@ -23,7 +23,7 @@ import { api, MUST_CHANGE_PASSWORD, SIGNED_OUT } from './api'
 import { MeContext } from './me'
 import './styles.css'
 
-const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week']
+const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test']
 
 const root = createRootRoute({ component: Shell })
 const routes = [
@@ -51,7 +51,7 @@ const routes = [
     path: '/money/costs',
     component: () => <Guard section="money"><CostsPage /></Guard>,
     validateSearch: (s: Record<string, unknown>): CostsSearch => ({
-      plan: ['free', 'pro', 'founder'].includes(s.plan as string) ? (s.plan as CostsSearch['plan']) : undefined,
+      plan: ['free', 'pro', 'founder', 'test'].includes(s.plan as string) ? (s.plan as CostsSearch['plan']) : undefined,
       sort: s.sort === 'profit' ? 'profit' : undefined,
       p: Number.isInteger(Number(s.p)) && Number(s.p) > 1 ? Number(s.p) : undefined,
     }),

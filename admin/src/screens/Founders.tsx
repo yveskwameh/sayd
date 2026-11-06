@@ -49,7 +49,7 @@ export function FoundersPage() {
                 {d.founders.map((f) => (
                   <tr key={f.id} onClick={() => open(f.id)}>
                     <td>
-                      <span className="pill founder">{f.seat ? `#${f.seat}` : '–'}</span>
+                      {f.isTest ? <span className="pill test">Test</span> : <span className="pill founder">{f.seat ? `#${f.seat}` : '–'}</span>}
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -73,7 +73,7 @@ export function FoundersPage() {
               {d.founders.map((f) => {
                 const body = (
                   <>
-                    <span className="pill founder">{f.seat ? `#${f.seat}` : '–'}</span>
+                    {f.isTest ? <span className="pill test">Test</span> : <span className="pill founder">{f.seat ? `#${f.seat}` : '–'}</span>}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <b style={{ fontWeight: 600 }}>{f.name || f.email.split('@')[0]}</b>
                       <div className="sub">

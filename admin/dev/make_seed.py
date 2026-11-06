@@ -63,5 +63,11 @@ for k in range(29, -1, -1):
     d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')
     mrr += random.randint(0, 900)
     out.append(f"INSERT INTO daily_stats VALUES ('{d}',{N},{N-60},40,9,{seat},{mrr},800,{now - k*86400});")
-open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")
 print(N, 'users,', seat, 'founders')
+
+# Three test accounts like Yves's: one Free, one Pro without a Polar subscription, one founder.
+out.append("UPDATE users SET is_test = 1 WHERE id IN ('u00001', 'u00002', 'u00003');")
+out.append("UPDATE users SET plan = 'pro', billing = 'monthly', subscription_id = NULL WHERE id = 'u00002';")
+out.append("UPDATE users SET plan = 'founder', founder_seat = NULL WHERE id = 'u00003';")
+out.append("INSERT OR IGNORE INTO ai_user_daily VALUES (date('now'),'u00002','groq','whisper-large-v3-turbo','transcribe',140,1800,1960,0,0);")
+open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

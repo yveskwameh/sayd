@@ -108,18 +108,19 @@ export function clientValue(v: string | undefined): string | null {
   return clean || null;
 }
 
-// MRR from what each Pro member actually pays (users.price_cents, from Polar). Members from before
+// MRR from what each paying Pro member actually pays (not test accounts, and only with a Polar subscription) (users.price_cents, from Polar). Members from before
 // price_cents existed paid the launch prices, $6 a month or $54 a year.
 export const MRR_SQL = `SELECT coalesce(round(sum(CASE WHEN billing = 'yearly' THEN coalesce(price_cents, 5400) / 12.0
-  ELSE coalesce(price_cents, 600) END)), 0) mrr FROM users WHERE plan = 'pro'`;
+  ELSE coalesce(price_cents, 600) END)), 0) mrr FROM users WHERE plan = 'pro' AND is_test = 0 AND subscription_id IS NOT NULL`;
 
 /** The daily snapshot (from the cron). Running it twice on one day just replaces that day's row. */
 export async function dailySnapshot(env: Env): Promise<void> {
   const t = now();
   const row = await env.DB.prepare(
     `SELECT count(*) users, sum(plan = 'free') free,
-       sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly') pro_monthly,
-       sum(plan = 'pro' AND billing = 'yearly') pro_yearly, sum(plan = 'founder') founders,
+       sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly' AND is_test = 0 AND subscription_id IS NOT NULL) pro_monthly,
+       sum(plan = 'pro' AND billing = 'yearly' AND is_test = 0 AND subscription_id IS NOT NULL) pro_yearly,
+       sum(plan = 'founder' AND is_test = 0) founders,
        (SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= ?) active_7d
      FROM users`
   )

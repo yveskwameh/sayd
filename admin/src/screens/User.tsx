@@ -6,7 +6,9 @@ import { Bars } from '../ui/charts'
 import { Icon } from '../ui/icons'
 import { ago, dayYear, initials, minutes, money, n, plural } from '../ui/format'
 import { FREE_WEEKLY_WORDS, type PersonCost, type UserDetail } from '../../shared/types'
-import { METHOD, PlanPill } from './Users'
+import { METHOD, PlanPill, TestPill } from './Users'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMe } from '../me'
 import { macName } from '../ui/macs'
 
 // The full page for one person (Yves chose this over the side sheet, 6 Nov 2026).
@@ -72,7 +74,7 @@ function planFields(u: UserDetail) {
 const aiUsd = (d: number) => (d === 0 ? '$0' : d < 0.01 ? `$${d.toFixed(4)}` : d < 1 ? `$${d.toFixed(3)}` : `$${d.toFixed(2)}`)
 
 /** What this person costs this month and what they bring in (Money access only). */
-function CostCard({ c, plan }: { c: PersonCost; plan: UserDetail['plan'] }) {
+function CostCard({ c, plan, note }: { c: PersonCost; plan: UserDetail['plan']; note: string | null }) {
   const month = new Date(`${c.month}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
   return (
     <section className="card">
@@ -82,7 +84,7 @@ function CostCard({ c, plan }: { c: PersonCost; plan: UserDetail['plan'] }) {
       </div>
       <div className="kv3" style={{ marginTop: 12 }}>
         <Field label="AI so far">{aiUsd(c.aiCost)}</Field>
-        <Field label="Pays a month">{plan === 'founder' ? 'Paid once' : plan === 'pro' ? `${money(c.paysCents)}, ${money(c.feeCents)} fee` : '$0'}</Field>
+        <Field label="Pays a month">{note ? note : plan === 'founder' ? 'Paid once' : plan === 'pro' ? `${money(c.paysCents)}, ${money(c.feeCents)} fee` : '$0'}</Field>
         <Field label="Profit this month">
           <span className={c.profitCents < 0 ? 'neg' : ''}>{c.profitCents < 0 ? `-${money(-c.profitCents)}` : money(c.profitCents)}</span>
         </Field>
@@ -106,6 +108,43 @@ function CostCard({ c, plan }: { c: PersonCost; plan: UserDetail['plan'] }) {
         {c.requests ? `${plural(c.requests, 'cloud call')}, ${minutes(c.audioSeconds)} of audio this month. ` : ''}Last month: {aiUsd(c.lastMonthAiCost)}.
       </div>
     </section>
+  )
+}
+
+/** Owners mark test accounts: no income in the money figures, not counted as paying, no public founding place. */
+function TestSwitch({ u }: { u: UserDetail }) {
+  const me = useMe()
+  const qc = useQueryClient()
+  const flip = useMutation({
+    mutationFn: () => api.setTestAccount(u.id, !u.isTest),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['user', u.id] })
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['finance'] })
+      qc.invalidateQueries({ queryKey: ['overview'] })
+    },
+  })
+  const unpaidPro = u.plan === 'pro' && !u.isTest && !u.paying
+  if (me.role !== 'owner' && !u.isTest && !unpaidPro) return null
+  return (
+    <div className="test-row">
+      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+        <div style={{ fontWeight: 600 }}>{u.isTest ? 'Test account' : unpaidPro ? 'Not paying' : 'Real account'}</div>
+        <div className="sub">
+          {u.isTest
+            ? 'Brings in no income in Finance and takes no founding place. Its AI use still counts as a cost.'
+            : unpaidPro
+              ? 'Pro without a Polar subscription, so it brings in no income in Finance.'
+              : 'Counted as a customer in Finance.'}
+        </div>
+      </div>
+      {me.role === 'owner' && (
+        <button className="btn" onClick={() => flip.mutate()} disabled={flip.isPending}>
+          {flip.isPending ? 'Saving…' : u.isTest ? 'Count as a real account' : 'Mark as test account'}
+        </button>
+      )}
+      {flip.error && <div className="signin-err" style={{ width: '100%' }}>{flip.error.message}</div>}
+    </div>
   )
 }
 
@@ -157,6 +196,7 @@ export function UserPage() {
           <h1 className={`serif${sk}`} style={{ overflowWrap: 'anywhere' }}>{name}</h1>
           <div className="uhead-meta">
             {u && <PlanPill u={u} />}
+            {u?.isTest && <TestPill />}
             {u?.billing && <span className="pill free">{u.billing === 'yearly' ? 'Yearly' : 'Monthly'}</span>}
             {u?.endsAt && <span className="pill lim">Cancelling</span>}
             {u && <span className="pill free">{METHOD[u.method] ?? u.method} sign-in</span>}
@@ -173,6 +213,7 @@ export function UserPage() {
           <section className="card">
             <h2 className="serif ucard-h">Plan and billing</h2>
             <div className="kv3">{u ? planFields(u) : <Field label="Plan">…</Field>}</div>
+            {u && <TestSwitch u={u} />}
           </section>
 
           <section className="card">
@@ -191,7 +232,7 @@ export function UserPage() {
             </div>
           </section>
 
-          {u?.cost && <CostCard c={u.cost} plan={u.plan} />}
+          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.plan === 'pro' && !u.paying ? 'Not paying' : null} />}
 
           <section className="card">
             <div className="ucard-row">

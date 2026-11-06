@@ -50,9 +50,11 @@ export type UserRow = {
   words: number
   lastSeen: number | null
   priceCents: number | null // Pro: what they pay each period; founders: what they paid
+  isTest: boolean // a test account: no income, not counted as paying
+  paying: boolean // not a test account, and for Pro a Polar subscription on record
 }
 
-export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week'
+export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week' | 'test'
 export type UsersPage = {
   rows: UserRow[]
   total: number // rows matching the filter and search
@@ -150,7 +152,7 @@ export type Money = {
 
 // MARK: Founders
 
-export type Founder = { id: string; seat: number | null; name: string; email: string; joinedAt: number; words: number; lastSeen: number | null }
+export type Founder = { id: string; seat: number | null; name: string; email: string; joinedAt: number; words: number; lastSeen: number | null; isTest: boolean }
 export type Founders = { taken: number; places: number; revenueCents: number | null; founders: Founder[] }
 
 // MARK: Infrastructure
@@ -203,6 +205,8 @@ export type FinancePerson = {
   profitCents: number
   requests: number
   audioSeconds: number
+  isTest: boolean
+  paying: boolean // false for test accounts and Pro without a Polar subscription
 }
 export type ServiceCost = { id: number; name: string; cents: number; per: 'month' | 'year'; note: string | null }
 export type Finance = {
@@ -211,7 +215,7 @@ export type Finance = {
   daysInMonth: number
   groqPlan: 'free' | 'developer'
   revenue: { grossCents: number | null; netCents: number | null; feesCents: number | null; mrrCents: number; foundersCents: number; source: 'polar' | 'estimate'; note?: string }
-  ai: { listCost: number; actualCost: number; models: FinanceModel[]; byDay: { day: string; cost: number }[]; byPlan: { plan: Plan; people: number; cost: number }[] }
+  ai: { listCost: number; actualCost: number; models: FinanceModel[]; byDay: { day: string; cost: number }[]; byPlan: { plan: Plan | 'test'; people: number; cost: number }[] }
   services: { items: ServiceCost[]; monthCents: number }
   profit: { soFarCents: number; expectedCents: number; atListPriceCents: number }
   people: { rows: FinancePerson[]; total: number }

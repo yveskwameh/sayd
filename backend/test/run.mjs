@@ -232,6 +232,16 @@ const seatPlan = (await call("GET", "/v1/me", { token })).json?.plan;
 check("Polar: a founding member gets a place number", Number.isInteger(seatPlan?.founderSeat) && seatPlan.founderSeat >= 1, JSON.stringify(seatPlan));
 await polarSend({ type: "order.paid", data: { id: "ord_1", status: "paid", product_id: FOUNDER, customer: { external_id: userId } } });
 check("Polar: the place number stays the same if the event comes twice", (await call("GET", "/v1/me", { token })).json?.plan?.founderSeat === seatPlan?.founderSeat);
+{
+  // A test account's founding place isn't counted in the public 500 (Yves, 6 Nov 2026).
+  const before = (await call("GET", "/v1/founding")).json?.taken;
+  sql(`UPDATE users SET is_test = 1 WHERE id = '${userId}'`);
+  const after = (await call("GET", "/v1/founding")).json?.taken;
+  sql(`UPDATE users SET is_test = 0 WHERE id = '${userId}'`);
+  check("a test founder doesn't take a public founding place", after === before - 1, `${before} -> ${after}`);
+  const order = sqlRows(`SELECT founder_order_id FROM users WHERE id = '${userId}'`)[0];
+  check("a founding purchase keeps its Polar order", order?.founder_order_id === "ord_1", JSON.stringify(order));
+}
 await polarSend({ type: "order.refunded", data: { id: "ord_1", status: "refunded", product_id: FOUNDER, customer: { external_id: userId } } });
 check("Polar: a refunded founding purchase gives the place back", (await call("GET", "/v1/me", { token })).json?.plan?.plan === "free");
 // A refunded Pro payment goes back to Free straight away.

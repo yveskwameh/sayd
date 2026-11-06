@@ -1,7 +1,7 @@
 import type { Env } from './env'
 import { FREE_WEEKLY_WORDS, type UserDetail, type UserFilter, type UserRow, type UsersPage } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
-import { priceCol } from './revenue'
+import { priceCol, testCol } from './revenue'
 import { LAUNCH_PRICES } from '../shared/types'
 
 type Raw = {
@@ -19,12 +19,14 @@ type Raw = {
   last_seen: number | null
   welcomed_at?: number | null
   price_cents: number | null
+  is_test: number
+  subscription_id: string | null
 }
 
 type Session = { created_at: number; last_used_at: number; expires_at: number; app_version: string | null; device: string | null }
 
-const select = (col: string) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
-  ${col} price_cents, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
+const select = (col: string, test: string) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
+  ${col} price_cents, ${test} is_test, u.subscription_id, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
   FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`
 
@@ -47,16 +49,19 @@ const toRow = (r: Raw): UserRow => ({
     r.plan === 'founder' ? r.price_cents ?? LAUNCH_PRICES.founder
     : r.plan === 'pro' ? r.price_cents ?? (r.billing === 'yearly' ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
     : null,
+  isTest: !!r.is_test,
+  paying: !r.is_test && (r.plan === 'founder' || (r.plan === 'pro' && !!r.subscription_id)),
 })
 
-const FILTERS: Record<UserFilter, string> = {
+const filters = (test: string): Record<UserFilter, string> => ({
   all: '1',
   free: `u.plan = 'free'`,
   pro: `u.plan = 'pro'`,
   founder: `u.plan = 'founder'`,
   limit: `u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}`,
   week: 'u.created_at >= ?2',
-}
+  test: `${test} = 1`,
+})
 
 export async function listUsers(
   env: Env,
@@ -65,11 +70,13 @@ export async function listUsers(
   const week = isoWeek(nowSec())
   const q = opts.q.trim().toLowerCase()
   // ?2 and ?3 are always referenced so every query takes the same bindings
+  const test = await testCol(env.DB, 'u.')
+  const FILTERS = filters(test)
   const where = ['(?2 IS NULL OR 1)', '(?3 IS NULL OR 1)', FILTERS[opts.filter] ?? '1']
   if (q) where.push(`(lower(u.name) LIKE ?3 OR u.email LIKE ?3)`)
   const like = `%${q.replace(/[%_]/g, '')}%`
   const sqlWhere = ` WHERE ${where.join(' AND ')}`
-  const SELECT = select(await priceCol(env.DB, 'u.'))
+  const SELECT = select(await priceCol(env.DB, 'u.'), test)
 
   const [rows, total, counts] = await Promise.all([
     env.DB.prepare(`${SELECT}${sqlWhere} ORDER BY u.created_at DESC LIMIT ?4 OFFSET ?5`)
@@ -80,11 +87,11 @@ export async function listUsers(
       .first<{ n: number }>(),
     env.DB.prepare(
       `SELECT count(*) a, sum(u.plan = 'free') f, sum(u.plan = 'pro') p, sum(u.plan = 'founder') fo,
-        sum(u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}) l, sum(u.created_at >= ?2) wk
+        sum(u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}) l, sum(u.created_at >= ?2) wk, sum(${test} = 1) t
         FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`,
     )
       .bind(week, opts.weekStart)
-      .first<Record<'a' | 'f' | 'p' | 'fo' | 'l' | 'wk', number | null>>(),
+      .first<Record<'a' | 'f' | 'p' | 'fo' | 'l' | 'wk' | 't', number | null>>(),
   ])
 
   return {
@@ -97,6 +104,7 @@ export async function listUsers(
       founder: counts?.fo ?? 0,
       limit: counts?.l ?? 0,
       week: counts?.wk ?? 0,
+      test: counts?.t ?? 0,
     },
   }
 }
@@ -104,7 +112,7 @@ export async function listUsers(
 export async function getUser(env: Env, id: string): Promise<UserDetail | null> {
   const now = nowSec()
   const weeks = lastWeeks(now, 12)
-  const SELECT = select(await priceCol(env.DB, 'u.'))
+  const SELECT = select(await priceCol(env.DB, 'u.'), await testCol(env.DB, 'u.'))
   const [user, sessions, usage] = await Promise.all([
     env.DB.prepare(`${SELECT} WHERE u.id = ?2`).bind(isoWeek(now), id).first<Raw>(),
     // app_version and device arrive with migration 0006; before it, fall back to the older columns.
@@ -129,3 +137,11 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
   }
 }
 
+
+/** Owners only: mark an account as a test account (no income in the money figures, no public founding place). */
+export async function setTestAccount(env: Env, id: string, on: boolean): Promise<{ email: string } | null> {
+  const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(id).first<{ email: string }>()
+  if (!user) return null
+  await env.DB.prepare('UPDATE users SET is_test = ? WHERE id = ?').bind(on ? 1 : 0, id).run()
+  return user
+}

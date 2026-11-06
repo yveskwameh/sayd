@@ -17,9 +17,15 @@ const CHIPS: { f: UserFilter; label: string }[] = [
   { f: 'founder', label: 'Founders' },
   { f: 'limit', label: 'Hit the limit' },
   { f: 'week', label: 'Joined this week' },
+  { f: 'test', label: 'Test accounts' },
 ]
 
 export const METHOD: Record<string, string> = { google: 'Google', email: 'Email' }
+
+/** Grey "Test" pill for test accounts: they bring in no income and take no founding place. */
+export function TestPill() {
+  return <span className="pill test" title="Test account: not counted as paying">Test</span>
+}
 
 export function PlanPill({ u }: { u: Pick<UserRow, 'plan' | 'founderSeat'> }) {
   if (u.plan === 'pro')
@@ -146,7 +152,7 @@ export function Users() {
                             </div>
                           </div>
                         </td>
-                        <td>{data && <PlanPill u={u} />}</td>
+                        <td>{data && (<span style={{ display: 'inline-flex', gap: 6 }}><PlanPill u={u} />{u.isTest && <TestPill />}</span>)}</td>
                         <td className="sub hide-c">{METHOD[u.method] ?? u.method}</td>
                         <td>{data && <Words u={u} />}</td>
                         <td className="sub hide-c">{data ? day(u.createdAt) : ''}</td>
@@ -165,6 +171,7 @@ export function Users() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                           <b style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name || u.email.split('@')[0]}</b>
                           <PlanPill u={u} />
+                          {u.isTest && <TestPill />}
                         </div>
                         <div className="sub" style={{ marginTop: 2 }}>
                           {n(u.words)} words this week · {ago(u.lastSeen)}
@@ -233,5 +240,5 @@ function Pager({ page, pages, total, shown, busy, goTo }: { page: number; pages:
 
 const skeletonRows: UserRow[] = Array.from({ length: 8 }, (_, i) => ({
   id: `sk${i}`, name: 'Loading name', email: 'loading@example.com', method: '', plan: 'free', billing: null, founderSeat: null,
-  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null, priceCents: null,
+  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null, priceCents: null, isTest: false, paying: false,
 }))

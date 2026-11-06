@@ -52,7 +52,8 @@ export async function cancelSubscriptionNow(env: Env, subscriptionId: string): P
 }
 
 export async function foundersTaken(env: Env): Promise<number> {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder'").first<{ n: number }>();
+  // Test accounts don't take one of the 500 places (Yves, 6 Nov 2026).
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder' AND is_test = 0").first<{ n: number }>();
   return row?.n ?? 0;
 }
 
@@ -187,9 +188,9 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
     // The founding place number is given once, in order of purchase, and kept if the webhook comes again.
     await env.DB.prepare(
       `UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, ends_at = NULL,
-       founder_seat = COALESCE(founder_seat, (SELECT COUNT(*) FROM users WHERE plan = 'founder' AND id != ?1) + 1),
-       price_cents = COALESCE(?2, price_cents) WHERE id = ?1`
-    ).bind(userId, typeof d.net_amount === "number" ? d.net_amount : null).run();
+       founder_seat = COALESCE(founder_seat, (SELECT COUNT(*) FROM users WHERE plan = 'founder' AND is_test = 0 AND id != ?1) + 1),
+       price_cents = COALESCE(?2, price_cents), founder_order_id = ?3 WHERE id = ?1`
+    ).bind(userId, typeof d.net_amount === "number" ? d.net_amount : null, d.id).run();
     return "founder";
   }
 

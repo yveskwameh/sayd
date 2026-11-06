@@ -42,9 +42,10 @@ export const api = {
   users: (filter: UserFilter, q: string, limit: number, offset: number) =>
     get<UsersPage>('/users', { filter, q, limit: String(limit), offset: String(offset) }),
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
+  setTestAccount: (id: string, on: boolean) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/test`, { on }),
 
   pricing: () => get<Pricing>('/pricing'),
-  finance: (q: { plan?: Plan; sort?: PeopleSort; limit: number; offset: number }) =>
+  finance: (q: { plan?: Plan | 'test'; sort?: PeopleSort; limit: number; offset: number }) =>
     get<Finance>('/finance', { ...(q.plan ? { plan: q.plan } : {}), ...(q.sort ? { sort: q.sort } : {}), limit: String(q.limit), offset: String(q.offset) }),
   addService: (s: Omit<ServiceCost, 'id'>) => send<{ ok: boolean }>('POST', '/finance/services', s),
   updateService: (id: number, s: Omit<ServiceCost, 'id'>) => send<{ ok: boolean }>('PATCH', `/finance/services/${id}`, s),

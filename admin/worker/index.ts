@@ -6,7 +6,7 @@ import { emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { changePrice, getPricing } from './pricing'
 import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
-import { getUser, listUsers } from './users'
+import { getUser, listUsers, setTestAccount } from './users'
 import { nowSec, parseTz, weekStart } from './time'
 import type { UserFilter } from '../shared/types'
 
@@ -74,7 +74,7 @@ api.get('/overview', need('overview'), async (c) => {
   return c.json(o)
 })
 
-const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week']
+const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test']
 
 api.get('/users', async (c) => {
   const f = c.req.query('filter') as UserFilter
@@ -97,6 +97,18 @@ api.get('/users/:id', async (c) => {
   // What this person costs, only for people who can see money.
   if (c.get('me').access.includes('money')) user.cost = await personCost(c, user.id)
   return c.json(user)
+})
+
+// Owners only: mark or unmark a test account. Written to the Team history.
+api.post('/users/:id/test', ownerOnly, async (c) => {
+  const { on } = await c.req.json<{ on?: boolean }>().catch(() => ({ on: undefined }))
+  if (typeof on !== 'boolean') return c.json({ error: 'bad_request', message: 'Say on or off.' }, 400)
+  const user = await setTestAccount(c.env, c.req.param('id'), on)
+  if (!user) return c.json({ error: 'No such user' }, 404)
+  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, NULL, ?)')
+    .bind(c.get('me').email, on ? 'user.marked_test' : 'user.unmarked_test', user.email, nowSec())
+    .run()
+  return c.json({ ok: true })
 })
 
 api.all('*', (c) => c.json({ error: 'Not found' }, 404))

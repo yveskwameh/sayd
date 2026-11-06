@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { App } from './env'
 import { isLocal } from './auth'
 import { nowSec } from './time'
-import { priceCol, revenue } from './revenue'
+import { priceCol, revenue, testCol } from './revenue'
 import { samplePolar } from './samples'
 import { actualCost, listCost, MODEL_PRICES, paymentFee, type Usage } from '../shared/costs'
 import { LAUNCH_PRICES, type PersonCost, type Finance, type FinanceModel, type FinancePerson, type PeopleSort, type Plan, type ServiceCost } from '../shared/types'
@@ -33,7 +33,7 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
   const me = c.get('me')
   const b = monthBounds(c.req.query('month'))
   const sort: PeopleSort = c.req.query('sort') === 'profit' ? 'profit' : 'cost'
-  const planFilter = ['free', 'pro', 'founder'].includes(c.req.query('plan') ?? '') ? (c.req.query('plan') as Plan) : null
+  const planFilter = ['free', 'pro', 'founder', 'test'].includes(c.req.query('plan') ?? '') ? (c.req.query('plan') as Plan | 'test') : null
   const limit = Math.min(Math.max(Number(c.req.query('limit')) || 25, 1), 100)
   const offset = Math.max(Number(c.req.query('offset')) || 0, 0)
   const showNames = me.access.includes('users')
@@ -89,23 +89,27 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     p.audio += r.audioSeconds
     perUser.set(r.user_id, p)
   }
-  type U = { id: string; name: string; email: string; plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null }
+  type U = { id: string; name: string; email: string; plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null }
+  const test = await testCol(db, 'u.')
+  const fields = `u.id, u.name, u.email, u.plan, u.billing, ${col} price, ${test} test, u.subscription_id sub`
   const users = await db
-    .prepare(`SELECT u.id, u.name, u.email, u.plan, u.billing, ${col} price FROM users u WHERE u.plan IN ('pro', 'founder')`)
+    .prepare(`SELECT ${fields} FROM users u WHERE u.plan IN ('pro', 'founder') OR ${test} = 1`)
     .all<U>()
   const ids = [...perUser.keys()].filter((id) => !users.results.some((u) => u.id === id))
   const freeUsers: U[] = []
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90)
-    const r = await db.prepare(`SELECT u.id, u.name, u.email, u.plan, u.billing, ${col} price FROM users u WHERE u.id IN (${part.map(() => '?').join(',')})`).bind(...part).all<U>()
+    const r = await db.prepare(`SELECT ${fields} FROM users u WHERE u.id IN (${part.map(() => '?').join(',')})`).bind(...part).all<U>()
     freeUsers.push(...r.results)
   }
   const everyone: FinancePerson[] = [...users.results, ...freeUsers].map((u) => {
     const use = perUser.get(u.id) ?? { cost: 0, requests: 0, audio: 0 }
     const yearly = u.billing === 'yearly'
     const price = u.price ?? (yearly ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
-    const pays = u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
-    const fee = u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
+    // Test accounts and Pro without a Polar subscription bring in nothing; their AI use is still a cost.
+    const paying = !u.test && (u.plan === 'founder' || (u.plan === 'pro' && !!u.sub))
+    const pays = paying && u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
+    const fee = paying && u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
     return {
       id: u.id,
       name: showNames ? u.name : null,
@@ -118,13 +122,16 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
       profitCents: Math.round(pays - fee - use.cost * 100),
       requests: use.requests,
       audioSeconds: use.audio,
+      isTest: !!u.test,
+      paying,
     }
   })
-  const byPlan = (['free', 'pro', 'founder'] as Plan[]).map((plan) => {
-    const g = everyone.filter((p) => p.plan === plan && p.requests > 0)
+  // Test accounts get their own line, so real Free, Pro and founder costs stay clean.
+  const byPlan = (['free', 'pro', 'founder', 'test'] as (Plan | 'test')[]).map((plan) => {
+    const g = everyone.filter((p) => p.requests > 0 && (plan === 'test' ? p.isTest : !p.isTest && p.plan === plan))
     return { plan, people: g.length, cost: g.reduce((a, p) => a + p.aiCost, 0) }
-  })
-  const filtered = everyone.filter((p) => !planFilter || p.plan === planFilter)
+  }).filter((g) => g.plan !== 'test' || g.people > 0)
+  const filtered = everyone.filter((p) => !planFilter || (planFilter === 'test' ? p.isTest : !p.isTest && p.plan === planFilter))
   filtered.sort((a, b) => (sort === 'profit' ? a.profitCents - b.profitCents : b.aiCost - a.aiCost))
 
   // Revenue this month: Polar's own figures when it answers, otherwise worked out from what people pay.
@@ -274,15 +281,16 @@ export async function personCost(c: Context<App>, userId: string): Promise<Perso
       .bind(userId, lastStart, b.first).all<Row>().catch(() => null),
     priceCol(db, 'u.'),
   ])
-  const u = await db.prepare(`SELECT u.plan, u.billing, ${col} price FROM users u WHERE u.id = ?`).bind(userId).first<{ plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null }>()
+  const u = await db.prepare(`SELECT u.plan, u.billing, ${col} price, ${await testCol(db, 'u.')} test, u.subscription_id sub FROM users u WHERE u.id = ?`).bind(userId).first<{ plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null }>()
   if (!u) return undefined
   const list = rows?.results ?? []
   const models = list.map((r) => ({ label: MODEL_PRICES[`${r.provider}/${r.model}`]?.label ?? r.model, kind: r.kind, requests: r.requests, cost: listCost(r) })).sort((a, b) => b.cost - a.cost)
   const aiCost = models.reduce((a, m) => a + m.cost, 0)
   const yearly = u.billing === 'yearly'
   const price = u.price ?? (yearly ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
-  const pays = u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
-  const fee = u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
+  const paying = !u.test && (u.plan === 'founder' || (u.plan === 'pro' && !!u.sub))
+  const pays = paying && u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
+  const fee = paying && u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
   return {
     month: b.month,
     aiCost,

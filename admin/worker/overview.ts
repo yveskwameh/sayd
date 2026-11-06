@@ -1,5 +1,5 @@
 import type { Env } from './env'
-import { revenue } from './revenue'
+import { payingSql, revenue, testCol } from './revenue'
 import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, type Capacity, type Overview } from '../shared/types'
 import { DAY, dayStart, isoWeek, nowSec, weekStart } from './time'
 import { checkServices } from './services'
@@ -13,6 +13,7 @@ export async function getOverview(env: Env, name: string, tz: number, local = fa
   const monday = weekStart(now, tz)
   const week = isoWeek(now)
 
+  const paying = payingSql(await testCol(env.DB))
   const [total, byDay, lastWeekSame, plans, limit, active, seenByDay, words, services, capacity, mrrHistory] = await Promise.all([
     env.DB.prepare('SELECT count(*) n FROM users').first<Num>(),
     env.DB.prepare('SELECT CAST((created_at - ?1) / 86400 AS INTEGER) d, count(*) n FROM users WHERE created_at >= ?1 GROUP BY d')
@@ -20,7 +21,8 @@ export async function getOverview(env: Env, name: string, tz: number, local = fa
       .all<{ d: number; n: number }>(),
     env.DB.prepare('SELECT count(*) n FROM users WHERE created_at >= ? AND created_at < ?').bind(today - 7 * DAY, now - 7 * DAY).first<Num>(),
     env.DB.prepare(
-      `SELECT plan, billing, (ends_at IS NOT NULL) cancelling, count(*) n FROM users GROUP BY plan, billing, cancelling`,
+      // Pro and founder counts are paying people only (no test accounts, Pro with a Polar subscription).
+      `SELECT plan, billing, (ends_at IS NOT NULL) cancelling, count(*) n FROM users WHERE plan = 'free' OR ${paying} GROUP BY plan, billing, cancelling`,
     ).all<{ plan: string; billing: string | null; cancelling: number; n: number }>(),
     env.DB.prepare(
       `SELECT count(*) n FROM usage w JOIN users u ON u.id = w.user_id WHERE u.plan = 'free' AND w.week = ? AND w.words >= ?`,

@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { App } from './env'
-import { priceCol, revenue } from './revenue'
+import { payingSql, priceCol, revenue, testCol } from './revenue'
 import { listCost, type Usage as Usage4Cost } from '../shared/costs'
 import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
@@ -25,17 +25,18 @@ export async function money(c: Context<App>): Promise<Money> {
   const t = nowSec()
   type Row = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number; price: number | null }
   const col = await priceCol(c.env.DB)
+  const paying = payingSql(await testCol(c.env.DB))
   const [plans, renewals, ending, polar, rev] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly') pm, sum(plan = 'pro' AND billing = 'yearly') py,
-        sum(plan = 'founder') f, sum(plan = 'free') fr FROM users`,
+      `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly' AND ${paying}) pm, sum(plan = 'pro' AND billing = 'yearly' AND ${paying}) py,
+        sum(plan = 'founder' AND ${paying}) f, sum(plan = 'free') fr FROM users`,
     ).first<{ pm: number | null; py: number | null; f: number | null; fr: number | null }>(),
     c.env.DB.prepare(
-      `SELECT id, name, email, billing, renews_at at, ${col} price FROM users WHERE plan = 'pro' AND ends_at IS NULL AND renews_at BETWEEN ? AND ? ORDER BY renews_at LIMIT 50`,
+      `SELECT id, name, email, billing, renews_at at, ${col} price FROM users WHERE plan = 'pro' AND ${paying} AND ends_at IS NULL AND renews_at BETWEEN ? AND ? ORDER BY renews_at LIMIT 50`,
     )
       .bind(t, t + 30 * DAY)
       .all<Row>(),
-    c.env.DB.prepare(`SELECT id, name, email, billing, ends_at at, ${col} price FROM users WHERE plan = 'pro' AND ends_at IS NOT NULL ORDER BY ends_at LIMIT 50`).all<Row>(),
+    c.env.DB.prepare(`SELECT id, name, email, billing, ends_at at, ${col} price FROM users WHERE plan = 'pro' AND ${paying} AND ends_at IS NOT NULL ORDER BY ends_at LIMIT 50`).all<Row>(),
     sample(c)
       ? Promise.resolve({ p: samplePolar(days), e: undefined as string | undefined })
       : c.env.ADMIN_RPC
@@ -67,20 +68,21 @@ export async function money(c: Context<App>): Promise<Money> {
 export async function founders(c: Context<App>): Promise<Founders> {
   const week = isoWeek(nowSec())
   const rows = await c.env.DB.prepare(
-    `SELECT u.id, u.founder_seat seat, u.name, u.email, u.created_at joined, coalesce(w.words, 0) words,
+    `SELECT u.id, u.founder_seat seat, u.name, u.email, u.created_at joined, coalesce(w.words, 0) words, ${await testCol(c.env.DB, 'u.')} test,
        (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) seen
      FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?
      WHERE u.plan = 'founder' ORDER BY u.founder_seat IS NULL, u.founder_seat, u.created_at`,
   )
     .bind(week)
-    .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null }>()
-  const taken = rows.results.length
+    .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null; test: number }>()
+  // Test founders are listed but don't take one of the 500 places.
+  const taken = rows.results.filter((r) => !r.test).length
   const rev = await revenue(c.env.DB)
   return {
     taken,
     places: FOUNDING_PLACES,
     revenueCents: c.get('me').access.includes('money') ? rev.foundersCents : null,
-    founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen })),
+    founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen, isTest: !!r.test })),
   }
 }
 

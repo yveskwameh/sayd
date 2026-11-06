@@ -54,6 +54,8 @@ export type User = {
   created_at: number;
   subscription_id?: string | null;   // the Polar subscription, for Pro
   founder_seat?: number | null;      // founding members: their place, 1 to 500, in order of purchase
+  is_test?: number;                  // 1 = test account: no income in the dashboard, no public founding place
+  founder_order_id?: string | null;  // the Polar order of a founding purchase
   price_cents?: number | null;       // Pro: what they pay each period; founders: what they paid once (from Polar)
 };
 
