@@ -8,7 +8,7 @@ export type Env = {
   // service binding to sayd-backend's private AdminRPC entrypoint: invitation emails, Polar and Resend data
   ADMIN_RPC?: {
     sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean>
-    money(days: number, timezone: string): Promise<NonNullable<Money['polar']>>
+    money(days: number, timezone: string): Promise<(NonNullable<Money['polar']> & { problems?: string[] }) | { error: string }>
     emails(limit: number, after?: string): Promise<{ emails: SentEmail[]; hasMore: boolean }>
     setPrice(key: string, cents: number, by: string): Promise<PriceChangeResult | { error: string }>
     syncFounders(): Promise<FounderCheck | { error: string }>

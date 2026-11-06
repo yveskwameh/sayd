@@ -41,7 +41,7 @@ export async function money(c: Context<App>): Promise<Money> {
       ? Promise.resolve({ p: samplePolar(days), e: undefined as string | undefined })
       : c.env.ADMIN_RPC
       ? c.env.ADMIN_RPC.money(days, tz).then(
-          (p) => ({ p, e: undefined as string | undefined }),
+          (p) => ('error' in p ? { p: null, e: p.error } : { p, e: p.problems?.length ? p.problems.join(' ') : undefined }),
           () => ({ p: null, e: "Couldn't reach Polar through the backend." }),
         )
       : Promise.resolve({ p: null, e: isLocal(c) ? 'Polar is only read on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing.' }),

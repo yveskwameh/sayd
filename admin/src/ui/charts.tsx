@@ -1,5 +1,6 @@
-export function Bars({ values, height, highlightLast = true, slots }: { values: number[]; height: number; highlightLast?: boolean; slots?: number }) {
-  const max = Math.max(1, ...values)
+export function Bars({ values, height, highlightLast = true, slots, floor = 1 }: { values: number[]; height: number; highlightLast?: boolean; slots?: number; floor?: number }) {
+  // `floor` keeps tiny counts from filling the chart; money in fractions of a dollar passes 0 so it scales to its own max.
+  const max = Math.max(floor, ...values) || 1
   const n = Math.max(slots ?? values.length, values.length)
   return (
     <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height }} role="img" aria-label={values.join(', ')}>

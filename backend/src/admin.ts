@@ -21,6 +21,14 @@ const METRICS = [
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
+/** "Polar refused refunds (403, insufficient_scope): add the refunds read scope to the token." */
+function describe(part: string, e: unknown): string {
+  const err = e as { polarStatus?: number; polarCode?: string | null };
+  if (!err?.polarStatus) return `Polar didn't answer for ${part}.`;
+  const scope = err.polarStatus === 401 || err.polarStatus === 403 ? ` Add "${part} read" to the Polar token's scopes.` : "";
+  return `Polar refused ${part} (${err.polarStatus}${err.polarCode ? `, ${err.polarCode}` : ""}).${scope}`;
+}
+
 /** Polar's own numbers for the last `days` days: MRR, revenue and orders per day, plus recent orders and refunds. */
 export async function moneyData(env: Env, days: number, timezone: string) {
   const end = new Date();
@@ -28,13 +36,25 @@ export async function moneyData(env: Env, days: number, timezone: string) {
   const q = new URLSearchParams({ start_date: day(start), end_date: day(end), interval: "day", timezone });
   for (const m of METRICS) q.append("metrics", m);
 
-  const [metrics, orders, refunds] = await Promise.all([
+  // Each part on its own, so one refused part (often a missing token scope) doesn't hide the others.
+  const [m, o, r] = await Promise.allSettled([
     polar<{ periods: Period[]; totals: Record<string, number> }>(env, "GET", `/v1/metrics/?${q}`),
     polar<PolarList<Record<string, any>>>(env, "GET", "/v1/orders/?limit=25&sorting=-created_at"),
     polar<PolarList<Record<string, any>>>(env, "GET", "/v1/refunds/?limit=25&sorting=-created_at"),
   ]);
+  const problems = [
+    ["metrics", m],
+    ["orders", o],
+    ["refunds", r],
+  ].flatMap(([name, res]) => (res as PromiseSettledResult<unknown>).status === "rejected" ? [describe(name as string, (res as PromiseRejectedResult).reason)] : []);
+  // Without metrics there are no totals to show: report why instead of made-up zeros.
+  if (m.status === "rejected") throw new Error(problems.join(" "));
+  const metrics = m.value;
+  const orders = o.status === "fulfilled" ? o.value : null;
+  const refunds = r.status === "fulfilled" ? r.value : null;
 
   return {
+    problems,
     periods: (metrics?.periods ?? []).map((p) => ({
       day: String(p.timestamp).slice(0, 10),
       mrr: Number(p.monthly_recurring_revenue ?? 0),

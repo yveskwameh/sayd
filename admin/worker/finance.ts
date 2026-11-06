@@ -136,11 +136,14 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
 
   // Revenue this month: Polar's own figures when it answers, otherwise worked out from what people pay.
   let revenueBlock: Finance['revenue']
-  const polar = sample(c)
+  let polarProblem: string | null = null
+  const answer = sample(c)
     ? samplePolar(b.days)
     : b.current && c.env.ADMIN_RPC
-      ? await c.env.ADMIN_RPC.money(b.days, 'UTC').catch(() => null)
+      ? await c.env.ADMIN_RPC.money(b.days, 'UTC').catch(() => ({ error: "Polar didn't answer." }))
       : null
+  if (answer && 'error' in answer) polarProblem = answer.error
+  const polar = answer && !('error' in answer) ? answer : null
   if (polar) {
     const gross = Math.round(polar.totals.revenue)
     const net = Math.round(polar.totals.netRevenue)
@@ -151,7 +154,9 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     const net = gross - Math.round((fees * b.days) / b.daysInMonth)
     revenueBlock = {
       grossCents: gross, netCents: net, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'estimate',
-      note: b.current ? "Polar didn't answer, so this is worked out from what people pay." : 'Past months are worked out from what people pay today.',
+      note: b.current
+        ? `${polarProblem ?? "Polar didn't answer."} So this is worked out from what people pay.`
+        : 'Past months are worked out from what people pay today.',
     }
   }
 

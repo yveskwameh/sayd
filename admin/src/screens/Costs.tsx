@@ -288,11 +288,11 @@ export function CostsPage() {
             <span className="sub">{ai ? `About ${usd(ai.listCost * pace)} for the month` : ''}</span>
           </div>
           <div style={{ marginTop: 14 }}>
-            <Bars values={ai?.byDay.map((x) => x.cost) ?? Array(30).fill(0)} height={96} />
+            <Bars values={ai?.byDay.map((x) => x.cost) ?? Array(30).fill(0)} height={96} floor={0} slots={d?.daysInMonth} />
           </div>
           <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
             <span>1st</span>
-            <span>Today (UTC)</span>
+            <span>End of month</span>
           </div>
         </div>
 

@@ -41,7 +41,8 @@ export async function polar<T>(env: Env, method: string, path: string, body?: un
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     console.log(JSON.stringify({ event: "polar_api", route: path.split("/")[2], status: res.status, code: json.error }));
-    throw unavailable();
+    // The admin dashboard shows which part Polar refused and why (status and Polar's error code, never data).
+    throw Object.assign(unavailable(), { polarStatus: res.status, polarCode: json.error ?? null, polarRoute: path.split("/")[2] });
   }
   return json;
 }
@@ -53,7 +54,6 @@ export async function cancelSubscriptionNow(env: Env, subscriptionId: string): P
 }
 
 export async function foundersTaken(env: Env): Promise<number> {
-  // Test accounts don't take one of the 500 places (Yves, 6 Nov 2026).
   // Test accounts and founders without a paid Polar order don't take one of the 500 places (Yves, 6 Nov 2026).
   const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${COUNTED_FOUNDER}`).first<{ n: number }>();
   return row?.n ?? 0;

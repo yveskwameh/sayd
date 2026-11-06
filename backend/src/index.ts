@@ -254,8 +254,13 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
     console.log(JSON.stringify({ event: "admin_invite_email", ok }));
     return ok;
   }
+  /** Polar's numbers, or { error } saying which part Polar refused and why. */
   async money(days: number, timezone: string) {
-    return moneyData(this.env, Math.min(Math.max(Math.round(days), 1), 365), timezone || "UTC");
+    try {
+      return await moneyData(this.env, Math.min(Math.max(Math.round(days), 1), 365), timezone || "UTC");
+    } catch (e) {
+      return { error: e instanceof Error && e.message ? e.message : "Polar didn't answer." };
+    }
   }
   /** Checks every founder against Polar's paid founding orders (also runs nightly). */
   async syncFounders() {
