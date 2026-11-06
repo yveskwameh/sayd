@@ -11,8 +11,9 @@ async function send<T>(method: string, path: string, body?: unknown, params: Rec
   const res = await fetch(`/api${path}${qs}`, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    // Every change is sent as JSON, even with nothing in it: the server refuses anything else (jsonOnly).
+    headers: method === 'GET' ? undefined : { 'content-type': 'application/json' },
+    body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
   })
   const json = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string }
   if (res.status === 401 && !path.startsWith('/auth/')) {

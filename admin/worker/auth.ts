@@ -133,7 +133,7 @@ export const ownerOnly = createMiddleware<App>(async (c, next) => {
 
 /** Requests that change something must be JSON, which a form on another site can't send. */
 export const jsonOnly = createMiddleware<App>(async (c, next) => {
-  if (c.req.method !== 'GET' && !isJson(c)) return c.json({ error: 'bad_request' }, 400)
+  if (c.req.method !== 'GET' && !isJson(c)) return c.json({ error: 'bad_request', message: 'The dashboard sent that in the wrong format. Reload the page and try again.' }, 400)
   return next()
 })
 
