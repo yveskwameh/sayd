@@ -213,7 +213,24 @@ export type Infrastructure = { services: Service[]; limits: ProviderLimit[]; day
 
 export type UsageWeek = { week: string; free: number; paid: number; people: number }
 export type UsageTop = { id: string | null; name: string; plan: Plan; words: number; aiCost: number | null } // aiCost this week in dollars, Money access only
-export type Usage = { weeks: UsageWeek[]; dictationsByDay: { day: string; transcribe: number; chat: number }[]; top: UsageTop[]; freeAtLimit: number; freeUsers: number }
+export type Usage = { weeks: UsageWeek[]; dictationsByDay: { day: string; transcribe: number; chat: number }[]; top: UsageTop[]; freeAtLimit: number; freeUsers: number; app: AppUsage }
+
+/** Anonymous counts from the Mac app (app_events_daily), last 30 finished days. No person or Mac in them. */
+export type Count = { key: string; count: number }
+export type AppUsage = {
+  days: number
+  activeByDay: { day: string; macs: number }[] // Macs that used Sayd that day (each counts once a day)
+  dictations: { cloud: number; thisMac: number; words: number }
+  lengths: Count[] // "1-9", "10-29", "30-99", "100+"
+  styles: Count[]
+  setup: Count[] // setup steps reached, in order
+  features: Count[]
+  fallbacks: Count[]
+  checkouts: Count[]
+  versions: Count[] // Sayd versions, Macs active in the last 7 days
+  macos: Count[]
+  limitReached: number
+}
 
 // MARK: Emails
 

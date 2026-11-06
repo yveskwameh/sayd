@@ -88,4 +88,31 @@ for i, (kind, title, body, em, pu, ago) in enumerate([
 ]):
     out.append(f"INSERT INTO alerts_log (kind, dedupe, title, body, emailed, pushed, created_at) VALUES ('{kind}', '{i}', '{title}', '{body}', {em}, {pu}, strftime('%s','now') - {ago});")
 out.append("INSERT INTO push_subscriptions (endpoint, p256dh, auth, member_email, label, created_at, last_ok_at) VALUES ('https://web.push.apple.com/sample-iphone', 'x', 'y', 'kvonsaata@gmail.com', 'iPhone, home screen app', strftime('%s','now') - 86400 * 2, strftime('%s','now') - 3600 * 5);")
+# Anonymous app counts (app_events_daily), last 30 days.
+import random as _r
+_r.seed(7)
+out.append("DELETE FROM app_events_daily;")
+def ev(day, name, detail, ver, c, t=0):
+    out.append(f"INSERT INTO app_events_daily (day, name, detail, app_version, count, total) VALUES (date('now', '-{day} day'), '{name}', '{detail}', '{ver}', {c}, {t}) ON CONFLICT DO UPDATE SET count = count + excluded.count, total = total + excluded.total;")
+for day in range(1, 31):
+    macs = 120 + (30 - day) * 9 + _r.randint(-15, 15)
+    for ver, share in (('1.0 (2)', 0.8 if day < 10 else 0.3), ('1.0 (1)', 0.2 if day < 10 else 0.7)):
+        m = max(1, int(macs * share))
+        ev(day, 'active', '', ver, m)
+        ev(day, 'macos', '27.2' if share > 0.5 else '26.1', ver, m)
+        cloud, local = m * 9, m * 4
+        ev(day, 'dictation', 'cloud', ver, cloud, cloud * 31)
+        ev(day, 'dictation', 'this_mac', ver, local, local * 24)
+        for b, f in (('1-9', .22), ('10-29', .41), ('30-99', .3), ('100+', .07)): ev(day, 'length', b, ver, int((cloud + local) * f))
+        for st, f in (('instant', .46), ('polish', .31), ('structure', .14), ('pidgin', .09)): ev(day, 'style', st, ver, int((cloud + local) * f))
+        ev(day, 'fallback', 'whisper_failed', ver, _r.randint(0, 6))
+        ev(day, 'feature', 'dictionary_add', ver, _r.randint(4, 20))
+        ev(day, 'feature', 'summary_week', ver, _r.randint(1, 8))
+        ev(day, 'feature', 'summary_note', ver, _r.randint(2, 12))
+        ev(day, 'limit', 'reached', ver, _r.randint(0, 5))
+    for st, c in (('welcome', 30), ('account', 27), ('mic', 25), ('ax', 24), ('key', 21), ('engine', 21), ('rep1', 20), ('rep2', 18), ('apps', 17), ('words', 17), ('done', 16)):
+        ev(day, 'setup', st, '1.0 (2)', c + _r.randint(-2, 2))
+    ev(day, 'checkout', 'monthly', '1.0 (2)', _r.randint(0, 4))
+    ev(day, 'checkout', 'yearly', '1.0 (2)', _r.randint(0, 2))
+    ev(day, 'checkout', 'founder', '1.0 (2)', _r.randint(0, 1))
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

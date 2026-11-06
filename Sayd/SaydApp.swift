@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Typeface.register()
         AppearanceMode.saved.apply()
         AudioDucker.shared.recoverAfterCrash()
+        Telemetry.shared.start()
         state.start()
         watchWindows()
         DockIcon.update()

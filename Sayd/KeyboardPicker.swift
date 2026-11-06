@@ -261,6 +261,7 @@ struct KeyboardPicker: View {
     }
 
     private func save(_ candidate: TalkKey) {
+        Telemetry.count("feature", "talk_key_changed")
         state.pushKey = candidate
         tested?.wrappedValue = true
         rec.cancel(state: state)

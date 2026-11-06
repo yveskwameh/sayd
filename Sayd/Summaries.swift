@@ -104,6 +104,7 @@ enum Summaries {
             lines.append("[\(day.string(from: entry.date)), \(entry.appName ?? "an app")] \(text)")
         }
         let prompt = "Here are this week's dictations, one per line:\n\n" + lines.reversed().joined(separator: "\n")
+        Telemetry.count("feature", "summary_week")
         let reply = try await state.askAI(instructions: weekInstructions, prompt: prompt,
                                           maxTokens: 900, timeout: state.aiRunsInCloud ? 25 : 40)
         var result = parseWeek(reply)
@@ -115,6 +116,7 @@ enum Summaries {
     static func makeNote(_ entry: HistoryEntry, state: AppState) async throws -> [String] {
         let words = entry.cleaned.split(whereSeparator: \.isWhitespace)
         let text = words.prefix(state.aiWordBudget).joined(separator: " ")
+        Telemetry.count("feature", "summary_note")
         let reply = try await state.askAI(instructions: noteInstructions, prompt: "<note>\n\(text)\n</note>",
                                           maxTokens: 500, timeout: state.aiRunsInCloud ? 15 : 25)
         let bullets = reply.split(whereSeparator: \.isNewline)

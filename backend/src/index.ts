@@ -14,6 +14,7 @@ import { checkBudget } from "./budget";
 import { syncFounderOrders } from "./founders";
 import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, type PriceKey } from "./prices";
 import { countRequest, notePlanEvent, raise, runChecks, sendDigestIfDue, trimAlerts } from "./alerts";
+import { addEvents, readBatch, trimEvents } from "./events";
 import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./useradmin";
 import { dollars } from "./util";
 
@@ -101,6 +102,17 @@ app.delete("/v1/me", requireUser, async (c) => {
 });
 
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
+
+// Anonymous app usage data: the day's counts from one Mac, without a sign-in (events.ts). Nothing identifies the
+// Mac or the person, and the IP address isn't stored. Sent only while "Share anonymous usage data" is on.
+app.post("/v1/events", async (c) => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (!body) return c.json({ error: "bad_request", message: "Send JSON." }, 400);
+  const batch = readBatch(body);
+  if ("error" in batch) return c.json({ error: "bad_request", message: batch.error }, 400);
+  await addEvents(c.env, batch);
+  return c.json({ ok: true, added: batch.events.length });
+});
 
 // Today's prices, in US cents, for the website and the Mac app. Changed only from the admin dashboard.
 app.get("/v1/prices", async (c) => {
@@ -400,6 +412,7 @@ export default {
     if (event.cron !== DAILY_CRON) return;
     ctx.waitUntil(endExpiredComps(env));
     ctx.waitUntil(trimAlerts(env));
+    ctx.waitUntil(trimEvents(env));
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
     // People told about a new Pro price 30 days ago move to it from their next renewal.

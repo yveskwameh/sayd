@@ -145,3 +145,7 @@ Nothing to set up by hand. Migration 0011 runs with the deploy.
 - **Daily digest**: once a day after `digest_hour_utc` (default 8, 9am in Lagos), with yesterday's sign-ups, plan changes (`plan_events`), MRR, people active, cloud requests and the busiest free AI limit.
 - Owners switch each alert on or off (settings `alerts_off`) and set the digest time in the dashboard. Every alert sent is in `alerts_log` (kept 90 days).
 - **Account actions** (`src/useradmin.ts`, through AdminRPC.userAction): give Pro for free (`comped`, `comp_until`; ends by itself in the daily job), set this week's words, edit name or email (a new email signs the person out and emails both addresses), sign out everywhere, suspend (`suspended_at`: /v1/transcribe and /v1/chat answer 403 `suspended`, private dictation on the Mac keeps working), delete (the same path as the app's Delete account). The dashboard asks for a reason and writes each action to `admin_audit`; those records are deleted after 2 years.
+
+## Anonymous app usage data
+
+Nothing to set up. The Mac app (Sayd/Telemetry.swift) counts dictations, setup steps, features and fallbacks on the Mac and, while "Share anonymous usage data" is on (Settings, AI and privacy, on by default), sends each finished day's counts to `POST /v1/events` without a sign-in. `src/events.ts` checks them (fixed names and details only, at most 100 counts, the last 7 days) and adds them to `app_events_daily` (migration 0012): daily totals per app version, no user, device or IP, kept 400 days. The dashboard shows them under Usage, "In the app".

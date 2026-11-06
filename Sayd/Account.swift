@@ -301,6 +301,7 @@ final class Account: ObservableObject {
 
     /// Opens Polar's checkout in the default browser. Sayd refreshes the plan when you come back.
     func openCheckout(_ purchase: Purchase) async throws {
+        Telemetry.count("checkout", purchase.rawValue)
         let link: SaydAPI.Link = try await SaydAPI.send("/v1/billing/checkout", json: ["plan": purchase.rawValue])
         guard let url = URL(string: link.url) else { throw SaydAPI.APIError.server("Couldn't open the checkout. Try again.") }
         waitingForPayment = true

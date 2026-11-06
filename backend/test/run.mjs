@@ -399,5 +399,22 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   sql(`DELETE FROM settings WHERE key IN ('digest_sent', 'digest_hour_utc')`);
 }
 
+// Anonymous app usage data: daily totals only, no sign-in
+{
+  const today = new Date().toISOString().slice(0, 10);
+  sql(`DELETE FROM app_events_daily WHERE app_version = 'test 9'`);
+  const send = (body) => call("POST", "/v1/events", { body });
+  const ok1 = await send({ day: today, app: "test 9", events: [{ n: "dictation", d: "cloud", c: 3, s: 120 }, { n: "setup", d: "accessibility", c: 1 }] });
+  const ok2 = await send({ day: today, app: "test 9", events: [{ n: "dictation", d: "cloud", c: 2, s: 30 }] });
+  const row = sqlRows(`SELECT count, total FROM app_events_daily WHERE day = '${today}' AND name = 'dictation' AND detail = 'cloud' AND app_version = 'test 9'`)[0];
+  check("app events add up into daily totals", ok1.status === 200 && ok2.status === 200 && row?.count === 5 && row?.total === 150, JSON.stringify(row));
+  check("app events need no sign-in and keep no user", sqlRows(`PRAGMA table_info(app_events_daily)`).every((c) => !/user|ip|device/.test(c.name)));
+  check("app events refuse a bad name", (await send({ day: today, app: "test 9", events: [{ n: "Bad Name!", c: 1 }] })).status === 400);
+  check("app events refuse text in the detail", (await send({ day: today, app: "test 9", events: [{ n: "dictation", d: "hello world, my secret", c: 1 }] })).status === 400);
+  check("app events refuse old days", (await send({ day: "2020-01-01", app: "test 9", events: [{ n: "active", c: 1 }] })).status === 400);
+  check("app events refuse huge batches", (await send({ day: today, app: "test 9", events: Array.from({ length: 101 }, () => ({ n: "active", c: 1 })) })).status === 400);
+  sql(`DELETE FROM app_events_daily WHERE app_version = 'test 9'`);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -728,6 +728,7 @@ final class AppState: ObservableObject {
                     } catch is CancellationError {
                     } catch {
                         debugLog("Sayd: Whisper failed, using Apple's words instead:", error)
+                        Telemetry.count("fallback", "whisper_failed")
                     }
                 }
                 self.finish(id: id, text: text)
@@ -821,6 +822,7 @@ final class AppState: ObservableObject {
                 debugLog("Sayd: AI rewrite done (\(instant.count) → \(final.count) characters)")
             } catch {
                 debugLog("Sayd: AI rewrite skipped, pasting the instant version:", error)
+                Telemetry.count("fallback", "rewrite_failed")
                 usedMode = .instant
                 usedEngine = nil
             }
@@ -853,11 +855,19 @@ final class AppState: ObservableObject {
         }
         lastPaste = (targetAppName, Date())
         addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+        // Anonymous usage data (Telemetry.swift): which engine, how long, which style. Never the words.
+        if !practicing {
+            let words = Stats.words(text)
+            Telemetry.count("dictation", usedCloud ? "cloud" : "this_mac", total: words)
+            Telemetry.count("length", Telemetry.bucket(words: words))
+            Telemetry.count("style", mode.rawValue)
+        }
         // Count the words toward this week's cloud words. Crossing the limit shows the pill reminder,
         // and the limit sheet the next time the window is open.
         if usedCloud && !practicing {
             usedCloud = false
             if Account.shared.addCloudWords(Stats.words(text)) {
+                Telemetry.count("limit", "reached")
                 showNotice(.limitReached, seconds: 6)
             }
         }
@@ -993,6 +1003,7 @@ final class AppState: ObservableObject {
 
     /// Adds a word, or merges the "heard as" list if the word is already there.
     func addWord(_ word: String, heardAs: String) {
+        Telemetry.count("feature", "dictionary_add")
         let word = word.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !word.isEmpty else { return }
         let variants = heardAs

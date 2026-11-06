@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { App } from './env'
 import { FOUNDER_PAID, payingSql, priceCol, revenue, testCol } from './revenue'
 import { listCost, type Usage as Usage4Cost } from '../shared/costs'
-import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
+import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AppUsage, type Count, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
 import { isLocal } from './auth'
 import { isoWeek, lastWeeks, nowSec } from './time'
@@ -212,6 +212,7 @@ export async function usage(c: Context<App>): Promise<Usage> {
       .catch(() => null)
     for (const r of rows?.results ?? []) costs.set(r.user_id, (costs.get(r.user_id) ?? 0) + listCost(r))
   }
+  const app = await appUsage(c, t)
   const days: Usage['dictationsByDay'] = []
   for (let i = 13; i >= 0; i--) {
     const d = utcDay(t - i * DAY)
@@ -229,6 +230,58 @@ export async function usage(c: Context<App>): Promise<Usage> {
     })),
     freeAtLimit: limit?.atlimit ?? 0,
     freeUsers: limit?.free ?? 0,
+    app,
+  }
+}
+
+const SETUP_STEPS = ['welcome', 'account', 'mic', 'ax', 'key', 'engine', 'rep1', 'rep2', 'apps', 'words', 'done']
+const LENGTHS = ['1-9', '10-29', '30-99', '100+']
+
+/** The Mac app's anonymous daily counts (backend migration 0012), over the last 30 finished days. */
+async function appUsage(c: Context<App>, t: number): Promise<AppUsage> {
+  const days = 30
+  const from = utcDay(t - days * DAY)
+  const today = utcDay(t)
+  const rows = await safe(
+    c.env.DB.prepare('SELECT day, name, detail, app_version, count, total FROM app_events_daily WHERE day >= ? AND day < ?')
+      .bind(from, today)
+      .all<{ day: string; name: string; detail: string; app_version: string; count: number; total: number }>()
+      .then((r) => r.results),
+    [],
+  )
+  const sum = (name: string, keep: (r: (typeof rows)[number]) => boolean = () => true) => {
+    const m = new Map<string, number>()
+    for (const r of rows) if (r.name === name && keep(r)) m.set(r.detail, (m.get(r.detail) ?? 0) + r.count)
+    return m
+  }
+  const sorted = (m: Map<string, number>, order?: string[]): Count[] =>
+    order ? order.filter((k) => m.has(k)).map((k) => ({ key: k, count: m.get(k)! })) : [...m].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count)
+  const active = new Map<string, number>()
+  for (const r of rows) if (r.name === 'active') active.set(r.day, (active.get(r.day) ?? 0) + r.count)
+  const weekAgo = utcDay(t - 7 * DAY)
+  const versions = new Map<string, number>()
+  for (const r of rows) if (r.name === 'active' && r.day >= weekAgo) versions.set(r.app_version || 'Unknown', (versions.get(r.app_version || 'Unknown') ?? 0) + r.count)
+  const dict = rows.filter((r) => r.name === 'dictation')
+  return {
+    days,
+    activeByDay: Array.from({ length: days }, (_, i) => {
+      const d = utcDay(t - (days - i) * DAY)
+      return { day: d, macs: active.get(d) ?? 0 }
+    }),
+    dictations: {
+      cloud: dict.filter((r) => r.detail === 'cloud').reduce((a, r) => a + r.count, 0),
+      thisMac: dict.filter((r) => r.detail === 'this_mac').reduce((a, r) => a + r.count, 0),
+      words: dict.reduce((a, r) => a + r.total, 0),
+    },
+    lengths: sorted(sum('length'), LENGTHS),
+    styles: sorted(sum('style')),
+    setup: sorted(sum('setup'), SETUP_STEPS),
+    features: sorted(sum('feature')),
+    fallbacks: sorted(sum('fallback')),
+    checkouts: sorted(sum('checkout')),
+    versions: sorted(versions),
+    macos: sorted(sum('macos')),
+    limitReached: [...sum('limit').values()].reduce((a, b) => a + b, 0),
   }
 }
 

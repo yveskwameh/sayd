@@ -182,6 +182,8 @@ struct SetupView: View {
 
     /// Switches the test modes on and off as you move between screens.
     private func enter(_ s: Step) {
+        // Anonymous usage data: how far people get through setup.
+        Telemetry.count("setup", String(describing: s))
         if s == .mic && state.micGranted { state.startMicTest() } else { state.stopMicTest() }
         state.keyTesting = s == .key
         state.practicing = s == .rep1 || s == .rep2

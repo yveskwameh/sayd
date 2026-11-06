@@ -15,6 +15,8 @@ struct SettingsScreen: View {
     @AppStorage("showInDock") private var showInDock = false
     @AppStorage("handsFreeAutoStop") private var handsFreeAutoStop = true
     @AppStorage("openWindowAtLaunch") private var openWindowAtLaunch = false
+    /// Anonymous usage data (Telemetry.swift), on by default. Turning it off forgets what hasn't been sent.
+    @AppStorage(Telemetry.enabledKey) private var shareUsageData = true
     @AppStorage(AudioDucker.modeKey) private var whileTalking = WhileTalking.lower.rawValue
     @AppStorage(AudioDucker.speakersOnlyKey) private var whileTalkingSpeakersOnly = true
     /// Hidden developer options: your own API keys and test mode. Only Sayd's admins can open them:
@@ -570,6 +572,12 @@ struct SettingsScreen: View {
                     }
                         .buttonStyle(SecondaryButton())
                         .disabled(state.history.isEmpty)
+                }
+            }
+            SettingsGroup(title: "Helping Sayd get better") {
+                SettingRow(icon: "hi-chart", title: "Share anonymous usage data", sub: "Counts only, such as how many dictations and which features. Never your words, your account or this Mac's name.", divider: false) {
+                    SwitchToggle(isOn: $shareUsageData)
+                        .onChange(of: shareUsageData) { _, on in if !on { Telemetry.shared.clear() } }
                 }
             }
             HStack(alignment: .top, spacing: 8) {
