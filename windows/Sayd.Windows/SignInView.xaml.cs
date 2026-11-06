@@ -15,7 +15,7 @@ namespace Sayd;
 /// Sign-in, rebuilt from AccountViews.swift SignInFlow. Raises SignedIn once the account is ready (and named).
 public sealed partial class SignInView : UserControl
 {
-    public event Action<SaydApi.AccountInfo>? SignedIn;
+    internal event Action<SaydApi.AccountInfo>? SignedIn;
     private string email = "";
     private bool busy;
     private StackPanel current;
@@ -43,7 +43,7 @@ public sealed partial class SignInView : UserControl
     }
 
     /// Shows the right step for an account that is already signed in (coming back to this step in setup).
-    public void ShowAccount(SaydApi.AccountInfo? a)
+    internal void ShowAccount(SaydApi.AccountInfo? a)
     {
         if (a == null) { Go(ChooseStep); return; }
         if (a.NeedsName) { Go(NameStep); return; }
