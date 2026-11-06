@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace Sayd;
+
+/// Records the default microphone through WASAPI and hands back 16 kHz mono 16-bit audio, the format Whisper wants.
+internal sealed class Recorder
+{
+    private WasapiCapture? capture;
+    private readonly List<float> mono = new();
+    private int sourceRate;
+    private readonly object gate = new();
+
+    public bool IsRecording => capture != null;
+
+    public void Start()
+    {
+        lock (gate) mono.Clear();
+        capture = new WasapiCapture(); // default capture device, shared mode
+        sourceRate = capture.WaveFormat.SampleRate;
+        capture.DataAvailable += OnData;
+        capture.StartRecording();
+    }
+
+    private void OnData(object? sender, WaveInEventArgs e)
+    {
+        var f = capture!.WaveFormat;
+        int ch = f.Channels;
+        lock (gate)
+        {
+            if (f.Encoding == WaveFormatEncoding.IeeeFloat || (f.Encoding == WaveFormatEncoding.Extensible && f.BitsPerSample == 32))
+            {
+                for (int i = 0; i + 4 * ch <= e.BytesRecorded; i += 4 * ch)
+                {
+                    float sum = 0;
+                    for (int c = 0; c < ch; c++) sum += BitConverter.ToSingle(e.Buffer, i + 4 * c);
+                    mono.Add(sum / ch);
+                }
+            }
+            else if (f.BitsPerSample == 16)
+            {
+                for (int i = 0; i + 2 * ch <= e.BytesRecorded; i += 2 * ch)
+                {
+                    float sum = 0;
+                    for (int c = 0; c < ch; c++) sum += BitConverter.ToInt16(e.Buffer, i + 2 * c) / 32768f;
+                    mono.Add(sum / ch);
+                }
+            }
+        }
+    }
+
+    /// Stops and returns a WAV file at 16 kHz, or null if there was almost nothing.
+    public byte[]? Stop()
+    {
+        var c = capture;
+        capture = null;
+        if (c == null) return null;
+        c.StopRecording();
+        c.DataAvailable -= OnData;
+        c.Dispose();
+
+        float[] src;
+        lock (gate) src = mono.ToArray();
+        if (src.Length == 0 || sourceRate <= 0) return null;
+
+        // Linear resample to 16 kHz.
+        double ratio = sourceRate / 16000.0;
+        int n = (int)(src.Length / ratio);
+        if (n < 1600) return null; // under 0.1 s
+        var pcm = new short[n];
+        for (int i = 0; i < n; i++)
+        {
+            double pos = i * ratio;
+            int a = (int)pos;
+            int b = Math.Min(a + 1, src.Length - 1);
+            double t = pos - a;
+            double v = src[a] * (1 - t) + src[b] * t;
+            pcm[i] = (short)Math.Clamp(v * 32767, short.MinValue, short.MaxValue);
+        }
+        return Wav(pcm, 16000);
+    }
+
+    private static byte[] Wav(short[] pcm, int rate)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        int bytes = pcm.Length * 2;
+        w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+        w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(bytes);
+        foreach (var s in pcm) w.Write(s);
+        w.Flush();
+        return ms.ToArray();
+    }
+}
