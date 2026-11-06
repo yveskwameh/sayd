@@ -11,6 +11,7 @@ import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
 import { moneyData, recentEmails } from "./admin";
 import { checkBudget } from "./budget";
+import { syncFounderOrders } from "./founders";
 import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, type PriceKey } from "./prices";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
@@ -256,6 +257,14 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
   async money(days: number, timezone: string) {
     return moneyData(this.env, Math.min(Math.max(Math.round(days), 1), 365), timezone || "UTC");
   }
+  /** Checks every founder against Polar's paid founding orders (also runs nightly). */
+  async syncFounders() {
+    try {
+      return await syncFounderOrders(this.env);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Polar didn't answer. Try again in a moment." };
+    }
+  }
   async emails(limit: number, after?: string) {
     return recentEmails(this.env, limit, after);
   }
@@ -290,6 +299,8 @@ export default {
     ctx.waitUntil(sendRenewalReminders(env));
     // People told about a new Pro price 30 days ago move to it from their next renewal.
     ctx.waitUntil(applyPriceMoves(env));
+    // Founders matched to Polar's paid orders, so founders without a payment stop counting.
+    ctx.waitUntil(syncFounderOrders(env).catch(() => null));
     // A snapshot of users and plans for the admin dashboard's history, and old AI call counts trimmed.
     ctx.waitUntil(dailySnapshot(env).then(() => trimStats(env)));
   },

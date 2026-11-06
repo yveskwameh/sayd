@@ -120,7 +120,7 @@ export async function dailySnapshot(env: Env): Promise<void> {
     `SELECT count(*) users, sum(plan = 'free') free,
        sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly' AND is_test = 0 AND subscription_id IS NOT NULL) pro_monthly,
        sum(plan = 'pro' AND billing = 'yearly' AND is_test = 0 AND subscription_id IS NOT NULL) pro_yearly,
-       sum(plan = 'founder' AND is_test = 0) founders,
+       sum(plan = 'founder' AND is_test = 0 AND (founder_order_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM settings WHERE key = 'founder_orders_checked_at'))) founders,
        (SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= ?) active_7d
      FROM users`
   )

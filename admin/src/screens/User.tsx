@@ -124,7 +124,7 @@ function TestSwitch({ u }: { u: UserDetail }) {
       qc.invalidateQueries({ queryKey: ['overview'] })
     },
   })
-  const unpaidPro = u.plan === 'pro' && !u.isTest && !u.paying
+  const unpaidPro = (u.plan === 'pro' || u.plan === 'founder') && !u.isTest && !u.paying
   if (me.role !== 'owner' && !u.isTest && !unpaidPro) return null
   return (
     <div className="test-row">
@@ -134,7 +134,9 @@ function TestSwitch({ u }: { u: UserDetail }) {
           {u.isTest
             ? 'Brings in no income in Finance and takes no founding place. Its AI use still counts as a cost.'
             : unpaidPro
-              ? 'Pro without a Polar subscription, so it brings in no income in Finance.'
+              ? u.plan === 'founder'
+                ? 'No paid founding order in Polar, so it brings in no income and takes no founding place.'
+                : 'Pro without a Polar subscription, so it brings in no income in Finance.'
               : 'Counted as a customer in Finance.'}
         </div>
       </div>
@@ -232,7 +234,7 @@ export function UserPage() {
             </div>
           </section>
 
-          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.plan === 'pro' && !u.paying ? 'Not paying' : null} />}
+          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.plan !== 'free' && !u.paying ? 'Not paying' : null} />}
 
           <section className="card">
             <div className="ucard-row">

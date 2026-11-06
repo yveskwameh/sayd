@@ -1,7 +1,7 @@
 import type { Env } from './env'
 import { FREE_WEEKLY_WORDS, type UserDetail, type UserFilter, type UserRow, type UsersPage } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
-import { priceCol, testCol } from './revenue'
+import { FOUNDER_PAID, priceCol, testCol } from './revenue'
 import { LAUNCH_PRICES } from '../shared/types'
 
 type Raw = {
@@ -21,12 +21,13 @@ type Raw = {
   price_cents: number | null
   is_test: number
   subscription_id: string | null
+  founder_paid: number
 }
 
 type Session = { created_at: number; last_used_at: number; expires_at: number; app_version: string | null; device: string | null }
 
 const select = (col: string, test: string) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
-  ${col} price_cents, ${test} is_test, u.subscription_id, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
+  ${col} price_cents, ${test} is_test, u.subscription_id, ${test === '0' ? '1' : FOUNDER_PAID('u.')} founder_paid, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
   FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`
 
@@ -50,7 +51,7 @@ const toRow = (r: Raw): UserRow => ({
     : r.plan === 'pro' ? r.price_cents ?? (r.billing === 'yearly' ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
     : null,
   isTest: !!r.is_test,
-  paying: !r.is_test && (r.plan === 'founder' || (r.plan === 'pro' && !!r.subscription_id)),
+  paying: !r.is_test && ((r.plan === 'founder' && !!r.founder_paid) || (r.plan === 'pro' && !!r.subscription_id)),
 })
 
 const filters = (test: string): Record<UserFilter, string> => ({

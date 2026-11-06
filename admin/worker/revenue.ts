@@ -4,11 +4,16 @@
 // Paying = not a test account, and for Pro a Polar subscription on record (Pro given by hand brings in nothing).
 export const MRR_SQL = `SELECT coalesce(round(sum(CASE WHEN billing = 'yearly' THEN coalesce(price_cents, 5400) / 12.0
   ELSE coalesce(price_cents, 600) END)), 0) mrr FROM users WHERE plan = 'pro' AND is_test = 0 AND subscription_id IS NOT NULL`
-export const FOUNDERS_SQL = `SELECT coalesce(sum(coalesce(price_cents, 7900)), 0) cents FROM users WHERE plan = 'founder' AND is_test = 0`
+export const FOUNDERS_SQL = `SELECT coalesce(sum(coalesce(price_cents, 7900)), 0) cents FROM users WHERE plan = 'founder' AND is_test = 0
+  AND (founder_order_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM settings WHERE key = 'founder_orders_checked_at'))`
 
 export async function revenue(db: D1Database): Promise<{ mrrCents: number; foundersCents: number }> {
   const [col, test] = await Promise.all([priceCol(db), testCol(db)])
-  const q = (sql: string) => sql.replaceAll('price_cents', col).replaceAll('is_test', test)
+  const q = (sql: string) => {
+    let out = sql.replaceAll('price_cents', col).replaceAll('is_test', test)
+    if (test === '0') out = out.replace(/AND \(founder_order_id IS NOT NULL OR NOT EXISTS \(SELECT 1 FROM settings WHERE key = 'founder_orders_checked_at'\)\)/g, '')
+    return out
+  }
   const [m, f] = await Promise.all([db.prepare(q(MRR_SQL)).first<{ mrr: number }>(), db.prepare(q(FOUNDERS_SQL)).first<{ cents: number }>()])
   return { mrrCents: m?.mrr ?? 0, foundersCents: f?.cents ?? 0 }
 }
@@ -33,4 +38,10 @@ export async function testCol(db: D1Database, table = ''): Promise<string> {
 }
 
 /** SQL for "this person pays": not a test account, and Pro only with a Polar subscription. `t` is the table prefix. */
-export const payingSql = (test: string, t = '') => `(${test} = 0 AND (${t}plan <> 'pro' OR ${t}subscription_id IS NOT NULL))`
+export const payingSql = (test: string, t = '') =>
+  test === '0'
+    ? `(${t}plan <> 'pro' OR ${t}subscription_id IS NOT NULL)`
+    : `(${test} = 0 AND (${t}plan <> 'pro' OR ${t}subscription_id IS NOT NULL) AND (${t}plan <> 'founder' OR ${FOUNDER_PAID(t)}))`
+
+/** A founder paid: a Polar order is on record, or Polar hasn't been checked yet (backend src/founders.ts). */
+export const FOUNDER_PAID = (t = '') => `(${t}founder_order_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM settings WHERE key = 'founder_orders_checked_at'))`

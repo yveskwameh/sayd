@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { App } from './env'
-import { payingSql, priceCol, revenue, testCol } from './revenue'
+import { FOUNDER_PAID, payingSql, priceCol, revenue, testCol } from './revenue'
 import { listCost, type Usage as Usage4Cost } from '../shared/costs'
 import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
@@ -68,21 +68,24 @@ export async function money(c: Context<App>): Promise<Money> {
 export async function founders(c: Context<App>): Promise<Founders> {
   const week = isoWeek(nowSec())
   const rows = await c.env.DB.prepare(
-    `SELECT u.id, u.founder_seat seat, u.name, u.email, u.created_at joined, coalesce(w.words, 0) words, ${await testCol(c.env.DB, 'u.')} test,
+    `SELECT u.id, u.founder_seat seat, u.name, u.email, u.created_at joined, coalesce(w.words, 0) words, ${await testCol(c.env.DB, 'u.')} test, ${(await testCol(c.env.DB)) === '0' ? '1' : FOUNDER_PAID('u.')} paid,
        (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) seen
      FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?
      WHERE u.plan = 'founder' ORDER BY u.founder_seat IS NULL, u.founder_seat, u.created_at`,
   )
     .bind(week)
-    .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null; test: number }>()
-  // Test founders are listed but don't take one of the 500 places.
-  const taken = rows.results.filter((r) => !r.test).length
+    .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null; test: number; paid: number }>()
+  // Test founders, and founders without a paid Polar order once Polar was checked, don't take one of the 500 places.
+  const taken = rows.results.filter((r) => !r.test && r.paid).length
   const rev = await revenue(c.env.DB)
+  const checked = await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'founder_orders_checked_at'").first<{ value: string }>().catch(() => null)
   return {
+    checkedAt: checked ? Number(checked.value) : null,
+    canCheck: c.get('me').role === 'owner',
     taken,
     places: FOUNDING_PLACES,
     revenueCents: c.get('me').access.includes('money') ? rev.foundersCents : null,
-    founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen, isTest: !!r.test })),
+    founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen, isTest: !!r.test, noPayment: !r.test && !r.paid })),
   }
 }
 
@@ -240,4 +243,15 @@ export async function emails(c: Context<App>): Promise<Emails> {
   } catch {
     return { emails: [], hasMore: false, error: "Couldn't reach Resend through the backend." }
   }
+}
+
+/** Owners: check every founder against Polar's paid founding orders now (the backend also does it nightly). */
+export async function checkFounders(c: Context<App>) {
+  if (!c.env.ADMIN_RPC || isLocal(c)) return c.json({ error: 'not_set_up', message: isLocal(c) ? 'Polar is only checked on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing.' }, 503)
+  const r = await c.env.ADMIN_RPC.syncFounders()
+  if ('error' in r) return c.json({ error: 'refused', message: r.error }, 502)
+  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(c.get('me').email, 'founders.checked', 'Polar', JSON.stringify(r), nowSec())
+    .run()
+  return c.json(r)
 }

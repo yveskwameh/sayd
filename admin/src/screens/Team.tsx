@@ -19,6 +19,7 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'setting.changed': (t) => (({ groq_plan: 'changed the Groq plan', web_deploy_hook: 'changed the website rebuild link', ai_budget_cents: 'changed the AI budget', ai_budget_basis: 'changed what the AI budget watches' }) as Record<string, string>)[t] ?? 'changed a setting',
   'user.marked_test': (t) => `marked ${t} as a test account`,
   'user.unmarked_test': (t) => `counted ${t} as a real account`,
+  'founders.checked': () => 'checked founders against Polar',
   'price.changed': (t) => `changed the ${t === 'founder' ? 'founding member' : t === 'pro_yearly' ? 'Pro yearly' : 'Pro monthly'} price`,
 }
 

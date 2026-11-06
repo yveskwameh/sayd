@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { App } from './env'
 import { isLocal } from './auth'
 import { nowSec } from './time'
-import { priceCol, revenue, testCol } from './revenue'
+import { FOUNDER_PAID, priceCol, revenue, testCol } from './revenue'
 import { samplePolar } from './samples'
 import { actualCost, listCost, MODEL_PRICES, paymentFee, type Usage } from '../shared/costs'
 import { LAUNCH_PRICES, type PersonCost, type Finance, type FinanceModel, type FinancePerson, type PeopleSort, type Plan, type ServiceCost } from '../shared/types'
@@ -89,9 +89,9 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     p.audio += r.audioSeconds
     perUser.set(r.user_id, p)
   }
-  type U = { id: string; name: string; email: string; plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null }
+  type U = { id: string; name: string; email: string; plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null; fpaid: number }
   const test = await testCol(db, 'u.')
-  const fields = `u.id, u.name, u.email, u.plan, u.billing, ${col} price, ${test} test, u.subscription_id sub`
+  const fields = `u.id, u.name, u.email, u.plan, u.billing, ${col} price, ${test} test, u.subscription_id sub, ${test === '0' ? '1' : FOUNDER_PAID('u.')} fpaid`
   const users = await db
     .prepare(`SELECT ${fields} FROM users u WHERE u.plan IN ('pro', 'founder') OR ${test} = 1`)
     .all<U>()
@@ -107,7 +107,7 @@ export async function getFinance(c: Context<App>): Promise<Finance> {
     const yearly = u.billing === 'yearly'
     const price = u.price ?? (yearly ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
     // Test accounts and Pro without a Polar subscription bring in nothing; their AI use is still a cost.
-    const paying = !u.test && (u.plan === 'founder' || (u.plan === 'pro' && !!u.sub))
+    const paying = !u.test && ((u.plan === 'founder' && !!u.fpaid) || (u.plan === 'pro' && !!u.sub))
     const pays = paying && u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
     const fee = paying && u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
     return {
@@ -281,7 +281,8 @@ export async function personCost(c: Context<App>, userId: string): Promise<Perso
       .bind(userId, lastStart, b.first).all<Row>().catch(() => null),
     priceCol(db, 'u.'),
   ])
-  const u = await db.prepare(`SELECT u.plan, u.billing, ${col} price, ${await testCol(db, 'u.')} test, u.subscription_id sub FROM users u WHERE u.id = ?`).bind(userId).first<{ plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null }>()
+  const tc = await testCol(db, 'u.')
+  const u = await db.prepare(`SELECT u.plan, u.billing, ${col} price, ${tc} test, u.subscription_id sub FROM users u WHERE u.id = ?`).bind(userId).first<{ plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null; test: number; sub: string | null }>()
   if (!u) return undefined
   const list = rows?.results ?? []
   const models = list.map((r) => ({ label: MODEL_PRICES[`${r.provider}/${r.model}`]?.label ?? r.model, kind: r.kind, requests: r.requests, cost: listCost(r) })).sort((a, b) => b.cost - a.cost)

@@ -70,4 +70,7 @@ out.append("UPDATE users SET is_test = 1 WHERE id IN ('u00001', 'u00002', 'u0000
 out.append("UPDATE users SET plan = 'pro', billing = 'monthly', subscription_id = NULL WHERE id = 'u00002';")
 out.append("UPDATE users SET plan = 'founder', founder_seat = NULL WHERE id = 'u00003';")
 out.append("INSERT OR IGNORE INTO ai_user_daily VALUES (date('now'),'u00002','groq','whisper-large-v3-turbo','transcribe',140,1800,1960,0,0);")
+# Founders checked against Polar: all but two have a paid order (one test, one set by hand).
+out.append("UPDATE users SET founder_order_id = 'ord_' || id WHERE plan = 'founder' AND id NOT IN ('u00003', (SELECT id FROM users WHERE plan = 'founder' AND id <> 'u00003' ORDER BY created_at DESC LIMIT 1));")
+out.append("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('founder_orders_checked_at', strftime('%s','now') - 5400, 0);")
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

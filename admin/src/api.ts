@@ -1,4 +1,4 @@
-import type { Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -45,6 +45,7 @@ export const api = {
   setTestAccount: (id: string, on: boolean) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/test`, { on }),
 
   pricing: () => get<Pricing>('/pricing'),
+  checkFounders: () => send<FounderCheck>('POST', '/founders/check'),
   finance: (q: { plan?: Plan | 'test'; sort?: PeopleSort; limit: number; offset: number }) =>
     get<Finance>('/finance', { ...(q.plan ? { plan: q.plan } : {}), ...(q.sort ? { sort: q.sort } : {}), limit: String(q.limit), offset: String(q.offset) }),
   addService: (s: Omit<ServiceCost, 'id'>) => send<{ ok: boolean }>('POST', '/finance/services', s),

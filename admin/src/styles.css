@@ -334,3 +334,5 @@ tbody.static tr:hover { background: none }
 .bar b.bad { background: var(--bad) }
 .pill.test { background: var(--soft); color: var(--muted); border: 1px dashed var(--line); padding: 2px 8px }
 .test-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+.check-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0 }
+.check-row > div { flex: 1 1 220px; min-width: 0 }

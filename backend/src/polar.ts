@@ -7,6 +7,7 @@
 // POLAR_ENV is "sandbox" (test cards, no real money) until Polar approves Sayd, then "live".
 
 import { AuthError } from "./auth";
+import { COUNTED_FOUNDER } from "./founders";
 import type { Env, User } from "./env";
 import { now, safeEqual } from "./util";
 
@@ -53,7 +54,8 @@ export async function cancelSubscriptionNow(env: Env, subscriptionId: string): P
 
 export async function foundersTaken(env: Env): Promise<number> {
   // Test accounts don't take one of the 500 places (Yves, 6 Nov 2026).
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE plan = 'founder' AND is_test = 0").first<{ n: number }>();
+  // Test accounts and founders without a paid Polar order don't take one of the 500 places (Yves, 6 Nov 2026).
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${COUNTED_FOUNDER}`).first<{ n: number }>();
   return row?.n ?? 0;
 }
 

@@ -152,8 +152,9 @@ export type Money = {
 
 // MARK: Founders
 
-export type Founder = { id: string; seat: number | null; name: string; email: string; joinedAt: number; words: number; lastSeen: number | null; isTest: boolean }
-export type Founders = { taken: number; places: number; revenueCents: number | null; founders: Founder[] }
+export type Founder = { id: string; seat: number | null; name: string; email: string; joinedAt: number; words: number; lastSeen: number | null; isTest: boolean; noPayment: boolean }
+export type Founders = { taken: number; places: number; revenueCents: number | null; founders: Founder[]; checkedAt: number | null; canCheck: boolean }
+export type FounderCheck = { orders: number; linked: number; founders: number; withoutOrder: number }
 
 // MARK: Infrastructure
 
