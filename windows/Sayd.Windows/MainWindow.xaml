@@ -5,8 +5,9 @@
     Title="Sayd">
     <!-- Developer test screen for the dictation loop. The real screens are rebuilt from the design spec later. -->
     <Grid Background="{StaticResource Bg}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                CornerRadius="16" Padding="40,36" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+                CornerRadius="16" Padding="40,36" Width="560" Margin="0,40" HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="12">
                 <TextBlock Text="Sayd for Windows" FontFamily="{StaticResource GeistSerif}" FontSize="40" Foreground="{StaticResource Ink}"/>
                 <TextBlock Text="Test build: hold Right Alt in any app, talk, let go."
@@ -40,5 +41,6 @@
                            FontFamily="{StaticResource Geist}" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
+      </ScrollViewer>
     </Grid>
 </Window>

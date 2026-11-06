@@ -12,8 +12,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 680));
-        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = 1000; p.PreferredMinimumHeight = 680; }
+        SizeAndCentre(1000, 680);
         if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sayd.ico")))
             AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sayd.ico"));
 
@@ -23,6 +22,18 @@ public sealed partial class MainWindow : Window
         timer.Start();
         Refresh();
         _ = LoadAccount();
+    }
+
+    /// Window sizes are in physical pixels on Windows, so the Mac's 1000 x 680 points are scaled by the display's scale factor.
+    private void SizeAndCentre(int width, int height)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        double scale = Native.GetDpiForWindow(hwnd) / 96.0;
+        if (scale <= 0) scale = 1;
+        int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
+        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = w; p.PreferredMinimumHeight = h; }
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
     }
 
     private async System.Threading.Tasks.Task LoadAccount()
