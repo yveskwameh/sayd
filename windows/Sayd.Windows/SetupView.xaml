@@ -1,0 +1,305 @@
+<UserControl
+    x:Class="Sayd.SetupView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Sayd">
+    <!-- SetupView.swift: the first-run setup. Top bar 52 (wordmark, phases, time left and XP), hairline,
+         the step centred in a scroll (max 680 wide, 40 above and below), hairline, footer 68 (Back, Skip for now, Next).
+         Windows has no Accessibility step, so Allow is the microphone only. -->
+    <UserControl.Resources>
+        <Style x:Key="StepTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource GeistSerif}"/>
+            <Setter Property="FontSize" Value="40"/>
+            <Setter Property="CharacterSpacing" Value="-25"/>
+            <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Small" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Geist}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{ThemeResource Muted}"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Body" TargetType="TextBlock" BasedOn="{StaticResource Small}">
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <!-- A borderless field (AccountViews.swift BigField's text part): no Windows focus line or hover fill. -->
+        <Style x:Key="PlainField" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Grid>
+                            <TextBlock x:Name="PlaceholderTextContentPresenter" Text="{TemplateBinding PlaceholderText}" Foreground="{ThemeResource Muted}"
+                                       FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <ScrollViewer x:Name="ContentElement" VerticalAlignment="Center" HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled"
+                                          ZoomMode="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" IsTabStop="False"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- A button with no look of its own, for circles and cards (.buttonStyle(.pointer)). -->
+        <Style x:Key="Bare" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter Background="Transparent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{ThemeResource Bg}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="1"/>
+            <RowDefinition/>
+            <RowDefinition Height="1"/>
+            <RowDefinition Height="68"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar -->
+        <Grid Padding="16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="200"/>
+            </Grid.ColumnDefinitions>
+            <Image x:Name="Wordmark" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <StackPanel x:Name="PhaseRow" Grid.Column="1" Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="TimeLeft" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource Muted}" VerticalAlignment="Center"/>
+                <local:Pill x:Name="XpPill" Icon="hi-star"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Background="{ThemeResource Line}"/>
+
+        <ScrollViewer x:Name="Scroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+            <Grid Padding="0,40">
+                <Grid x:Name="Content" MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center">
+
+                    <!-- Welcome -->
+                    <StackPanel x:Name="WelcomeStep" Spacing="30" HorizontalAlignment="Center">
+                        <TextBlock FontFamily="{StaticResource GeistSerif}" FontSize="60" CharacterSpacing="-30" Foreground="{ThemeResource Ink}" HorizontalAlignment="Center">
+                            <Run Text="Talk. "/><Run Text="Sayd" Foreground="{ThemeResource AccentText}"/><Run Text=" writes it."/>
+                        </TextBlock>
+                        <Border Width="520" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="18" Padding="24">
+                            <StackPanel Spacing="14">
+                                <TextBlock Style="{StaticResource SectionLabel}" Text="YOU SAY"/>
+                                <TextBlock x:Name="WelcomeDiff" FontFamily="{StaticResource Geist}" FontSize="17" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                                <Border Height="1" Background="{ThemeResource Line}"/>
+                                <TextBlock Style="{StaticResource SectionLabel}" Text="SAYD WRITES"/>
+                                <TextBlock Text="Send it Monday, first thing." FontFamily="{StaticResource GeistMedium}" FontSize="20" Foreground="{ThemeResource Ink}"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <local:Pill x:Name="WelcomePill1" Icon="hi-flash" Text="About 90 seconds"/>
+                            <local:Pill x:Name="WelcomePill2" Icon="hi-shield" Text="Audio never saved"/>
+                            <local:Pill x:Name="WelcomePill3" Icon="hi-lock" Text="History stays on your PC"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Account -->
+                    <local:SignInView x:Name="AccountStep" Visibility="Collapsed"/>
+
+                    <!-- Allow: microphone -->
+                    <StackPanel x:Name="MicStep" Spacing="22" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Grid Width="148" Height="148" HorizontalAlignment="Center">
+                            <Ellipse x:Name="MicRing" Fill="{ThemeResource AccentSoft}"/>
+                            <Ellipse x:Name="MicCircle" Width="120" Height="120" Fill="{ThemeResource Ink}"/>
+                            <local:HugeIcon x:Name="MicIcon" Icon="hi-mic" Size="44" Foreground="{ThemeResource Bg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock x:Name="MicTitle" Style="{StaticResource StepTitle}"/>
+                        <StackPanel x:Name="MicOn" Spacing="10" HorizontalAlignment="Center">
+                            <StackPanel x:Name="Bars" Orientation="Horizontal" Spacing="4" Height="52" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                <local:HugeIcon Icon="hi-mic" Size="14" Foreground="{ThemeResource Muted}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="MicName" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="MicDenied" Spacing="12" HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource Body}" Foreground="{ThemeResource WarnText}" MaxWidth="460"
+                                       Text="Windows blocked the mic. In Privacy and security, Microphone, switch on Let desktop apps access your microphone."/>
+                            <Button Style="{StaticResource PrimaryButton}" local:Motion.Lift="True" Content="Open Settings" HorizontalAlignment="Center" Click="OnOpenMicSettings"/>
+                        </StackPanel>
+                        <Button x:Name="AllowMic" Style="{StaticResource PrimaryButton}" local:Motion.Lift="True" HorizontalAlignment="Center" Click="OnAllowMic">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <local:HugeIcon Icon="hi-mic" Size="16" VerticalAlignment="Center"/>
+                                <TextBlock Text="Allow microphone" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Style="{StaticResource Small}" Text="Sayd only listens while you hold your key. Audio is never saved."/>
+                    </StackPanel>
+
+                    <!-- Set up: talk key -->
+                    <StackPanel x:Name="KeyStep" Spacing="24" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource StepTitle}" Text="Pick your talk key"/>
+                        <TextBlock Style="{StaticResource Body}" FontSize="14" MaxWidth="480" Margin="0,-12,0,0"
+                                   Text="The green key is the one you hold to talk. Want another? Record any key or combination."/>
+                        <ContentControl x:Name="KeyboardHost" HorizontalAlignment="Center" IsTabStop="False"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                            <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,0" Height="36">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <local:HugeIcon Icon="hi-keyboard" Size="15" Foreground="{ThemeResource AccentText}"/>
+                                    <TextBlock Text="Hold to talk" FontFamily="{StaticResource GeistSemiBold}" FontSize="12" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,0" Height="36">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <local:HugeIcon Icon="hi-copy" Size="15" Foreground="{ThemeResource AccentText}"/>
+                                    <TextBlock Text="Let go to paste" FontFamily="{StaticResource GeistSemiBold}" FontSize="12" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,0" Height="36">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <local:HugeIcon Icon="hi-lock" Size="15" Foreground="{ThemeResource AccentText}"/>
+                                    <TextBlock Text="Tap for hands-free" FontFamily="{StaticResource GeistSemiBold}" FontSize="12" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <Border x:Name="KeyTestPill" Height="42" CornerRadius="21" Padding="18,0" HorizontalAlignment="Center" Background="{ThemeResource Sunken}">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <local:HugeIcon x:Name="KeyTestIcon" Icon="hi-keyboard" Size="16" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="KeyTestText" Text="Press the green key once to test it" FontFamily="{StaticResource GeistSemiBold}" FontSize="13"
+                                           Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Set up: Fast or Private -->
+                    <StackPanel x:Name="EngineStep" Spacing="22" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource StepTitle}" Text="Fast or fully private?"/>
+                        <Grid x:Name="EngineCards" ColumnSpacing="14" Width="680">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        </Grid>
+                        <TextBlock x:Name="PrivateNote" Style="{StaticResource Small}" Foreground="{ThemeResource WarnText}" MaxWidth="520"
+                                   Text="Private is coming to Windows soon. Until then, speech goes through Sayd's cloud and Sayd writes with Instant."/>
+                        <TextBlock Style="{StaticResource Small}" Text="Change it any time in Settings."/>
+                    </StackPanel>
+
+                    <!-- Practice 1 and 2 -->
+                    <StackPanel x:Name="PracticeStep" Spacing="18" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <local:Pill x:Name="PracticeBadge" Icon="hi-mic" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="PracticeTitle" Style="{StaticResource StepTitle}"/>
+                        <TextBlock x:Name="PracticeHint" Style="{StaticResource Body}"/>
+                        <Border Width="560" MinHeight="150" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="16" Padding="20">
+                            <StackPanel Spacing="14">
+                                <TextBlock x:Name="PracticeScript" FontFamily="{StaticResource GeistMedium}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                                <Border Height="1" Background="{ThemeResource Line}"/>
+                                <TextBlock x:Name="PracticeWaiting" FontFamily="{StaticResource Geist}" FontSize="18" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="PracticeDone" Spacing="14">
+                                    <TextBlock x:Name="PracticeText" FontFamily="{StaticResource GeistMedium}" FontSize="18" Foreground="{ThemeResource Ink}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Style="{StaticResource SectionLabel}" Text="YOU SAID"/>
+                                        <TextBlock x:Name="PracticeDiff" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+                            <Button x:Name="MicButton" Style="{StaticResource Bare}" local:Motion.Press="True" Width="56" Height="56" Click="OnMicButton">
+                                <Grid>
+                                    <Ellipse x:Name="MicButtonCircle" Fill="{ThemeResource Ink}"/>
+                                    <local:HugeIcon x:Name="MicButtonIcon" Icon="hi-mic" Size="22" Foreground="{ThemeResource Bg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Button>
+                            <TextBlock FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" VerticalAlignment="Center">
+                                <Run Text="Hold "/><Run x:Name="PracticeKey" FontFamily="{StaticResource GeistSemiBold}" Foreground="{ThemeResource AccentText}"/><Run x:Name="PracticeHow"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <local:Pill x:Name="PracticeWin" Icon="hi-star" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="PracticeError" Style="{StaticResource Small}" Foreground="{ThemeResource WarnText}" MaxWidth="520"/>
+                    </StackPanel>
+
+                    <!-- Make it yours: apps -->
+                    <StackPanel x:Name="AppsStep" Spacing="22" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource StepTitle}" Text="Where do you write most?"/>
+                        <Grid x:Name="AppsGrid" Width="680" ColumnSpacing="12" RowSpacing="12">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Small}" Text="Each app gets the style that fits it. You can change any of them in Settings, Writing styles."/>
+                    </StackPanel>
+
+                    <!-- Make it yours: words -->
+                    <StackPanel x:Name="WordsStep" Spacing="22" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource StepTitle}" Text="Names Sayd should know"/>
+                        <TextBlock Style="{StaticResource Body}" Text="Your name, your company, people you message."/>
+                        <Grid Width="460" ColumnSpacing="8" HorizontalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Border x:Name="WordFrame" Height="42" CornerRadius="12" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="14,0">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <local:HugeIcon Icon="hi-dictionary" Size="16" Foreground="{ThemeResource Muted}" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="WordBox" Grid.Column="1" Style="{StaticResource PlainField}" PlaceholderText="Type a name or word" FontFamily="{StaticResource Geist}" FontSize="14"
+                                             Foreground="{ThemeResource Ink}" VerticalAlignment="Center" TextChanged="OnWordChanged" KeyDown="OnWordKey"/>
+                                </Grid>
+                            </Border>
+                            <Button x:Name="AddWord" Grid.Column="1" Style="{StaticResource PrimaryButton}" local:Motion.Lift="True" Content="Add" VerticalAlignment="Center" Click="OnAddWord"/>
+                        </Grid>
+                        <Grid x:Name="Chips" Width="560" ColumnSpacing="8" RowSpacing="8" HorizontalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Small}" Text="You can add more any time in Dictionary."/>
+                    </StackPanel>
+
+                    <!-- Done -->
+                    <StackPanel x:Name="DoneStep" Spacing="22" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Grid Width="120" Height="120" HorizontalAlignment="Center">
+                            <Ellipse Fill="{ThemeResource AccentSoft}"/>
+                            <Ellipse Width="96" Height="96" Fill="{ThemeResource Accent}"/>
+                            <local:HugeIcon Icon="hi-check" Size="40" Foreground="{ThemeResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock Style="{StaticResource StepTitle}" FontSize="48" Text="You're set"/>
+                        <Grid x:Name="GoalCards" Width="520" ColumnSpacing="12" HorizontalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Small}" Text="Words a day. Hit it to grow your streak."/>
+                        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                            <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,0" Height="40">
+                                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <Viewbox Height="14" VerticalAlignment="Center"><Path x:Name="TrayLogo" Fill="{ThemeResource Ink}"/></Viewbox>
+                                    <TextBlock Text="Sayd lives in your system tray" FontFamily="{StaticResource GeistSemiBold}" FontSize="12" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,0" Height="40">
+                                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <local:HugeIcon Icon="hi-wave" Size="16" Foreground="{ThemeResource AccentText}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="The pill shows when it listens" FontFamily="{StaticResource GeistSemiBold}" FontSize="12" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Background="{ThemeResource Line}"/>
+
+        <!-- Footer -->
+        <Grid Grid.Row="4" Padding="28,0" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="BackButton" Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Back" VerticalAlignment="Center" Click="OnBack"/>
+            <Button x:Name="SkipButton" Grid.Column="2" Style="{StaticResource PlainButton}" local:Motion.Press="True" Padding="8,0" VerticalAlignment="Center" Click="OnSkip">
+                <TextBlock Text="Skip for now" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource Muted}"/>
+            </Button>
+            <Button x:Name="NextButton" Grid.Column="3" Style="{StaticResource PrimaryButton}" local:Motion.Lift="True" VerticalAlignment="Center" Click="OnNext"/>
+        </Grid>
+    </Grid>
+</UserControl>

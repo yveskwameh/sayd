@@ -44,10 +44,14 @@
                     <TextBlock x:Name="LastText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Component gallery" Click="OnGallery"/>
+                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Run setup again" Click="OnRunSetup"/>
                         <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Sign out" Click="OnSignOut"/>
                     </StackPanel>
                 </StackPanel>
             </ContentControl>
         </ScrollViewer>
+
+        <!-- First run: the setup flow fills the window, with its own top bar. -->
+        <local:SetupView x:Name="Setup" Grid.RowSpan="3" Visibility="Collapsed"/>
     </Grid>
 </Window>

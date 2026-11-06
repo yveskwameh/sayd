@@ -18,9 +18,41 @@ internal sealed class Recorder
     /// What the last recording got, for the test screen.
     public string LastInfo { get; private set; } = "";
     private int chunks;
+    private bool keep;
 
-    public void Start()
+    /// Loudness of each chunk, 0 to 1, raised on the audio thread. Drives the setup's mic test bars and, later, the pill.
+    public event Action<float>? Level;
+
+    /// The default microphone's name, like "Microphone (Realtek Audio)".
+    public static string DeviceName
     {
+        get
+        {
+            try { using var e = new MMDeviceEnumerator(); using var d = e.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications); return d.FriendlyName; }
+            catch { return "Default microphone"; }
+        }
+    }
+
+    /// True when Windows' privacy settings block desktop apps from the microphone.
+    public static bool BlockedBySystem
+    {
+        get
+        {
+            const string root = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+            static string? read(Microsoft.Win32.RegistryKey hive, string path)
+            {
+                try { using var k = hive.OpenSubKey(path); return k?.GetValue("Value") as string; } catch { return null; }
+            }
+            return read(Microsoft.Win32.Registry.LocalMachine, root) == "Deny"
+                || read(Microsoft.Win32.Registry.CurrentUser, root) == "Deny"
+                || read(Microsoft.Win32.Registry.CurrentUser, root + "\\NonPackaged") == "Deny";
+        }
+    }
+
+    /// keep: false listens for the level only (the mic test) and keeps no audio.
+    public void Start(bool keep = true)
+    {
+        this.keep = keep;
         lock (gate) mono.Clear();
         chunks = 0;
         capture = new WasapiCapture(); // default capture device, shared mode
@@ -34,6 +66,8 @@ internal sealed class Recorder
         var f = capture!.WaveFormat;
         chunks++;
         int ch = f.Channels;
+        int before;
+        lock (gate) before = mono.Count;
         lock (gate)
         {
             if (f.Encoding == WaveFormatEncoding.IeeeFloat || (f.Encoding == WaveFormatEncoding.Extensible && f.BitsPerSample == 32))
@@ -54,7 +88,29 @@ internal sealed class Recorder
                     mono.Add(sum / ch);
                 }
             }
+            // Loudness of this chunk: RMS in decibels, -50 dB (silence) to -10 dB (loud) mapped to 0 to 1.
+            int count = mono.Count - before;
+            if (count > 0)
+            {
+                double sq = 0;
+                for (int i = before; i < mono.Count; i++) sq += mono[i] * mono[i];
+                double db = 20 * Math.Log10(Math.Sqrt(sq / count) + 1e-9);
+                Level?.Invoke((float)Math.Clamp((db + 50) / 40, 0, 1));
+                if (!keep) mono.Clear();
+            }
         }
+    }
+
+    /// Stops without keeping anything (the mic test, or a cancelled dictation).
+    public void Cancel()
+    {
+        var c = capture;
+        capture = null;
+        if (c == null) return;
+        try { c.StopRecording(); } catch { }
+        c.DataAvailable -= OnData;
+        c.Dispose();
+        lock (gate) mono.Clear();
     }
 
     /// Stops and returns a WAV file at 16 kHz, or null if there was almost nothing.

@@ -27,11 +27,25 @@ public partial class App : Application
     private uint lastVk;
     public string TalkKeyName => talkKey == null ? "none" : KeyName(talkKey.Key);
 
+    private Action<ushort>? recordNext;
+
+    /// Setup's key recorder: the next key pressed anywhere becomes the talk key.
+    public void RecordNextKey(Action<ushort> done) => recordNext = done;
+
+    public void SetTalkKey(ushort vk)
+    {
+        if (talkKey != null) talkKey.Key = vk;
+        Settings.Current.TalkKey = vk;
+        Settings.Current.Save();
+        Changed?.Invoke();
+    }
+
     /// Test screen: makes the last key pressed (other than the current talk key) the talk key.
     public void UseLastKey()
     {
         if (talkKey == null || lastVk == 0) { SetStatus("Press the key you want first, then click the button"); return; }
         talkKey.Key = (ushort)lastVk;
+        Settings.Current.TalkKey = talkKey.Key; Settings.Current.Save();
         SetStatus($"Talk key is now {KeyName(lastVk)}. Hold it and talk");
     }
 
@@ -72,13 +86,15 @@ public partial class App : Application
         CreateTray();
         try
         {
-            talkKey = new TalkKey(queue);
+            talkKey = new TalkKey(queue) { Key = Settings.Current.TalkKey };
             talkKey.Pressed += StartTalking;
             talkKey.Released += () => _ = StopTalking();
-            talkKey.Seen += (vk, injected) => { if (!injected && vk != talkKey!.Key) lastVk = vk; LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
-            SetStatus("Hold Right Alt and talk");
+            talkKey.Seen += (vk, injected) => { if (!injected && recordNext != null) { var done = recordNext; recordNext = null; SetTalkKey((ushort)vk); done((ushort)vk); } if (!injected && vk != talkKey!.Key) lastVk = vk; LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
+            SetStatus($"Hold {TalkKeyShort} and talk");
         }
         catch (Exception e) { SetStatus(e.Message); }
+
+        recorder.Level += level => queue.TryEnqueue(() => MicLevel?.Invoke(level));
 
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(2);
@@ -137,23 +153,92 @@ public partial class App : Application
         Exit();
     }
 
+    // MARK: Dictation
+
+    public enum Phase { Idle, Listening, Working }
+    public Phase CurrentPhase { get; private set; } = Phase.Idle;
+
+    /// Setup's key test: pressing the talk key counts a hit instead of recording.
+    public bool KeyTesting { get; set; }
+    public event Action? KeyTested;
+
+    /// Setup's practice screens: the result shows in the window instead of being pasted.
+    public bool Practicing { get; set; }
+    /// The style for practice (Polish for the second one), or null for Instant.
+    public string? PracticeStyle { get; set; }
+    public event Action<string, string>? Practiced;
+
+    /// Live loudness, 0 to 1, on the UI thread: the mic test bars.
+    public event Action<float>? MicLevel;
+    public bool MicTesting { get; private set; }
+    /// The microphone wouldn't open (Windows privacy settings, or no microphone).
+    public bool MicFailed { get; private set; }
+
+    public ushort TalkKeyCode => talkKey?.Key ?? Settings.Current.TalkKey;
+    public string TalkKeyShort => KeyName(TalkKeyCode);
+
     private bool handsFree;
+    private string? targetApp;
+
+    private void SetPhase(Phase p) { CurrentPhase = p; Changed?.Invoke(); }
+
+    /// Opens the microphone for Sayd (setup's Allow microphone). Windows has no prompt for desktop apps, so this
+    /// simply tries it: if it opens, the mic test starts; if Windows blocks it, setup shows how to switch it on.
+    public bool AllowMicrophone()
+    {
+        MicFailed = false;
+        StartMicTest();
+        if (MicTesting) { Settings.Current.MicAllowed = true; Settings.Current.Save(); }
+        Changed?.Invoke();
+        return MicTesting;
+    }
+
+    public void StartMicTest()
+    {
+        if (MicTesting || recorder.IsRecording || CurrentPhase != Phase.Idle) return;
+        try { recorder.Start(keep: false); MicTesting = true; MicFailed = false; }
+        catch (Exception e) { MicFailed = true; Log(e); }
+    }
+
+    public void StopMicTest()
+    {
+        if (!MicTesting) return;
+        recorder.Cancel();
+        MicTesting = false;
+    }
+
+    /// Start or stop a dictation with a click, for the practice screens.
+    public void ToggleDictation()
+    {
+        if (CurrentPhase == Phase.Listening) { handsFree = false; _ = Finish(); }
+        else Begin();
+    }
 
     private void StartTalking()
     {
+        if (KeyTesting) { KeyTested?.Invoke(); return; }
         // A second press while hands-free recording is running stops it.
         if (handsFree && recorder.IsRecording) { handsFree = false; _ = Finish(); return; }
-        if (busy || recorder.IsRecording) return;
-        if (SaydApi.Token == null) { SetStatus("Sign in first, then hold Right Alt"); return; }
-        try { pressedAt = Stopwatch.StartNew(); recorder.Start(); SetStatus("Listening..."); }
-        catch (Exception e) { SetStatus("Microphone: " + e.Message); }
+        Begin();
+        pressedAt = Stopwatch.StartNew();
+    }
+
+    private void Begin()
+    {
+        if (busy || recorder.IsRecording && !MicTesting) return;
+        if (SaydApi.Token == null) { SetStatus("Sign in first, then hold " + TalkKeyShort); return; }
+        StopMicTest();
+        targetApp = Native.ForegroundProcess();
+        pressedAt = null;
+        try { recorder.Start(); MicFailed = false; SetPhase(Phase.Listening); SetStatus("Listening..."); }
+        catch (Exception e) { MicFailed = true; SetStatus("Microphone: " + e.Message); SetPhase(Phase.Idle); }
     }
 
     private async Task StopTalking()
     {
-        if (!recorder.IsRecording || handsFree) return;
+        if (KeyTesting || !recorder.IsRecording || handsFree || pressedAt == null) return;
         // A quick tap (under 0.3 s) starts hands-free recording: talk, then press the key again to finish.
-        if ((pressedAt?.Elapsed.TotalSeconds ?? 1) < 0.3)
+        if (pressedAt.Elapsed.TotalSeconds < 0.3)
         {
             handsFree = true;
             SetStatus("Hands-free: talk, then press the talk key again to finish");
@@ -162,25 +247,41 @@ public partial class App : Application
         await Finish();
     }
 
+    private string StyleFor(string? app)
+    {
+        if (Practicing) return PracticeStyle ?? "instant";
+        var s = Settings.Current;
+        return app != null && s.AppStyles.TryGetValue(app, out var mode) ? mode : s.WritingMode;
+    }
+
     private async Task Finish()
     {
         if (!recorder.IsRecording) return;
         var wav = recorder.Stop();
         double held = pressedAt?.Elapsed.TotalSeconds ?? 0;
-        if (wav == null) { SetStatus($"Too short. Key held {held:0.00} s, {recorder.LastInfo}"); return; }
+        if (wav == null) { SetPhase(Phase.Idle); SetStatus($"Too short. Key held {held:0.00} s, {recorder.LastInfo}"); return; }
         busy = true;
+        SetPhase(Phase.Working);
         SetStatus("Writing...");
         var watch = Stopwatch.StartNew();
         try
         {
-            var text = await SaydApi.Transcribe(wav);
-            if (text.Length == 0) { SetStatus("Didn't catch that"); return; }
+            var raw = await SaydApi.Transcribe(wav);
+            if (raw.Length == 0) { SetStatus("Didn't catch that"); return; }
+            var text = raw;
+            var style = StyleFor(targetApp);
+            if (Writer.UsesAI(style) && Settings.Current.CloudEnabled)
+            {
+                try { text = await Writer.Rewrite(raw, style); }
+                catch (Exception e) { Log(e); text = raw; } // the Mac pastes the instant version when the AI fails
+            }
+            if (Practicing) { Practiced?.Invoke(raw, text); SetStatus("Practice done"); return; }
             await Paster.Paste(text);
             LastText = text;
             SetStatus($"Pasted in {watch.Elapsed.TotalSeconds:0.0} s");
         }
         catch (Exception e) { SetStatus(e.Message); }
-        finally { busy = false; }
+        finally { busy = false; SetPhase(Phase.Idle); }
     }
 
     public void SetStatus(string s)

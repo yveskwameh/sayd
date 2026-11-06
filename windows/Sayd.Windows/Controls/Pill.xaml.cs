@@ -12,4 +12,5 @@ public sealed partial class Pill : UserControl
     public string Text { get => Label.Text; set => Label.Text = value; }
     public Brush IconBrush { set => IconView.Foreground = value; }
     public Brush Fill { set => Shape.Background = value; }
+    public Brush TextBrush { set => Label.Foreground = value; }
 }

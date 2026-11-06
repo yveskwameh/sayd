@@ -51,6 +51,9 @@ public static class Motion
         return (p, end);
     }
 
+    /// The spring's progress curve (0 to 1) and how long it runs, for XAML key frames (widths, heights).
+    public static (float[] progress, double seconds) CurveFor(double duration, double bounce) => Curve(duration, bounce);
+
     public static KeyFrameAnimation SpringAnimation(Compositor c, object to, double duration, double bounce, double delay = 0)
     {
         var (p, seconds) = Curve(duration, bounce);

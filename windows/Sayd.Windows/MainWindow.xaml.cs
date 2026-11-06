@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => ShowWordmark();
         Root.Loaded += (_, _) => ShowWordmark();
         SignIn.SignedIn += account => ShowSignedIn(account);
+        Setup.Finished += () => { Setup.Visibility = Visibility.Collapsed; _ = LoadAccount(); };
         Refresh();
         _ = LoadAccount();
     }
@@ -52,10 +53,17 @@ public sealed partial class MainWindow : Window
         try
         {
             var account = await SaydApi.Account();
+            // First run on this PC: the setup flow, like the Mac (MainWindow.swift: !setupDone shows SetupView).
+            if (!Settings.Current.SetupDone) { Setup.ShowAccount(account); Setup.Visibility = Visibility.Visible; return; }
             if (account != null && !account.NeedsName) ShowSignedIn(account);
             else { SignIn.ShowAccount(account); ShowSignedOut(); }
         }
-        catch (Exception e) { App.Shared.SetStatus(e.Message); ShowSignedOut(); }
+        catch (Exception e)
+        {
+            App.Shared.SetStatus(e.Message);
+            if (!Settings.Current.SetupDone) { Setup.Visibility = Visibility.Visible; return; }
+            ShowSignedOut();
+        }
     }
 
     private void ShowSignedIn(SaydApi.AccountInfo account)
@@ -89,5 +97,13 @@ public sealed partial class MainWindow : Window
         await SaydApi.SignOut();
         SignIn.ShowAccount(null);
         ShowSignedOut();
+    }
+
+    /// Developer button on the test panel: run setup again.
+    private void OnRunSetup(object sender, RoutedEventArgs e)
+    {
+        Settings.Current.SetupDone = false;
+        Settings.Current.Save();
+        _ = LoadAccount();
     }
 }

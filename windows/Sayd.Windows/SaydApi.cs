@@ -121,6 +121,13 @@ internal static class SaydApi
         Token = null;
     }
 
+    /// The cloud model through Sayd's server (CloudAI.swift, Sayd's own provider): rewrites count toward the week's cloud words.
+    public static async Task<string> Chat(string instructions, string prompt, int maxTokens, TimeSpan timeout, string kind = "rewrite")
+    {
+        var r = await Send("/v1/chat", HttpMethod.Post, Json(new { instructions, prompt, maxTokens, kind }), timeout);
+        return r.GetProperty("text").GetString() ?? "";
+    }
+
     /// Whisper through Sayd's server, which checks the plan and counts the words.
     public static async Task<string> Transcribe(byte[] wav)
     {
@@ -128,7 +135,8 @@ internal static class SaydApi
         string boundary = "sayd-" + Guid.NewGuid().ToString("N");
         using var body = new System.IO.MemoryStream();
         void Text(string t) { var b = Encoding.UTF8.GetBytes(t); body.Write(b, 0, b.Length); }
-        Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: Sayd.\r\n");
+        string words = string.Join(", ", new[] { "Sayd" }.Concat(Settings.Current.Words).Take(40));
+        Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: {words}.\r\n");
         Text($"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
         body.Write(wav, 0, wav.Length);
         Text($"\r\n--{boundary}--\r\n");
