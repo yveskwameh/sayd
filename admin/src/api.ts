@@ -1,39 +1,51 @@
-import type { Overview, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
 
 export const SIGNED_OUT = 'sayd:signed-out'
+export const MUST_CHANGE_PASSWORD = 'sayd:change-password'
 
-async function post<T>(path: string, body: unknown = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  const json = (await res.json().catch(() => ({}))) as T & { message?: string }
-  if (!res.ok) throw new Error(json.message ?? `Error ${res.status}`)
-  return json
-}
-
-async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const qs = new URLSearchParams({ ...params, tz: tz() })
-  const res = await fetch(`/api${path}?${qs}`, { credentials: 'same-origin' })
-  if (res.status === 401) {
+async function send<T>(method: string, path: string, body?: unknown, params: Record<string, string> = {}): Promise<T> {
+  const qs = method === 'GET' ? `?${new URLSearchParams({ ...params, tz: tz() })}` : ''
+  const res = await fetch(`/api${path}${qs}`, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string }
+  if (res.status === 401 && !path.startsWith('/auth/')) {
     // Signed out or the session ended: the app shows the sign-in screen.
     window.dispatchEvent(new Event(SIGNED_OUT))
     throw new Error('Signed out')
   }
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new Error(body?.error ?? `Error ${res.status}`)
+  if (res.status === 403 && json.error === 'change_password') {
+    window.dispatchEvent(new Event(MUST_CHANGE_PASSWORD))
+    throw new Error(json.message ?? 'Choose your own password first.')
   }
-  return res.json() as Promise<T>
+  if (!res.ok) throw new Error(json.message ?? json.error ?? `Error ${res.status}`)
+  return json
 }
 
+const get = <T,>(path: string, params?: Record<string, string>) => send<T>('GET', path, undefined, params)
+
 export const api = {
-  me: () => get<{ email: string }>('/me'),
-  startSignIn: (email: string) => post<{ sent: boolean }>('/auth/start', { email }),
-  finishSignIn: (email: string, code: string) => post<{ ok: boolean }>('/auth/verify', { email, code }),
-  signOut: () => post<{ ok: boolean }>('/auth/signout'),
+  me: () => get<Me>('/me'),
+  startCode: (email: string) => send<{ sent: boolean }>('POST', '/auth/code/start', { email }),
+  finishCode: (email: string, code: string) => send<{ ok: boolean }>('POST', '/auth/code/verify', { email, code }),
+  signInWithPassword: (email: string, password: string) => send<{ ok: boolean; mustChangePassword: boolean }>('POST', '/auth/password', { email, password }),
+  changePassword: (current: string, next: string) => send<{ ok: boolean }>('POST', '/auth/password/change', { current, next }),
+  signOut: () => send<{ ok: boolean }>('POST', '/auth/signout', {}),
+
   overview: () => get<Overview>('/overview'),
   users: (filter: UserFilter, q: string, limit: number, offset: number) =>
     get<UsersPage>('/users', { filter, q, limit: String(limit), offset: String(offset) }),
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
+
+  team: () => get<Team>('/team'),
+  invite: (email: string, name: string, access: Section[]) => send<InviteResult>('POST', '/team', { email, name, access }),
+  resendInvite: (id: string) => send<InviteResult>('POST', `/team/${encodeURIComponent(id)}/resend`, {}),
+  setAccess: (id: string, access: Section[]) => send<{ member: Member }>('PATCH', `/team/${encodeURIComponent(id)}`, { access }),
+  removeMember: (id: string) => send<{ ok: boolean }>('DELETE', `/team/${encodeURIComponent(id)}`, {}),
 }

@@ -1,6 +1,6 @@
 {
   // Sayd admin dashboard: the web app plus its read-only API, at admin.getsayd.xyz.
-  // Sign-in: a 6-digit email code through Sayd's own backend, only for ADMIN_EMAILS (see SETUP.md).
+  // Sign-in: owners (ADMIN_EMAILS) with a 6-digit email code through Sayd's backend; invited team members with a password (see SETUP.md).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sayd-admin",
   "main": "worker/index.ts",
@@ -20,6 +20,7 @@
   ],
   "services": [
     { "binding": "BACKEND", "service": "sayd-backend" },
+    { "binding": "MAILER", "service": "sayd-backend", "entrypoint": "AdminMail" },
     { "binding": "WEB", "service": "sayd-web" }
   ],
   "vars": {

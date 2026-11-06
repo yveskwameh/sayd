@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { App } from './env'
-import { finishSignIn, requireAdmin, signOut, startSignIn } from './auth'
+import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, signInWithPassword, signOut, startCode } from './auth'
+import { getTeam, invite, remove, resend, setAccess } from './team'
 import { getOverview } from './overview'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
@@ -15,19 +16,44 @@ api.use('*', async (c, next) => {
   await next()
   c.header('Cache-Control', 'no-store')
 })
-// Signing in and out happen before the admin check.
-api.post('/auth/start', startSignIn)
-api.post('/auth/verify', finishSignIn)
+api.use('*', jsonOnly)
+
+// Signing in and out happen before the sign-in check.
+api.post('/auth/code/start', startCode)
+api.post('/auth/code/verify', finishCode)
+api.post('/auth/password', signInWithPassword)
 api.post('/auth/signout', signOut)
 
-api.use('*', requireAdmin)
+api.use('*', requireSignIn)
 
-api.get('/me', (c) => c.json({ email: c.get('email') }))
+api.get('/me', (c) => {
+  const { id: _id, ...me } = c.get('me')
+  return c.json(me)
+})
+api.post('/auth/password/change', changePassword)
 
-api.get('/overview', async (c) => {
+// Team: owners only
+api.get('/team', ownerOnly, async (c) => c.json(await getTeam(c)))
+api.post('/team', ownerOnly, invite)
+api.post('/team/:id/resend', ownerOnly, resend)
+api.patch('/team/:id', ownerOnly, setAccess)
+api.delete('/team/:id', ownerOnly, remove)
+
+api.use('/users', need('users'))
+api.use('/users/*', need('users'))
+
+api.get('/overview', need('overview'), async (c) => {
   const host = new URL(c.req.url).hostname
   const local = host === 'localhost' || host === '127.0.0.1'
-  return c.json(await getOverview(c.env, c.get('email'), parseTz(c.req.query('tz')), local))
+  const me = c.get('me')
+  const o = await getOverview(c.env, me.name, parseTz(c.req.query('tz')), local)
+  // Money figures only for people given Money.
+  if (!me.access.includes('money')) {
+    o.money = null
+    o.founders.revenueCents = null
+    o.mrrHistory = []
+  }
+  return c.json(o)
 })
 
 const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week']

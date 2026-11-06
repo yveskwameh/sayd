@@ -1,4 +1,5 @@
-import { openPage } from "./emails";
+import { adminInviteEmail, openPage, sendEmail } from "./emails";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
@@ -229,6 +230,18 @@ app.post("/v1/polar/webhook", async (c) => {
   console.log(JSON.stringify({ event: "polar", type: event.type, outcome }));
   return c.json({ ok: true, outcome });
 });
+
+/**
+ * For the admin dashboard Worker only, through its service binding (entrypoint "AdminMail"). Not reachable
+ * from the internet. Sends the invitation email with Sayd's email template and key.
+ */
+export class AdminMail extends WorkerEntrypoint<Env> {
+  async sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean> {
+    const ok = await sendEmail(this.env, i.to, adminInviteEmail(this.env, i));
+    console.log(JSON.stringify({ event: "admin_invite_email", ok }));
+    return ok;
+  }
+}
 
 export default {
   fetch: app.fetch,

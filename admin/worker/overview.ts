@@ -5,15 +5,14 @@ import { checkServices } from './services'
 
 type Num = { n: number }
 
-export async function getOverview(env: Env, email: string, tz: number, local = false): Promise<Overview> {
+export async function getOverview(env: Env, name: string, tz: number, local = false): Promise<Overview> {
   const now = nowSec()
   const today = dayStart(now, tz)
   const from14 = today - 13 * DAY
   const monday = weekStart(now, tz)
   const week = isoWeek(now)
 
-  const [admin, total, byDay, lastWeekSame, plans, limit, active, seenByDay, words, services, capacity, mrrHistory] = await Promise.all([
-    env.DB.prepare('SELECT name FROM users WHERE email = ?').bind(email).first<{ name: string }>(),
+  const [total, byDay, lastWeekSame, plans, limit, active, seenByDay, words, services, capacity, mrrHistory] = await Promise.all([
     env.DB.prepare('SELECT count(*) n FROM users').first<Num>(),
     env.DB.prepare('SELECT CAST((created_at - ?1) / 86400 AS INTEGER) d, count(*) n FROM users WHERE created_at >= ?1 GROUP BY d')
       .bind(from14)
@@ -58,7 +57,6 @@ export async function getOverview(env: Env, email: string, tz: number, local = f
   }
 
   return {
-    admin: { name: admin?.name || email.split('@')[0], email },
     users: {
       total: total?.n ?? 0,
       joinedToday: joinedByDay[13],

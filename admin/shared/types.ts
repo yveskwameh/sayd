@@ -25,10 +25,9 @@ export type Capacity = {
 }
 
 export type Overview = {
-  admin: { name: string; email: string }
   users: { total: number; joinedToday: number; joinedSameDayLastWeek: number; joinedByDay: number[] }
-  money: { mrrCents: number; pro: number; proMonthly: number; proYearly: number; cancelling: number }
-  founders: { taken: number; places: number; revenueCents: number }
+  money: { mrrCents: number; pro: number; proMonthly: number; proYearly: number; cancelling: number } | null // null without Money access
+  founders: { taken: number; places: number; revenueCents: number | null }
   limit: { hit: number; free: number } // Free users at the weekly limit
   active: { week: number; lastSeenByDay: number[] } // lastSeenByDay: Monday .. today
   cloudWords: { week: number }
@@ -65,3 +64,44 @@ export type UserDetail = UserRow & {
   sessions: { createdAt: number; lastUsedAt: number; expiresAt: number; appVersion: string | null; device: string | null }[]
   weeks: { week: string; words: number }[] // oldest first, 12 weeks
 }
+
+// The dashboard's sections. Owners see all of them; a team member sees only the ones they were given.
+export const SECTIONS = ['overview', 'users', 'money', 'usage', 'infrastructure', 'emails', 'founders'] as const
+export type Section = (typeof SECTIONS)[number]
+export const SECTION_NAMES: Record<Section, string> = {
+  overview: 'Overview',
+  users: 'Users',
+  money: 'Money',
+  usage: 'Usage',
+  infrastructure: 'Infrastructure',
+  emails: 'Emails',
+  founders: 'Founders',
+}
+
+export type Me = {
+  id?: string // team members only
+  email: string
+  name: string
+  role: 'owner' | 'member'
+  access: Section[]
+  mustChangePassword: boolean
+}
+
+export type Member = {
+  id: string
+  email: string
+  name: string
+  access: Section[]
+  status: 'owner' | 'invited' | 'active'
+  invitedAt: number | null
+  inviteExpiresAt: number | null
+  lastSignInAt: number | null
+}
+
+export type AuditEntry = { actor: string; action: string; target: string | null; createdAt: number }
+
+export type Team = { members: Member[]; log: AuditEntry[] }
+
+// What inviting returns: whether the email went out, and the temporary password only when it didn't,
+// so the owner can pass it on another way.
+export type InviteResult = { member: Member; emailSent: boolean; temporaryPassword?: string; link: string }

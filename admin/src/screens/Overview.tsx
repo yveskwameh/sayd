@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api'
+import { useMe } from '../me'
 import { Bars, Ring, Spark } from '../ui/charts'
 import { money, n, plural } from '../ui/format'
 import type { Capacity, Overview as O, Service } from '../../shared/types'
@@ -58,7 +59,8 @@ function serviceLine(s: Service) {
 
 export function Overview() {
   const { data, error, refetch, isFetching } = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 60_000 })
-  const first = data?.admin.name.split(/\s+/)[0]
+  const me = useMe()
+  const first = me.name.split(/\s+/)[0]
 
   return (
     <>
@@ -84,7 +86,8 @@ function Bento({ d }: { d?: O }) {
   const svcProblems = d ? d.services.filter((s) => s.status === 'down' || s.status === 'slow').length : 0
   const limitPct = d && d.limit.free > 0 ? (d.limit.hit / d.limit.free) * 100 : 0
   const foundPct = d ? (d.founders.taken / d.founders.places) * 100 : 0
-  const monthlyShare = d && d.money.pro > 0 ? (d.money.proMonthly / d.money.pro) * 100 : 0
+  const m = d?.money
+  const monthlyShare = m && m.pro > 0 ? (m.proMonthly / m.pro) * 100 : 0
 
   return (
     <div className="bento">
@@ -107,16 +110,17 @@ function Bento({ d }: { d?: O }) {
       <CapacityTile label="Whisper today" c={d?.capacity.whisper ?? null} loading={!d} kind="whisper" />
       <CapacityTile label="Writing today" c={d?.capacity.writing ?? null} loading={!d} kind="writing" />
 
+      {(!d || m) && (
       <div className="card t-wide">
         <div className="lbl">MRR</div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-          <span className={`big${sk}`}>{d ? money(d.money.mrrCents) : '$000'}</span>
+          <span className={`big${sk}`}>{m ? money(m.mrrCents) : '$000'}</span>
         </div>
         <div className={`sub${sk}`}>
           {d
-            ? d.money.pro === 0
+            ? m!.pro === 0
               ? 'No one on Pro yet'
-              : `${plural(d.money.pro, 'person', 'people')} on Pro: ${n(d.money.proMonthly)} monthly, ${n(d.money.proYearly)} yearly${d.money.cancelling ? `. ${n(d.money.cancelling)} cancelling` : ''}`
+              : `${plural(m!.pro, 'person', 'people')} on Pro: ${n(m!.proMonthly)} monthly, ${n(m!.proYearly)} yearly${m!.cancelling ? `. ${n(m!.cancelling)} cancelling` : ''}`
             : 'Loading'}
         </div>
         {d && d.mrrHistory.length >= 2 ? (
@@ -132,7 +136,7 @@ function Bento({ d }: { d?: O }) {
         ) : (
           <>
             <div className="bar" style={{ marginTop: 16, height: 10 }} aria-label="Monthly and yearly split">
-              {d && d.money.pro > 0 && (
+              {m && m.pro > 0 && (
                 <>
                   <b className="split" style={{ width: `${monthlyShare}%` }} />
                   <b className="split" style={{ width: `${100 - monthlyShare}%` }} />
@@ -146,11 +150,12 @@ function Bento({ d }: { d?: O }) {
           </>
         )}
       </div>
+      )}
 
       <Link to="/users" search={{ f: 'founder' }} className="card rc">
         <div className="lbl">Founding places</div>
         <Ring pct={d ? foundPct : 0} label={d ? n(d.founders.taken) : ''} />
-        <div className={`sub${sk}`}>{d ? `${n(d.founders.taken)} of ${n(d.founders.places)} taken, ${money(d.founders.revenueCents)} so far` : 'Loading'}</div>
+        <div className={`sub${sk}`}>{d ? `${n(d.founders.taken)} of ${n(d.founders.places)} taken${d.founders.revenueCents !== null ? `, ${money(d.founders.revenueCents)} so far` : ''}` : 'Loading'}</div>
       </Link>
 
       <Link to="/users" search={{ f: 'limit' }} className="card rc-m" style={{ display: 'block' }}>

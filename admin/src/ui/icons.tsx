@@ -17,6 +17,12 @@ import {
   SparklesIcon,
   Sun03Icon,
   UserGroupIcon,
+  UserIcon,
+  UserAdd01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  MailSend01Icon,
+  UserSettings01Icon,
 } from '@hugeicons/core-free-icons'
 
 // Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
@@ -38,6 +44,12 @@ const ICONS = {
   next: ArrowRight01Icon,
   laptop: Laptop,
   logout: Logout01Icon,
+  user: UserIcon,
+  team: UserSettings01Icon,
+  invite: UserAdd01Icon,
+  copy: Copy01Icon,
+  trash: Delete02Icon,
+  send: MailSend01Icon,
 }
 
 export type IconName = keyof typeof ICONS

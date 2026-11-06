@@ -4,28 +4,33 @@ The admin dashboard at admin.getsayd.xyz: a React app plus a small read-only API
 
 ## What's in here
 
-- `src/` the web app (React 19, Vite, TanStack Router and Query, Tailwind, Geist). Screens: Overview (the bento), Users (list with pages) and a page per person, plus the sign-in screen. The other menu items show "Coming next".
-- `worker/` the API under `/api` (Hono): `/api/overview`, `/api/users`, `/api/users/:id`. Every request needs a signed-in admin (see Sign-in).
+- `src/` the web app (React 19, Vite, TanStack Router and Query, Tailwind, Geist). Screens: Overview (the bento), Users (list with pages), a page per person, Team (owners), Account, sign-in and Choose your password. The other menu items show "Coming next".
+- `worker/` the API under `/api` (Hono): `/api/overview`, `/api/users`, `/api/users/:id`. Every request needs someone signed in, and each section checks what they were given (see Who can get in).
 - `shared/` types and prices shared by both (and later a mobile app). Prices must match Sayd/Pricing.swift, web/src/data/pricing.ts, backend/src/emails.ts and Polar.
 - `dev/` local tools only: a copy of the database schema, made-up sample data (`make_seed.py`), the screenshot check (`shoot.cjs`) and the icon maker.
 
-## Sign-in
+## Who can get in
 
-The dashboard uses Sayd's own sign-in, so there's nothing to set up and no card: enter your email, Sayd emails a 6-digit code (the same sign-in email as the app), and you're in for 30 days on that browser.
+- **Owners** are the emails in `ADMIN_EMAILS` (wrangler.jsonc), today only kvonsaata@gmail.com. They see everything, manage the Team, and sign in with Sayd's 6-digit email code ("Owner? Email me a code instead" on the sign-in screen). The backend must list the same email in its own `ADMIN_EMAILS`.
+- **Team members** are invited from Team: enter their email, pick what they can see (Overview, Users, Money, Usage, Infrastructure, Emails, Founders), Send invitation. They get an email with a temporary password and a link (/welcome). After signing in with it they must choose their own password before anything opens. Without Money, MRR and payments stay hidden on the Overview too.
+- The temporary password works for 7 days. Resend invitation (or Reset password for someone already active) makes a new one and signs them out. Remove takes their access away at once. Every change goes into `admin_audit` and shows under Recent changes.
+- Passwords: at least 10 characters with letters and a number or symbol, stored as PBKDF2-SHA256 hashes. Five wrong tries lock the account for 15 minutes. Changing the password signs out every other browser.
+- The invitation email is sent by the backend (its private `AdminMail` entrypoint, reached through the `MAILER` service binding), with Sayd's email template and key. If it can't go out, the Team screen shows the temporary password once so it can be passed on another way.
+- Sessions last 30 days, in an HttpOnly, SameSite Strict cookie. Requests that change something must be JSON.
+- The backend tables come from backend/migrations/0007_admin_team.sql, applied when the backend deploys.
 
-- Only emails on `ADMIN_EMAILS` (wrangler.jsonc) can get a code. The backend must list the same email in its own `ADMIN_EMAILS`, because the dashboard asks the backend whether the account is an admin on every check (every 5 minutes).
-- The session token sits in an HttpOnly cookie, so the page's code can't read it. Sign out (sidebar, or More on phones) ends the session on the server too.
-- The dashboard reaches the backend through a service binding (`BACKEND` to `sayd-backend`), so both Workers must be in the same Cloudflare account. On localhost it uses `BACKEND_URL` instead.
+## Deploy
 
-## Deploy (Yves)
+Pushing to GitHub deploys it through Cloudflare Workers Builds (set up once, steps below), the same way as the website. By hand instead: `npm run deploy` here.
 
-```
-cd ~/Documents/Porjects/sayd/admin
-npx wrangler login      # first time only: pick the account with getsayd.xyz and sayd-backend
-npm run deploy
-```
+One-time setup in Cloudflare (the account with getsayd.xyz and sayd-backend):
+1. Workers & Pages, Create application, Import a repository, GitHub, `yveskwameh/sayd`.
+2. Project name `sayd-admin`. Production branch `app`. Root directory `admin`.
+3. Build command `npm run build`. Deploy command `npx wrangler deploy`.
+4. Under Build watch paths, include `admin/*`, so only admin changes rebuild it.
+5. Save and deploy. The first deploy creates admin.getsayd.xyz.
 
-The first deploy also creates admin.getsayd.xyz. Open it, sign in with the code, and on iPhone use Safari, Share, Add to Home Screen.
+The backend must deploy first (push `app`: the "Deploy backend" workflow adds the team tables and the AdminMail entrypoint).
 
 ## Working on it locally
 

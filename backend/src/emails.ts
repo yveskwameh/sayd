@@ -297,6 +297,41 @@ export async function sendEmail(env: Env, to: string, mail: Email): Promise<bool
   }
 }
 
+/** Invitation to the admin dashboard, with a temporary password. Sent through AdminMail (index.ts). */
+export function adminInviteEmail(env: Env, i: { name: string; inviter: string; password: string; link: string; expiresAt: number }): Email {
+  const f = first(i.name);
+  const who = escapeHtml(i.inviter.trim().split(/\s+/)[0] || "Sayd");
+  const until = date(i.expiresAt);
+  const pass = `<span style="display:inline-block;margin-top:14px;padding:10px 16px;border:1px solid ${LINE};border-radius:12px;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:17px;letter-spacing:1px;color:${INK}" class="t-ink">${escapeHtml(i.password)}</span>`;
+  const note = `Didn't expect this? You can ignore it. The password stops working on ${until}.`;
+  return {
+    subject: `${i.inviter.trim().split(/\s+/)[0] || "Sayd"} invited you to Sayd Admin`,
+    html: layout(env, {
+      title: "You're invited to Sayd Admin",
+      preheader: "Sign in with the temporary password inside, then choose your own.",
+      fillers: [["um", -6, 6], ["so", 7, 8], ["like", -3, 6]],
+      art: blocks(["Sayd", "Admin"], { size: 22 }),
+      heading: `${f === "there" ? "Hi" : `Hi ${f}`}, you're invited`,
+      body: `${who} invited you to the Sayd admin dashboard. Sign in with your email and this temporary password, then choose your own.<br>${pass}<br><br>It works until ${until}.`,
+      button: { label: "Accept invitation", url: i.link },
+      note,
+      why: "",
+    }),
+    text: plain([
+      `${f === "there" ? "Hi" : `Hi ${f}`}, you're invited.`,
+      "",
+      `${i.inviter.trim().split(/\s+/)[0] || "Sayd"} invited you to the Sayd admin dashboard. Sign in with your email and this temporary password, then choose your own.`,
+      "",
+      `Temporary password: ${i.password}`,
+      `Accept the invitation: ${i.link}`,
+      "",
+      `It works until ${until}.`,
+      "",
+      note,
+    ]),
+  };
+}
+
 /** The page every email button opens (/open). Gmail strips sayd:// links, so the page hands over to the app. */
 export function openPage(env: Env): string {
   const b = base(env);

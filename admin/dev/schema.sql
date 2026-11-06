@@ -16,3 +16,41 @@ CREATE TABLE IF NOT EXISTS ai_daily (day TEXT NOT NULL, provider TEXT NOT NULL, 
   errors INTEGER NOT NULL DEFAULT 0, audio_seconds INTEGER NOT NULL DEFAULT 0, ms_total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, provider, model, kind));
 CREATE TABLE IF NOT EXISTS daily_stats (day TEXT PRIMARY KEY, users INTEGER NOT NULL, free INTEGER NOT NULL, pro_monthly INTEGER NOT NULL, pro_yearly INTEGER NOT NULL,
   founders INTEGER NOT NULL, mrr_cents INTEGER NOT NULL, active_7d INTEGER NOT NULL, created_at INTEGER NOT NULL);
+-- backend/migrations/0007_admin_team.sql
+CREATE TABLE IF NOT EXISTS admin_members (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,            -- lowercased
+  name TEXT NOT NULL DEFAULT '',
+  access TEXT NOT NULL DEFAULT '[]',     -- JSON list of sections, such as ["overview","users"]
+  password_hash TEXT NOT NULL,           -- base64 PBKDF2-SHA256
+  password_salt TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 1,
+  temp_expires_at INTEGER,               -- the temporary password stops working after this (unix seconds)
+  status TEXT NOT NULL DEFAULT 'invited',-- 'invited', 'active' or 'removed'
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER,
+  invited_by TEXT NOT NULL,
+  invited_at INTEGER NOT NULL,
+  last_sign_in_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,           -- SHA-256 of the cookie's token
+  member_id TEXT NOT NULL REFERENCES admin_members(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_sessions_member ON admin_sessions(member_id);
+
+-- Every change made in the dashboard: who, what, to whom, when.
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor TEXT NOT NULL,                   -- email of the admin who did it
+  action TEXT NOT NULL,                  -- such as "member.invited"
+  target TEXT,                           -- such as the invited email
+  detail TEXT,                           -- short JSON, never a password
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_audit_time ON admin_audit(created_at);
