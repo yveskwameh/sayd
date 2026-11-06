@@ -169,5 +169,38 @@ export type Pricing = {
   history: PriceChange[]
   canEdit: boolean // owners only
   noticeDays: number
+  webHook: { set: boolean; ending: string | null } // the website's rebuild link, saved in the dashboard
 }
 export type PriceChangeResult = { key: PriceKey; fromCents: number; toCents: number; subscribers: number; movesAt: number | null; websiteRebuilding: boolean }
+
+// Finance: costs and profit (Yves, 6 Nov 2026). AI costs are in US dollars (they are fractions of a cent per call),
+// everything else in cents.
+export type FinanceModel = { key: string; label: string; kind: string; requests: number; audioSeconds: number; inputTokens: number; outputTokens: number; listCost: number; actualCost: number; free: string | null }
+export type FinancePerson = {
+  id: string
+  name: string | null // null without Users access
+  email: string | null
+  plan: Plan
+  billing: 'monthly' | 'yearly' | null
+  paysCents: number // what they pay per month (yearly / 12; founders 0 after their one payment)
+  feeCents: number // Polar's fee on that, per month
+  aiCost: number // dollars this month, at list price
+  profitCents: number
+  requests: number
+  audioSeconds: number
+}
+export type ServiceCost = { id: number; name: string; cents: number; per: 'month' | 'year'; note: string | null }
+export type Finance = {
+  month: string // "2026-11"
+  days: number // days so far this month
+  daysInMonth: number
+  groqPlan: 'free' | 'developer'
+  revenue: { grossCents: number | null; netCents: number | null; feesCents: number | null; mrrCents: number; foundersCents: number; source: 'polar' | 'estimate'; note?: string }
+  ai: { listCost: number; actualCost: number; models: FinanceModel[]; byDay: { day: string; cost: number }[]; byPlan: { plan: Plan; people: number; cost: number }[] }
+  services: { items: ServiceCost[]; monthCents: number }
+  profit: { soFarCents: number; expectedCents: number; atListPriceCents: number }
+  people: { rows: FinancePerson[]; total: number }
+  canEdit: boolean
+  webHook: { set: boolean; ending: string | null } // the website rebuild link saved in the dashboard
+}
+export type PeopleSort = 'cost' | 'profit'

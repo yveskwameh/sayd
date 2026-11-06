@@ -134,9 +134,16 @@ export async function setPrice(env: Env, key: PriceKey, cents: number, by: strin
 
   if (people.length) waitUntil(sendNotices(env, change!.id, key, cents, rise, movesAt));
   // The website builds its prices in, so it rebuilds now (Cloudflare Workers Builds deploy hook, about 2 minutes).
-  const websiteRebuilding = !!env.WEB_DEPLOY_HOOK;
-  if (env.WEB_DEPLOY_HOOK) waitUntil(rebuildWebsite(env.WEB_DEPLOY_HOOK));
+  // The link comes from the Worker secret WEB_DEPLOY_HOOK, or from the dashboard (settings.web_deploy_hook).
+  const hook = env.WEB_DEPLOY_HOOK || (await deployHook(env));
+  const websiteRebuilding = !!hook;
+  if (hook) waitUntil(rebuildWebsite(hook));
   return { key, fromCents: from, toCents: cents, subscribers: people.length, movesAt: key === "founder" ? null : movesAt, websiteRebuilding };
+}
+
+async function deployHook(env: Env): Promise<string | null> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'web_deploy_hook'").first<{ value: string }>().catch(() => null);
+  return row?.value?.startsWith("https://api.cloudflare.com/") ? row.value : null;
 }
 
 async function rebuildWebsite(hook: string) {

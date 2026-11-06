@@ -8,8 +8,9 @@ last = "Okafor Bello Lindqvist Eze Raman Mensah Alves Musa Fischer Park Adeyemi 
 def iso(t):
     d = datetime.datetime.fromtimestamp(t, datetime.UTC).isocalendar(); return f"{d[0]}-W{d[1]:02d}"
 weeks = [iso(now - i*7*86400) for i in range(12)]
-out = ["DELETE FROM price_moves; DELETE FROM price_changes; UPDATE prices SET cents = CASE key WHEN 'pro_monthly' THEN 600 WHEN 'pro_yearly' THEN 5400 ELSE 7900 END, updated_at = 0, updated_by = NULL; DELETE FROM usage; DELETE FROM sessions; DELETE FROM users; DELETE FROM provider_limits; DELETE FROM ai_daily; DELETE FROM daily_stats;"]
+out = ["DELETE FROM price_moves; DELETE FROM price_changes; UPDATE prices SET cents = CASE key WHEN 'pro_monthly' THEN 600 WHEN 'pro_yearly' THEN 5400 ELSE 7900 END, updated_at = 0, updated_by = NULL; DELETE FROM usage; DELETE FROM sessions; DELETE FROM users; DELETE FROM provider_limits; DELETE FROM ai_daily; DELETE FROM ai_user_daily; DELETE FROM settings WHERE key = 'web_deploy_hook'; DELETE FROM daily_stats;"]
 seat = 0
+active_users = []
 for i in range(N):
     age = int(random.expovariate(1/9) * 86400) if i > 40 else random.randint(0, 86400*2)
     created = now - min(age, 90*86400)
@@ -24,6 +25,7 @@ for i in range(N):
     sub = f"sub_{i}" if plan == 'pro' else None
     price = (5400 if billing == 'yearly' else 600) if plan == 'pro' else (7900 if plan == 'founder' else None)
     out.append(f"INSERT INTO users (id,email,name,method,plan,billing,renews_at,created_at,welcomed_at,ends_at,founder_seat,subscription_id,price_cents) VALUES ({q(uid)},{q(email)},{q(fn+' '+ln)},{q(random.choice(['google','google','email']))},{q(plan)},{q(billing)},{q(renews)},{created},{created+60},{q(ends)},{q(fs)},{q(sub)},{q(price)});")
+    if random.random() < (0.9 if plan != 'free' else 0.25): active_users.append((uid, plan))
     if random.random() < 0.8:
         seen = now - int(random.expovariate(1/(3*86400)))
         seen = max(seen, created)
@@ -44,11 +46,18 @@ out.append(f"INSERT INTO provider_limits VALUES ('groq','openai/gpt-oss-20b',100
 for k in range(13, -1, -1):
     d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')
     base = 600 + (13 - k) * 55 + random.randint(-80, 80)
-    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','whisper-large-v3-turbo','transcribe',{base},{random.randint(0,4)},{base*13},{base*480});")
-    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-20b','chat',{int(base*0.7)},{random.randint(0,3)},0,{int(base*0.7)*620});")
-    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-120b','chat',{int(base*0.12)},0,0,{int(base*0.12)*900});")
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','whisper-large-v3-turbo','transcribe',{base},{random.randint(0,4)},{base*13},{base*480},{base*14},0,0);")
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-20b','chat',{int(base*0.7)},{random.randint(0,3)},0,{int(base*0.7)*620},0,{int(base*0.7)*900},{int(base*0.7)*260});")
+    out.append(f"INSERT INTO ai_daily VALUES ('{d}','groq','openai/gpt-oss-120b','chat',{int(base*0.12)},0,0,{int(base*0.12)*900},0,{int(base*0.12)*1100},{int(base*0.12)*320});")
     if k % 4 == 0:
-        out.append(f"INSERT INTO ai_daily VALUES ('{d}','workers-ai','@cf/openai/whisper-large-v3-turbo','transcribe',{random.randint(3,20)},0,{random.randint(40,200)},{random.randint(5000,20000)});")
+        out.append(f"INSERT INTO ai_daily VALUES ('{d}','workers-ai','@cf/openai/whisper-large-v3-turbo','transcribe',{random.randint(3,20)},0,{random.randint(40,200)},{random.randint(5000,20000)},0,0,0);")
+# Per person this month: a few hundred people dictating, heavy users on Pro.
+month_days = [datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d') for k in range(0, int(datetime.datetime.fromtimestamp(now, datetime.UTC).day))]
+for uid, plan in active_users:
+    for d in random.sample(month_days, min(len(month_days), random.randint(1, 5))):
+        calls = random.randint(3, 60) * (3 if plan != 'free' else 1)
+        out.append(f"INSERT INTO ai_user_daily VALUES ('{d}','{uid}','groq','whisper-large-v3-turbo','transcribe',{calls},{calls*13},{calls*14},0,0);")
+        out.append(f"INSERT INTO ai_user_daily VALUES ('{d}','{uid}','groq','openai/gpt-oss-20b','chat',{int(calls*0.7)},0,0,{int(calls*0.7)*900},{int(calls*0.7)*260});")
 mrr = 12000
 for k in range(29, -1, -1):
     d = datetime.datetime.fromtimestamp(now - k*86400, datetime.UTC).strftime('%Y-%m-%d')

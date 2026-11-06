@@ -13,6 +13,10 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'member.access_changed': (t) => `changed what ${t} can see`,
   'member.removed': (t) => `removed ${t}`,
   'member.password_changed': () => 'chose a new password',
+  'cost.added': (t) => `added the cost ${t}`,
+  'cost.changed': (t) => `changed the cost ${t}`,
+  'cost.removed': (t) => `removed the cost ${t}`,
+  'setting.changed': (t) => (t === 'groq_plan' ? 'changed the Groq plan' : 'changed the website rebuild link'),
   'price.changed': (t) => `changed the ${t === 'founder' ? 'founding member' : t === 'pro_yearly' ? 'Pro yearly' : 'Pro monthly'} price`,
 }
 

@@ -111,8 +111,8 @@ export async function chatFirst(
   for (const choice of choices) {
     const started = Date.now();
     try {
-      const text = await chat(env, choice.provider, choice.model, instructions, prompt, maxTokens, bg);
-      noteCall(env, bg, { ...choice, kind: "chat", ok: true, ms: Date.now() - started });
+      const { text, inputTokens, outputTokens } = await chat(env, choice.provider, choice.model, instructions, prompt, maxTokens, bg);
+      noteCall(env, bg, { ...choice, kind: "chat", ok: true, ms: Date.now() - started, inputTokens, outputTokens });
       return { text, ...choice };
     } catch (err) {
       last = err;
@@ -132,7 +132,7 @@ export async function chat(
   prompt: string,
   maxTokens: number,
   bg?: Background
-): Promise<string> {
+): Promise<ChatReply> {
   const key = keyFor(env, provider);
   if (!key) throw new ProviderError(503);
 
@@ -145,7 +145,8 @@ export async function chat(
     });
     const text = workersAIText(res).trim();
     if (!text) throw new ProviderError(502);
-    return text;
+    const u = (res as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
+    return { text, inputTokens: u?.prompt_tokens ?? estimateTokens(instructions + prompt), outputTokens: u?.completion_tokens ?? estimateTokens(text) };
   }
 
   if (provider === "anthropic") {
@@ -161,8 +162,9 @@ export async function chat(
       }),
     });
     if (!res.ok) throw new ProviderError(res.status);
-    const data = (await res.json()) as { content?: { type: string; text?: string }[] };
-    return (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    const data = (await res.json()) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
+    const text = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    return { text, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 };
   }
 
   const body: Record<string, unknown> = {
@@ -184,9 +186,15 @@ export async function chat(
   });
   noteLimits(env, bg, provider, model, res.headers);
   if (!res.ok) throw new ProviderError(res.status);
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return data.choices?.[0]?.message?.content ?? "";
+  const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const text = data.choices?.[0]?.message?.content ?? "";
+  // Token counts for the admin dashboard's cost figures. Never the text itself.
+  return { text, inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 };
 }
+
+type ChatReply = { text: string; inputTokens: number; outputTokens: number };
+/** About 4 characters a token, for replies that don't report their own counts. */
+const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 
 const WHISPER_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
 

@@ -12,8 +12,7 @@ type NavItem = { to: string; label: string; icon: IconName; section?: Section; t
 const NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', section: 'overview', tab: 'Overview' },
   { to: '/users', label: 'Users', icon: 'users', section: 'users', tab: 'Users', count: 'users' },
-  { to: '/money', label: 'Money', icon: 'money', section: 'money', tab: 'Money' },
-  { to: '/pricing', label: 'Pricing', icon: 'tag', section: 'money' },
+  { to: '/money', label: 'Finance', icon: 'money', section: 'money', tab: 'Finance' },
   { to: '/usage', label: 'Usage', icon: 'usage', section: 'usage' },
   { to: '/infrastructure', label: 'Infrastructure', icon: 'infra', section: 'infrastructure', tab: 'Health' },
   { to: '/emails', label: 'Emails', icon: 'mail', section: 'emails' },
@@ -215,5 +214,16 @@ export function Soon({ title, what }: { title: string; what: string }) {
         </p>
       </div>
     </>
+  )
+}
+
+/** Revenue, Costs and profit, and Pricing: the three tabs of Finance. */
+export function FinanceTabs() {
+  return (
+    <div className="chips fin-tabs" role="tablist" aria-label="Finance">
+      <Link to="/money" activeOptions={{ exact: true, includeSearch: false }} className="chip" activeProps={{ className: 'chip on' }}>Revenue</Link>
+      <Link to="/money/costs" activeOptions={{ includeSearch: false }} className="chip" activeProps={{ className: 'chip on' }}>Costs and profit</Link>
+      <Link to="/money/pricing" className="chip" activeProps={{ className: 'chip on' }}>Pricing</Link>
+    </div>
   )
 }

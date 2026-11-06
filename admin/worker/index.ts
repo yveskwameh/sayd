@@ -5,6 +5,7 @@ import { getTeam, invite, remove, resend, setAccess } from './team'
 import { emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { changePrice, getPricing } from './pricing'
+import { addService, getFinance, removeService, saveSetting, updateService } from './finance'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
 import type { UserFilter } from '../shared/types'
@@ -49,6 +50,12 @@ api.get('/emails', need('emails'), async (c) => c.json(await emails(c)))
 // Pricing: anyone with Money can look; only owners change a price.
 api.get('/pricing', need('money'), async (c) => c.json(await getPricing(c)))
 api.post('/pricing', ownerOnly, changePrice)
+// Finance: costs and profit. Anyone with Money can look; owners change services and settings.
+api.get('/finance', need('money'), async (c) => c.json(await getFinance(c)))
+api.post('/finance/services', ownerOnly, addService)
+api.patch('/finance/services/:id', ownerOnly, updateService)
+api.delete('/finance/services/:id', ownerOnly, removeService)
+api.post('/finance/settings', ownerOnly, saveSetting)
 
 api.use('/users', need('users'))
 api.use('/users/*', need('users'))

@@ -1,0 +1,260 @@
+import type { Context } from 'hono'
+import type { App } from './env'
+import { isLocal } from './auth'
+import { nowSec } from './time'
+import { priceCol, revenue } from './revenue'
+import { samplePolar } from './samples'
+import { listCost, MODEL_PRICES, NEURONS_PER_DOLLAR, paymentFee, WORKERS_AI_FREE_NEURONS, type Usage } from '../shared/costs'
+import { LAUNCH_PRICES, type Finance, type FinanceModel, type FinancePerson, type PeopleSort, type Plan, type ServiceCost } from '../shared/types'
+
+// Finance tab: what Sayd earns this month, what it costs (AI per model and per person, services Yves pays for),
+// and what is left. AI calls are counted by the backend (ai_daily, ai_user_daily); prices are list prices from
+// shared/costs.ts. "Actual" is what Sayd pays today: $0 for Groq on its free plan, and Workers AI only above its
+// free 10,000 Neurons a day.
+
+const sample = (c: Context<App>) => isLocal(c) && c.env.DEV_SAMPLE_SERVICES === '1'
+type Row = Usage & { requests: number }
+
+function monthBounds(month: string | undefined) {
+  const now = new Date()
+  const m = /^\d{4}-\d{2}$/.test(month ?? '') ? month! : now.toISOString().slice(0, 7)
+  const [y, mo] = m.split('-').map(Number)
+  const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  const current = m === now.toISOString().slice(0, 7)
+  const days = current ? now.getUTCDate() : daysInMonth
+  return { month: m, first: `${m}-01`, last: `${m}-${String(daysInMonth).padStart(2, '0')}`, days, daysInMonth, current }
+}
+
+/** What Sayd pays today for these calls: Groq only on a paid plan, Workers AI only above the free Neurons each day. */
+function actualCost(rows: (Row & { day: string })[], groqPlan: string) {
+  let total = 0
+  const workersByDay = new Map<string, number>()
+  for (const r of rows) {
+    if (r.provider === 'groq') total += groqPlan === 'free' ? 0 : listCost(r)
+    else if (r.provider === 'workers-ai') workersByDay.set(r.day, (workersByDay.get(r.day) ?? 0) + listCost(r))
+    else total += listCost(r)
+  }
+  for (const dollars of workersByDay.values()) {
+    const neurons = dollars * NEURONS_PER_DOLLAR
+    total += Math.max(0, neurons - WORKERS_AI_FREE_NEURONS) / NEURONS_PER_DOLLAR
+  }
+  return total
+}
+
+const usageCols = `sum(requests) requests, sum(audio_seconds) audioSeconds, sum(billed_seconds) billedSeconds,
+  sum(input_tokens) inputTokens, sum(output_tokens) outputTokens`
+
+export async function getFinance(c: Context<App>): Promise<Finance> {
+  const db = c.env.DB
+  const me = c.get('me')
+  const b = monthBounds(c.req.query('month'))
+  const sort: PeopleSort = c.req.query('sort') === 'profit' ? 'profit' : 'cost'
+  const planFilter = ['free', 'pro', 'founder'].includes(c.req.query('plan') ?? '') ? (c.req.query('plan') as Plan) : null
+  const limit = Math.min(Math.max(Number(c.req.query('limit')) || 25, 1), 100)
+  const offset = Math.max(Number(c.req.query('offset')) || 0, 0)
+  const showNames = me.access.includes('users')
+
+  const settings = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>().catch(() => null)
+  const setting = (k: string) => settings?.results.find((s) => s.key === k)?.value ?? null
+  const groqPlan = setting('groq_plan') === 'developer' ? 'developer' : 'free'
+  const hook = setting('web_deploy_hook')
+
+  // Before the backend's migration 0009 has run these tables or columns are missing: the costs show as zero.
+  const [dayRows, userRows, services, rev, col] = await Promise.all([
+    db
+      .prepare(`SELECT day, provider, model, kind, ${usageCols} FROM ai_daily WHERE day BETWEEN ? AND ? GROUP BY day, provider, model, kind`)
+      .bind(b.first, b.last)
+      .all<Row & { day: string }>()
+      .catch(() => null),
+    db
+      .prepare(`SELECT user_id, provider, model, kind, ${usageCols} FROM ai_user_daily WHERE day BETWEEN ? AND ? GROUP BY user_id, provider, model, kind`)
+      .bind(b.first, b.last)
+      .all<Row & { user_id: string }>()
+      .catch(() => null),
+    db.prepare('SELECT id, name, cents, per, note FROM service_costs ORDER BY created_at, id').all<ServiceCost>().catch(() => null),
+    revenue(db),
+    priceCol(db, 'u.'),
+  ])
+
+  // AI by model
+  const days = dayRows?.results ?? []
+  const models = new Map<string, FinanceModel>()
+  const byDay = new Map<string, number>()
+  for (const r of days) {
+    const key = `${r.provider}/${r.model}`
+    const m = models.get(key) ?? { key, label: MODEL_PRICES[key]?.label ?? r.model, kind: r.kind, requests: 0, audioSeconds: 0, inputTokens: 0, outputTokens: 0, listCost: 0, actualCost: 0, free: null }
+    m.requests += r.requests
+    m.audioSeconds += r.audioSeconds
+    m.inputTokens += r.inputTokens
+    m.outputTokens += r.outputTokens
+    m.listCost += listCost(r)
+    m.actualCost += actualCost([r], groqPlan)
+    m.free = r.provider === 'groq' && groqPlan === 'free' ? 'Groq free plan' : r.provider === 'workers-ai' ? '10,000 Neurons free a day' : null
+    models.set(key, m)
+    byDay.set(r.day, (byDay.get(r.day) ?? 0) + listCost(r))
+  }
+  const aiList = [...models.values()].reduce((a, m) => a + m.listCost, 0)
+  const aiActual = actualCost(days, groqPlan)
+
+  // Per person
+  const perUser = new Map<string, { cost: number; requests: number; audio: number }>()
+  for (const r of userRows?.results ?? []) {
+    const p = perUser.get(r.user_id) ?? { cost: 0, requests: 0, audio: 0 }
+    p.cost += listCost(r)
+    p.requests += r.requests
+    p.audio += r.audioSeconds
+    perUser.set(r.user_id, p)
+  }
+  type U = { id: string; name: string; email: string; plan: Plan; billing: 'monthly' | 'yearly' | null; price: number | null }
+  const users = await db
+    .prepare(`SELECT u.id, u.name, u.email, u.plan, u.billing, ${col} price FROM users u WHERE u.plan IN ('pro', 'founder')`)
+    .all<U>()
+  const ids = [...perUser.keys()].filter((id) => !users.results.some((u) => u.id === id))
+  const freeUsers: U[] = []
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90)
+    const r = await db.prepare(`SELECT u.id, u.name, u.email, u.plan, u.billing, ${col} price FROM users u WHERE u.id IN (${part.map(() => '?').join(',')})`).bind(...part).all<U>()
+    freeUsers.push(...r.results)
+  }
+  const everyone: FinancePerson[] = [...users.results, ...freeUsers].map((u) => {
+    const use = perUser.get(u.id) ?? { cost: 0, requests: 0, audio: 0 }
+    const yearly = u.billing === 'yearly'
+    const price = u.price ?? (yearly ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
+    const pays = u.plan === 'pro' ? (yearly ? Math.round(price / 12) : price) : 0
+    const fee = u.plan === 'pro' ? (yearly ? Math.round(paymentFee(price) / 12) : paymentFee(price)) : 0
+    return {
+      id: u.id,
+      name: showNames ? u.name : null,
+      email: showNames ? u.email : null,
+      plan: u.plan,
+      billing: u.plan === 'pro' ? u.billing : null,
+      paysCents: pays,
+      feeCents: fee,
+      aiCost: use.cost,
+      profitCents: Math.round(pays - fee - use.cost * 100),
+      requests: use.requests,
+      audioSeconds: use.audio,
+    }
+  })
+  const byPlan = (['free', 'pro', 'founder'] as Plan[]).map((plan) => {
+    const g = everyone.filter((p) => p.plan === plan && p.requests > 0)
+    return { plan, people: g.length, cost: g.reduce((a, p) => a + p.aiCost, 0) }
+  })
+  const filtered = everyone.filter((p) => !planFilter || p.plan === planFilter)
+  filtered.sort((a, b) => (sort === 'profit' ? a.profitCents - b.profitCents : b.aiCost - a.aiCost))
+
+  // Revenue this month: Polar's own figures when it answers, otherwise worked out from what people pay.
+  let revenueBlock: Finance['revenue']
+  const polar = sample(c)
+    ? samplePolar(b.days)
+    : b.current && c.env.ADMIN_RPC
+      ? await c.env.ADMIN_RPC.money(b.days, 'UTC').catch(() => null)
+      : null
+  if (polar) {
+    const gross = Math.round(polar.totals.revenue)
+    const net = Math.round(polar.totals.netRevenue)
+    revenueBlock = { grossCents: gross, netCents: net, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'polar' }
+  } else {
+    const gross = Math.round((rev.mrrCents * b.days) / b.daysInMonth)
+    const fees = everyone.reduce((a, p) => a + p.feeCents, 0)
+    const net = gross - Math.round((fees * b.days) / b.daysInMonth)
+    revenueBlock = {
+      grossCents: gross, netCents: net, feesCents: gross - net, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents, source: 'estimate',
+      note: b.current ? "Polar didn't answer, so this is worked out from what people pay." : 'Past months are worked out from what people pay today.',
+    }
+  }
+
+  const items = services?.results ?? []
+  const servicesMonth = items.reduce((a, s) => a + (s.per === 'year' ? Math.round(s.cents / 12) : s.cents), 0)
+  const scale = b.daysInMonth / Math.max(1, b.days)
+  const net = revenueBlock.netCents ?? 0
+  return {
+    month: b.month,
+    days: b.days,
+    daysInMonth: b.daysInMonth,
+    groqPlan,
+    revenue: revenueBlock,
+    ai: {
+      listCost: aiList,
+      actualCost: aiActual,
+      models: [...models.values()].sort((a, b) => b.listCost - a.listCost),
+      byDay: Array.from({ length: b.days }, (_, i) => {
+        const d = `${b.month}-${String(i + 1).padStart(2, '0')}`
+        return { day: d, cost: byDay.get(d) ?? 0 }
+      }),
+      byPlan,
+    },
+    services: { items, monthCents: servicesMonth },
+    profit: {
+      soFarCents: Math.round(net - aiActual * 100 - servicesMonth),
+      expectedCents: Math.round(net * scale - aiActual * 100 * scale - servicesMonth),
+      atListPriceCents: Math.round(net * scale - aiList * 100 * scale - servicesMonth),
+    },
+    people: { rows: filtered.slice(offset, offset + limit), total: filtered.length },
+    canEdit: me.role === 'owner',
+    webHook: { set: !!hook, ending: hook ? hook.slice(-4) : null },
+  }
+}
+
+// MARK: Owner changes: services, Groq plan, the website rebuild link
+
+async function audit(c: Context<App>, action: string, target: string, detail?: unknown) {
+  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(c.get('me').email, action, target, detail === undefined ? null : JSON.stringify(detail), nowSec())
+    .run()
+}
+
+function readService(body: Record<string, unknown>) {
+  const name = String(body.name ?? '').trim().slice(0, 80)
+  const cents = Math.round(Number(body.cents))
+  const per = body.per === 'year' ? 'year' : 'month'
+  const note = String(body.note ?? '').trim().slice(0, 120) || null
+  if (!name) return { error: 'Give the service a name.' }
+  if (!Number.isInteger(cents) || cents < 0 || cents > 10_000_000) return { error: 'Use an amount between $0 and $100,000.' }
+  return { name, cents, per, note }
+}
+
+export async function addService(c: Context<App>) {
+  const s = readService(await c.req.json().catch(() => ({})))
+  if ('error' in s) return c.json({ error: 'bad_request', message: s.error }, 400)
+  await c.env.DB.prepare('INSERT INTO service_costs (name, cents, per, note, created_at) VALUES (?, ?, ?, ?, ?)').bind(s.name, s.cents, s.per, s.note, nowSec()).run()
+  await audit(c, 'cost.added', s.name, { cents: s.cents, per: s.per })
+  return c.json({ ok: true })
+}
+
+export async function updateService(c: Context<App>) {
+  const s = readService(await c.req.json().catch(() => ({})))
+  if ('error' in s) return c.json({ error: 'bad_request', message: s.error }, 400)
+  const r = await c.env.DB.prepare('UPDATE service_costs SET name = ?, cents = ?, per = ?, note = ? WHERE id = ?').bind(s.name, s.cents, s.per, s.note, Number(c.req.param('id'))).run()
+  if (!r.meta.changes) return c.json({ error: 'not_found', message: 'That cost is gone.' }, 404)
+  await audit(c, 'cost.changed', s.name, { cents: s.cents, per: s.per })
+  return c.json({ ok: true })
+}
+
+export async function removeService(c: Context<App>) {
+  const row = await c.env.DB.prepare('SELECT name FROM service_costs WHERE id = ?').bind(Number(c.req.param('id'))).first<{ name: string }>()
+  if (!row) return c.json({ error: 'not_found', message: 'That cost is gone.' }, 404)
+  await c.env.DB.prepare('DELETE FROM service_costs WHERE id = ?').bind(Number(c.req.param('id'))).run()
+  await audit(c, 'cost.removed', row.name)
+  return c.json({ ok: true })
+}
+
+const HOOK = /^https:\/\/api\.cloudflare\.com\/client\/v4\/workers\/builds\/deploy_hooks\/[A-Za-z0-9_-]{8,}$/
+
+export async function saveSetting(c: Context<App>) {
+  const body = await c.req.json<{ key?: string; value?: string }>().catch(() => ({}) as { key?: string; value?: string })
+  const value = String(body.value ?? '').trim()
+  if (body.key === 'groq_plan') {
+    if (value !== 'free' && value !== 'developer') return c.json({ error: 'bad_request', message: 'Pick free or developer.' }, 400)
+  } else if (body.key === 'web_deploy_hook') {
+    if (value && !HOOK.test(value)) return c.json({ error: 'bad_request', message: "That isn't a Cloudflare deploy hook link. It starts with https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/" }, 400)
+  } else return c.json({ error: 'bad_request', message: 'Unknown setting.' }, 400)
+  if (!value) await c.env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(body.key).run()
+  else
+    await c.env.DB.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+      .bind(body.key, value, nowSec(), c.get('me').email)
+      .run()
+  // The link itself is never written to the audit log.
+  await audit(c, 'setting.changed', body.key!, body.key === 'groq_plan' ? { value } : undefined)
+  return c.json({ ok: true })
+}

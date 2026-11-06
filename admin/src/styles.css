@@ -319,3 +319,15 @@ tbody.static tr:hover { background: none }
   .price-hist > div:nth-child(2) { flex: 1 1 calc(100% - 48px) !important }
   .price-hist .hist-pill { margin-left: 48px }
 }
+
+/* Finance tabs */
+.fin-tabs { margin-top: -12px }
+.fin-tabs a.chip { text-decoration: none }
+
+/* Costs and profit */
+.neg { color: var(--bad) }
+.dng-t { color: var(--bad) }
+.svc-form { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0; margin: 8px 0 }
+.svc-amount { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start }
+@media (max-width: 420px) { .svc-amount { grid-template-columns: minmax(0, 1fr) } }
+.svc-row { flex-wrap: wrap; row-gap: 4px }

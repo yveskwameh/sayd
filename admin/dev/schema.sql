@@ -1,4 +1,4 @@
--- Copy of the live D1 schema (backend/migrations 0001 to 0008), for local work only.
+-- Copy of the live D1 schema (backend/migrations 0001 to 0009), for local work only.
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', method TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free', billing TEXT, renews_at INTEGER, subscription_id TEXT, created_at INTEGER NOT NULL,
   welcomed_at INTEGER, renewal_reminded_for INTEGER, ends_at INTEGER, founder_seat INTEGER, price_cents INTEGER);
@@ -13,7 +13,8 @@ ALTER TABLE sessions ADD COLUMN device TEXT;
 CREATE TABLE IF NOT EXISTS provider_limits (provider TEXT NOT NULL, model TEXT NOT NULL, limit_requests INTEGER, remaining_requests INTEGER,
   requests_reset_at INTEGER, limit_tokens INTEGER, remaining_tokens INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (provider, model));
 CREATE TABLE IF NOT EXISTS ai_daily (day TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
-  errors INTEGER NOT NULL DEFAULT 0, audio_seconds INTEGER NOT NULL DEFAULT 0, ms_total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, provider, model, kind));
+  errors INTEGER NOT NULL DEFAULT 0, audio_seconds INTEGER NOT NULL DEFAULT 0, ms_total INTEGER NOT NULL DEFAULT 0,
+  billed_seconds INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, provider, model, kind));
 CREATE TABLE IF NOT EXISTS daily_stats (day TEXT PRIMARY KEY, users INTEGER NOT NULL, free INTEGER NOT NULL, pro_monthly INTEGER NOT NULL, pro_yearly INTEGER NOT NULL,
   founders INTEGER NOT NULL, mrr_cents INTEGER NOT NULL, active_7d INTEGER NOT NULL, created_at INTEGER NOT NULL);
 -- backend/migrations/0007_admin_team.sql
@@ -95,3 +96,42 @@ CREATE TABLE IF NOT EXISTS price_moves (
 CREATE INDEX IF NOT EXISTS price_moves_due ON price_moves (done_at, due_at);
 
 -- What each Pro member actually pays, from Polar's subscription events (old prices stay until they're moved).
+
+-- The same counts per person per day, for the cost of each user. Deleted with the account; kept 400 days.
+CREATE TABLE IF NOT EXISTS ai_user_daily (
+  day TEXT NOT NULL,             -- "2026-11-06" (UTC)
+  user_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  kind TEXT NOT NULL,            -- "transcribe" or "chat"
+  requests INTEGER NOT NULL DEFAULT 0,
+  audio_seconds INTEGER NOT NULL DEFAULT 0,
+  billed_seconds INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, user_id, provider, model, kind)
+);
+CREATE INDEX IF NOT EXISTS ai_user_daily_user ON ai_user_daily (user_id, day);
+
+-- Services Sayd pays for, entered in the Finance tab (amount in US cents, per month or per year).
+CREATE TABLE IF NOT EXISTS service_costs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  cents INTEGER NOT NULL,
+  per TEXT NOT NULL DEFAULT 'month',   -- "month" or "year"
+  note TEXT,
+  created_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO service_costs (name, cents, per, note, created_at) VALUES
+  ('Apple Developer Program', 9900, 'year', 'Individual membership', 0),
+  ('Cloudflare Workers (Free plan)', 0, 'month', 'Backend, website, database, admin', 0),
+  ('Resend (Free plan)', 0, 'month', '3,000 emails a month', 0);
+
+-- Small settings the dashboard can change, such as the website's rebuild link and which AI plans Sayd is on.
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT
+);
+INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('groq_plan', 'free', 0);

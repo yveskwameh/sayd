@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api'
+import { FinanceTabs } from '../shell'
 import { useMe, can } from '../me'
 import { Bars, Spark } from '../ui/charts'
 import { day, money, n, plural } from '../ui/format'
@@ -95,7 +96,7 @@ export function MoneyPage() {
   return (
     <>
       <div className="top">
-        <h1 className="serif">Money</h1>
+        <h1 className="serif">Finance</h1>
         <span className="sp" />
         <div className="chips" style={{ margin: 0, padding: 0 }}>
           {[7, 30, 90].map((v) => (
@@ -106,6 +107,7 @@ export function MoneyPage() {
         </div>
       </div>
 
+      <FinanceTabs />
       {error && !d && <div className="card err">Couldn't load money. {error.message}</div>}
       {d?.polarError && <div className="note" style={{ marginBottom: 14 }}>{d.polarError} Plans and renewals below come from Sayd's own records.</div>}
 

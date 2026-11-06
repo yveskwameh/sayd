@@ -6,7 +6,8 @@ import type { Env } from "./env";
 import { now } from "./util";
 
 /** Runs a promise after the reply is sent. */
-export type Background = (p: Promise<unknown>) => void;
+/** Runs work after the reply. `userId` (set by the route) lets AI calls be counted per person for the cost figures. */
+export type Background = ((p: Promise<unknown>) => void) & { userId?: string };
 
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
@@ -50,24 +51,52 @@ export function noteLimits(env: Env, bg: Background | undefined, provider: strin
   );
 }
 
-/** Counts one AI call for today: success or failure, how long it took, and seconds of audio for speech to text. */
+/**
+ * Counts one AI call for today: success or failure, how long it took, seconds of audio for speech to text,
+ * and tokens for writing. With a user id, the same is added to that person's day (ai_user_daily) for the
+ * admin dashboard's cost per person. Counts only, never audio or text.
+ */
 export function noteCall(
   env: Env,
   bg: Background | undefined,
-  call: { provider: string; model: string; kind: "transcribe" | "chat"; ok: boolean; ms: number; audioSeconds?: number }
+  call: { provider: string; model: string; kind: "transcribe" | "chat"; ok: boolean; ms: number; audioSeconds?: number; inputTokens?: number; outputTokens?: number }
 ) {
   if (!bg) return;
+  const day = utcDay();
+  const audio = Math.round(call.audioSeconds ?? 0);
+  // Groq bills every speech-to-text request as at least 10 seconds.
+  const billed = call.kind === "transcribe" && call.ok ? Math.max(10, audio) : 0;
+  const inTok = Math.round(call.inputTokens ?? 0);
+  const outTok = Math.round(call.outputTokens ?? 0);
   bg(
     quiet(
       env.DB.prepare(
-        `INSERT INTO ai_daily (day, provider, model, kind, requests, errors, audio_seconds, ms_total) VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+        `INSERT INTO ai_daily (day, provider, model, kind, requests, errors, audio_seconds, ms_total, billed_seconds, input_tokens, output_tokens)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(day, provider, model, kind) DO UPDATE SET requests = requests + 1, errors = errors + excluded.errors,
-           audio_seconds = audio_seconds + excluded.audio_seconds, ms_total = ms_total + excluded.ms_total`
+           audio_seconds = audio_seconds + excluded.audio_seconds, ms_total = ms_total + excluded.ms_total,
+           billed_seconds = billed_seconds + excluded.billed_seconds, input_tokens = input_tokens + excluded.input_tokens,
+           output_tokens = output_tokens + excluded.output_tokens`
       )
-        .bind(utcDay(), call.provider, call.model, call.kind, call.ok ? 0 : 1, Math.round(call.audioSeconds ?? 0), Math.round(call.ms))
+        .bind(day, call.provider, call.model, call.kind, call.ok ? 0 : 1, audio, Math.round(call.ms), billed, inTok, outTok)
         .run()
     )
   );
+  if (bg.userId && call.ok) {
+    bg(
+      quiet(
+        env.DB.prepare(
+          `INSERT INTO ai_user_daily (day, user_id, provider, model, kind, requests, audio_seconds, billed_seconds, input_tokens, output_tokens)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+           ON CONFLICT(day, user_id, provider, model, kind) DO UPDATE SET requests = requests + 1,
+             audio_seconds = audio_seconds + excluded.audio_seconds, billed_seconds = billed_seconds + excluded.billed_seconds,
+             input_tokens = input_tokens + excluded.input_tokens, output_tokens = output_tokens + excluded.output_tokens`
+        )
+          .bind(day, bg.userId, call.provider, call.model, call.kind, audio, billed, inTok, outTok)
+          .run()
+      )
+    );
+  }
 }
 
 /** Seconds of audio in a 16 kHz, 16-bit mono WAV (what the app sends), from its size. */
@@ -108,5 +137,7 @@ export async function dailySnapshot(env: Env): Promise<void> {
 
 /** Keeps 400 days of AI call counts. */
 export async function trimStats(env: Env): Promise<void> {
-  await env.DB.prepare("DELETE FROM ai_daily WHERE day < ?").bind(utcDay(Date.now() - 400 * 86_400_000)).run();
+  const cutoff = utcDay(Date.now() - 400 * 86_400_000);
+  await env.DB.prepare("DELETE FROM ai_daily WHERE day < ?").bind(cutoff).run();
+  await env.DB.prepare("DELETE FROM ai_user_daily WHERE day < ?").bind(cutoff).run();
 }

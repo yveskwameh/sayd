@@ -89,6 +89,8 @@ app.delete("/v1/me", requireUser, async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
     c.env.DB.prepare("DELETE FROM usage WHERE user_id = ?").bind(user.id),
+    c.env.DB.prepare("DELETE FROM ai_user_daily WHERE user_id = ?").bind(user.id),
+    c.env.DB.prepare("DELETE FROM price_moves WHERE user_id = ?").bind(user.id),
     c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
     c.env.DB.prepare("DELETE FROM email_codes WHERE email = ?").bind(user.email),
     c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
@@ -176,7 +178,7 @@ app.post("/v1/chat", requireUser, async (c) => {
   }
 
   const started = Date.now();
-  const bg = (p: Promise<unknown>) => c.executionCtx.waitUntil(p);
+  const bg = Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id });
   const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000), bg);
   if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
@@ -202,7 +204,7 @@ app.post("/v1/transcribe", requireUser, async (c) => {
   const prompt = typeof form.get("prompt") === "string" ? (form.get("prompt") as string) : "";
 
   const started = Date.now();
-  const text = await transcribe(c.env, file, prompt, (p) => c.executionCtx.waitUntil(p));
+  const text = await transcribe(c.env, file, prompt, Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id }));
   await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
   const ms = Date.now() - started;

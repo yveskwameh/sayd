@@ -25,6 +25,7 @@ import {
   UserSettings01Icon,
   Tag01Icon,
   Clock01Icon,
+  PlusSignIcon,
 } from '@hugeicons/core-free-icons'
 
 // Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
@@ -54,6 +55,7 @@ const ICONS = {
   send: MailSend01Icon,
   tag: Tag01Icon,
   clock: Clock01Icon,
+  plus: PlusSignIcon,
 }
 
 export type IconName = keyof typeof ICONS

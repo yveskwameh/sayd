@@ -6,6 +6,7 @@ import { useMe } from './me'
 import { Guard, homeFor, More, Shell } from './shell'
 import { MoneyPage } from './screens/Money'
 import { PricingPage } from './screens/Pricing'
+import { CostsPage, type CostsSearch } from './screens/Costs'
 import { UsagePage } from './screens/Usage'
 import { InfrastructurePage } from './screens/Infrastructure'
 import { EmailsPage } from './screens/Emails'
@@ -43,7 +44,18 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => root, path: '/team', component: () => <Guard owner><TeamPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/money', component: () => <Guard section="money"><MoneyPage /></Guard> }),
-  createRoute({ getParentRoute: () => root, path: '/pricing', component: () => <Guard section="money"><PricingPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/money/pricing', component: () => <Guard section="money"><PricingPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/pricing', component: () => <Navigate to="/money/pricing" replace /> }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/money/costs',
+    component: () => <Guard section="money"><CostsPage /></Guard>,
+    validateSearch: (s: Record<string, unknown>): CostsSearch => ({
+      plan: ['free', 'pro', 'founder'].includes(s.plan as string) ? (s.plan as CostsSearch['plan']) : undefined,
+      sort: s.sort === 'profit' ? 'profit' : undefined,
+      p: Number.isInteger(Number(s.p)) && Number(s.p) > 1 ? Number(s.p) : undefined,
+    }),
+  }),
   createRoute({ getParentRoute: () => root, path: '/usage', component: () => <Guard section="usage"><UsagePage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/infrastructure', component: () => <Guard section="infrastructure"><InfrastructurePage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/emails', component: () => <Guard section="emails"><EmailsPage /></Guard> }),

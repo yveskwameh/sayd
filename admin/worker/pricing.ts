@@ -54,6 +54,10 @@ export async function getPricing(c: Context<App>): Promise<Pricing> {
     })),
     canEdit: c.get('me').role === 'owner',
     noticeDays: NOTICE_DAYS,
+    webHook: await db
+      .prepare("SELECT value FROM settings WHERE key = 'web_deploy_hook'")
+      .first<{ value: string }>()
+      .then((r) => ({ set: !!r, ending: r ? r.value.slice(-4) : null }), () => ({ set: false, ending: null })),
   }
 }
 

@@ -1,4 +1,4 @@
-import type { Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -44,6 +44,12 @@ export const api = {
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
 
   pricing: () => get<Pricing>('/pricing'),
+  finance: (q: { plan?: Plan; sort?: PeopleSort; limit: number; offset: number }) =>
+    get<Finance>('/finance', { ...(q.plan ? { plan: q.plan } : {}), ...(q.sort ? { sort: q.sort } : {}), limit: String(q.limit), offset: String(q.offset) }),
+  addService: (s: Omit<ServiceCost, 'id'>) => send<{ ok: boolean }>('POST', '/finance/services', s),
+  updateService: (id: number, s: Omit<ServiceCost, 'id'>) => send<{ ok: boolean }>('PATCH', `/finance/services/${id}`, s),
+  removeService: (id: number) => send<{ ok: boolean }>('DELETE', `/finance/services/${id}`),
+  saveSetting: (key: 'groq_plan' | 'web_deploy_hook', value: string) => send<{ ok: boolean }>('POST', '/finance/settings', { key, value }),
   setPrice: (key: PriceKey, cents: number) => send<PriceChangeResult>('POST', '/pricing', { key, cents }),
   money: (days: number) => get<Money>('/money', { days: String(days), tzName: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   founders: () => get<Founders>('/founders'),

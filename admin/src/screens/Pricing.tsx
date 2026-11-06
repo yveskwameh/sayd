@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
+import { FinanceTabs } from '../shell'
 import { Icon } from '../ui/icons'
 import { dayYear, money, n, plural } from '../ui/format'
 import { PRICE_NAMES, type PriceChangeResult, type PriceKey, type Pricing } from '../../shared/types'
@@ -100,7 +101,7 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
           <b style={{ fontWeight: 600 }}>Changed to {money(done.toCents)}</b>
           <div className="sub">
             {done.subscribers ? `${plural(done.subscribers, 'person', 'people')} already paying ${done.subscribers === 1 ? 'is' : 'are'} being emailed. ` : 'Polar, the app and the emails use it now. '}
-            {done.websiteRebuilding ? 'The website is rebuilding with it, about 2 minutes.' : "The website didn't rebuild: its deploy hook isn't set up yet."}
+            {done.websiteRebuilding ? 'The website is rebuilding with it, about 2 minutes.' : "The website didn't rebuild: add its rebuild link below."}
           </div>
           <button className="link" style={{ marginTop: 6 }} onClick={() => setDone(null)}>
             Done
@@ -181,15 +182,69 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
   )
 }
 
+/** Owners paste the website's Cloudflare deploy hook here, so a price change rebuilds getsayd.xyz. Works from a phone. */
+function WebsiteLink({ p }: { p: Pricing }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  const save = useMutation({
+    mutationFn: (v: string) => api.saveSetting('web_deploy_hook', v),
+    onSuccess: () => {
+      setEditing(false)
+      setValue('')
+      qc.invalidateQueries({ queryKey: ['pricing'] })
+    },
+  })
+  return (
+    <section className="card" style={{ marginTop: 14 }}>
+      <div className="ucard-row">
+        <span className="lbl">Website rebuild link</span>
+        <span className={`pill ${p.webHook.set ? 'pro' : 'lim'}`}>{p.webHook.set ? `Saved, ends ${p.webHook.ending}` : 'Not saved yet'}</span>
+      </div>
+      <p className="sub" style={{ marginTop: 6 }}>
+        The website builds its prices in, so it rebuilds after a change. Cloudflare dashboard, Workers & Pages, sayd-web, Settings, Builds, Deploy Hooks: create one for the landing-page branch and paste its link here.
+      </p>
+      {editing ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            save.mutate(value.trim())
+          }}
+        >
+          <label className="field" style={{ marginTop: 10, marginBottom: 6 }}>
+            <span className="lbl">Deploy hook link</span>
+            <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/…" autoFocus autoComplete="off" spellCheck={false} />
+          </label>
+          {save.error && <div className="signin-err">{save.error.message}</div>}
+          <div className="price-acts">
+            <button className="btn pri" disabled={!value.trim() || save.isPending}>{save.isPending ? 'Saving…' : 'Save link'}</button>
+            <button type="button" className="btn" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        p.canEdit && (
+          <div className="price-acts">
+            <button className="btn" onClick={() => setEditing(true)}>{p.webHook.set ? 'Replace link' : 'Add link'}</button>
+            {p.webHook.set && (
+              <button className="btn dng" onClick={() => save.mutate('')} disabled={save.isPending}>Remove</button>
+            )}
+          </div>
+        )
+      )}
+    </section>
+  )
+}
+
 export function PricingPage() {
   const { data: p, error } = useQuery({ queryKey: ['pricing'], queryFn: api.pricing, refetchInterval: 120_000 })
 
   return (
     <>
       <div className="top">
-        <h1 className="serif">Pricing</h1>
+        <h1 className="serif">Finance</h1>
       </div>
-      <p className="sub" style={{ margin: '-18px 0 20px', maxWidth: 640 }}>
+      <FinanceTabs />
+      <p className="sub" style={{ margin: '0 0 16px', maxWidth: 640 }}>
         One place for every price. A change goes to Polar, the website, the Mac app and Sayd's emails.
         {p && !p.canEdit ? ' Only owners can change a price.' : ''}
       </p>
@@ -205,6 +260,8 @@ export function PricingPage() {
               </section>
             ))}
       </div>
+
+      {p?.canEdit && <WebsiteLink p={p} />}
 
       <section className="card" style={{ marginTop: 14 }}>
         <div className="lbl" style={{ marginBottom: 6 }}>Changes</div>

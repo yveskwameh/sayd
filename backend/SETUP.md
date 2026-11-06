@@ -111,9 +111,13 @@ Prices live in the `prices` table (migration 0008). The admin dashboard's Pricin
 People already paying keep their price until they're moved: a rise is emailed at once and applies from their first renewal 30 days later (the Terms promise 30 days' notice); a drop is emailed and applies from their next renewal. The daily cron moves them (Polar `PATCH /v1/subscriptions/{id}` to the same product's current price, `proration_behavior: next_period`). What each person pays is kept in `users.price_cents`, from Polar's events.
 
 One-time setup:
-1. **Polar token.** The token needs **products write**. Polar > Settings > Developers: make a new token with the scopes in step 3 above, replace the GitHub secret `POLAR_ACCESS_TOKEN`, then delete the old token.
-2. **Website deploy hook.** The website builds its prices in, so it rebuilds after a change. Cloudflare dashboard (the account with sayd-web) > Workers & Pages > **sayd-web** > Settings > Builds > **Deploy Hooks** > name it `Sayd prices`, branch `landing-page` > **Create**, copy the address. GitHub > yveskwameh/sayd > Settings > Secrets and variables > Actions > **New repository secret**, name `WEB_DEPLOY_HOOK`, paste the address. Treat it like a password.
-3. Push `app`. The deploy copies both secrets into the Worker.
+1. **Polar token.** The token needs **products write**. If Polar lets you edit the existing token's scopes, add products write (and refunds read, metrics read) there: nothing else changes. Otherwise make a new token with the scopes in step 3 above, replace the GitHub secret `POLAR_ACCESS_TOKEN`, push `app` so the Worker gets it, then delete the old token.
+2. **Website rebuild link.** The website builds its prices in, so it rebuilds after a change. Cloudflare dashboard (the account with sayd-web) > Workers & Pages > **sayd-web** > Settings > Builds > **Deploy Hooks** > name it `Sayd prices`, branch `landing-page` > **Create**, copy the link. Then admin.getsayd.xyz > Finance > **Pricing** > Website rebuild link > **Add link**, paste, Save. Works from a phone. (A GitHub secret `WEB_DEPLOY_HOOK` also works and wins over the dashboard one.)
+3. Push `app`. The deploy copies the secrets into the Worker.
+
+## Costs (admin dashboard, Finance > Costs and profit)
+
+Migration 0009 adds token and billed-second counts to `ai_daily`, the same counts per person per day in `ai_user_daily` (deleted with the account, kept 400 days), `service_costs` (what Sayd pays for, edited in the dashboard) and `settings` (Groq plan, the website rebuild link). Only counts are kept, never audio or text. Costs are worked out in the dashboard from list prices in admin/shared/costs.ts.
 
 ## Testing on your Mac (optional)
 
