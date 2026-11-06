@@ -122,6 +122,13 @@ public partial class App : Application
         window.Activate();
     }
 
+    /// Brings the Sayd window to the front, for example when the browser hands back Google sign-in.
+    public void BringToFront()
+    {
+        OpenWindow();
+        if (window != null) Native.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+    }
+
     private void Quit()
     {
         talkKey?.Dispose();

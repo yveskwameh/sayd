@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Linq;
 using System.Threading.Tasks;
 using Windows.Security.Credentials;
 
@@ -61,16 +62,50 @@ internal static class SaydApi
     private static StringContent Json(object body) =>
         new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
+    /// The signed-in account, from any account reply (sign-in, /v1/me, PATCH /v1/me).
+    public sealed record AccountInfo(string Email, string Name, string Method, bool NeedsName)
+    {
+        public string Initials
+        {
+            get
+            {
+                var parts = Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var s = string.Concat(System.Linq.Enumerable.Take(parts, 2).Select(p => char.ToUpperInvariant(p[0])));
+                return s.Length == 0 ? "S" : s;
+            }
+        }
+        /// "yves@example.com · Signed in with Google"
+        public string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : "email")}";
+    }
+
+    private static AccountInfo Info(JsonElement r)
+    {
+        if (r.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String) Token = t.GetString();
+        var u = r.GetProperty("user");
+        bool needs = r.TryGetProperty("needsName", out var nn) && nn.ValueKind == JsonValueKind.True;
+        return new AccountInfo(u.GetProperty("email").GetString() ?? "", u.GetProperty("name").GetString() ?? "",
+                               u.GetProperty("method").GetString() ?? "email", needs);
+    }
+
+    public static async Task<AccountInfo> GoogleCode(string code, string verifier, string redirect) =>
+        Info(await Send("/v1/auth/google/code", HttpMethod.Post, Json(new { code, verifier, redirectUri = redirect })));
+
+    public static async Task<AccountInfo> SetName(string name) =>
+        Info(await Send("/v1/me", HttpMethod.Patch, Json(new { name })));
+
+    public static async Task<AccountInfo?> Account()
+    {
+        if (Token == null) return null;
+        try { return Info(await Send("/v1/me", HttpMethod.Get, null)); }
+        catch (ApiError e) when (e.Code == "signed_out") { Token = null; return null; }
+    }
+
     public static Task SendCode(string email) =>
         Send("/v1/auth/email/start", HttpMethod.Post, Json(new { email }));
 
-    /// Verifies the code, saves the token and returns the account's email.
-    public static async Task<string> Verify(string email, string code)
-    {
-        var r = await Send("/v1/auth/email/verify", HttpMethod.Post, Json(new { email, code }));
-        if (r.TryGetProperty("token", out var t)) Token = t.GetString();
-        return r.GetProperty("user").GetProperty("email").GetString() ?? email;
-    }
+    /// Verifies the code and saves the session token.
+    public static async Task<AccountInfo> Verify(string email, string code) =>
+        Info(await Send("/v1/auth/email/verify", HttpMethod.Post, Json(new { email, code })));
 
     /// The signed-in account's email, or null when signed out.
     public static async Task<string?> Me()

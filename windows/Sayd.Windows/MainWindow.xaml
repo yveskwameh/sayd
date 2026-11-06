@@ -4,50 +4,50 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Sayd"
     Title="Sayd">
-    <!-- Developer test screen for the dictation loop. The real screens are rebuilt from the design spec later. -->
-    <Grid Background="{ThemeResource Bg}">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1"
-                CornerRadius="16" Padding="40,36" Width="560" Margin="0,40" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <StackPanel Spacing="12">
-                <TextBlock Text="Sayd for Windows" FontFamily="{StaticResource GeistSerif}" FontSize="40" Foreground="{ThemeResource Ink}"/>
-                <TextBlock Text="Test build: hold Right Alt in any app, talk, let go."
-                           FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}"/>
+    <Grid x:Name="Root" Background="{ThemeResource Bg}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="1"/>
+            <RowDefinition/>
+        </Grid.RowDefinitions>
 
-                <StackPanel x:Name="SignInPanel" Spacing="8" Margin="0,8,0,0">
-                    <TextBlock Text="Sign in with your Sayd email" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource Ink}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBox x:Name="EmailBox" PlaceholderText="you@example.com" Width="320" FontFamily="{StaticResource Geist}"/>
-                        <Button x:Name="SendButton" Content="Send code" Click="OnSendCode"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBox x:Name="CodeBox" PlaceholderText="6-digit code" Width="320" FontFamily="{StaticResource Geist}"/>
-                        <Button x:Name="VerifyButton" Content="Sign in" Click="OnVerify"/>
-                    </StackPanel>
-                </StackPanel>
+        <!-- SignInScreen header: the wordmark, 18 tall, then a hairline. -->
+        <Image x:Name="Wordmark" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        <Border Grid.Row="1" Background="{ThemeResource Line}"/>
 
-                <StackPanel x:Name="SignedInPanel" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+        <!-- Signed out: sign-in, centred both ways (SaydScroll centered), 40 above and below. -->
+        <ScrollViewer x:Name="SignInScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid x:Name="SignInHost" Padding="0,40">
+                <local:SignInView x:Name="SignIn"/>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Signed in: the developer test panel for the dictation loop, until the real screens are rebuilt. -->
+        <ScrollViewer x:Name="TestScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <ContentControl Style="{StaticResource Card}" Width="560" Margin="0,40" Padding="40,36" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Dictation test" FontFamily="{StaticResource GeistSerif}" FontSize="40" Foreground="{ThemeResource Ink}"/>
+                    <TextBlock Text="Hold the talk key in any app, talk, let go. A quick tap starts hands-free; tap again to finish."
+                               FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="AccountText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Ink}"/>
-                    <Button Content="Sign out" Click="OnSignOut"/>
-                </StackPanel>
-
-                <Border Background="{ThemeResource AccentSoft}" CornerRadius="10" Padding="14,10" Margin="0,8,0,0">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="StatusText" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource AccentText}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="KeyText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
-                        <TextBlock x:Name="MemoryText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
+                    <Border Background="{ThemeResource AccentSoft}" CornerRadius="10" Padding="14,10">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="StatusText" FontFamily="{StaticResource GeistSemiBold}" FontSize="13" Foreground="{ThemeResource AccentText}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="KeyText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
+                            <TextBlock x:Name="MemoryText" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource AccentText}"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Use the last key I pressed as the talk key" Click="OnUseLastKey"/>
+                        <TextBlock x:Name="TalkKeyText" VerticalAlignment="Center" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource Muted}"/>
                     </StackPanel>
-                </Border>
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button Content="Use the last key I pressed as the talk key" Click="OnUseLastKey"/>
-                    <TextBlock x:Name="TalkKeyText" VerticalAlignment="Center" FontFamily="{StaticResource Geist}" FontSize="12" Foreground="{ThemeResource Muted}"/>
+                    <TextBlock x:Name="LastText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Component gallery" Click="OnGallery"/>
+                        <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Sign out" Click="OnSignOut"/>
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock x:Name="LastText" FontFamily="{StaticResource Geist}" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
-                <Button Content="Open the component gallery" Click="OnGallery" Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" HorizontalAlignment="Left"/>
-                <TextBlock Text="Closing this window keeps Sayd in the tray. Quit from the tray icon's menu."
-                           FontFamily="{StaticResource Geist}" FontSize="11" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
-            </StackPanel>
-        </Border>
-      </ScrollViewer>
+            </ContentControl>
+        </ScrollViewer>
     </Grid>
 </Window>
