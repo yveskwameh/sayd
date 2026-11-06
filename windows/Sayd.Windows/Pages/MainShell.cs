@@ -67,7 +67,7 @@ internal sealed class MainShell : UserControl
             Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; App.Shared.PageRequest -= OnPageRequest;
             App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations;
         };
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
         // Ctrl + , opens Settings (the Mac's Command + comma).
         var settingsKey = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = (Windows.System.VirtualKey)0xBC, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         settingsKey.Invoked += (_, e) => { e.Handled = true; Go("Settings"); };
@@ -128,9 +128,9 @@ internal sealed class MainShell : UserControl
         Grid.SetRow(line, 1);
         root.Children.Add(line);
         Grid.SetRow(pageHost, 2);
-        root.Children.Add(pageHost);
+        Ui.Attach(root, pageHost);
         Grid.SetRowSpan(overlay, 3);
-        root.Children.Add(overlay);
+        Ui.Attach(root, overlay);
         ShowPage(false);
     }
 

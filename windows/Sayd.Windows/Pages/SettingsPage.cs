@@ -42,7 +42,7 @@ internal sealed class SettingsPage : UserControl
         Content = root;
         Loaded += (_, _) => { Build(); Account.Changed += AccountChanged; PrivateSpeech.Changed += SpeechChanged; };
         Unloaded += (_, _) => { Account.Changed -= AccountChanged; PrivateSpeech.Changed -= SpeechChanged; };
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
@@ -67,8 +67,8 @@ internal sealed class SettingsPage : UserControl
         side.Children.Add(new TextBlock { Style = Ui.Style("SectionLabel"), Text = "SETTINGS", Margin = new Thickness(10, 0, 0, 6) });
         var itemsHost = new Grid();
         sideIndicator.Background = Br("Sunken");
-        itemsHost.Children.Add(sideIndicator);
-        itemsHost.Children.Add(sideItems);
+        Ui.Attach(itemsHost, sideIndicator);
+        Ui.Attach(itemsHost, sideItems);
         Grid.SetRow(itemsHost, 1);
         side.Children.Add(itemsHost);
         var credit = Ui.Text($"Sayd {SaydApi.AppVersion}, by Yves Kwameh", 11, "regular", Br("Muted"));
@@ -78,7 +78,7 @@ internal sealed class SettingsPage : UserControl
         root.Children.Add(side);
         var line = new Border { Background = Br("Line") };
         Grid.SetColumn(line, 1); root.Children.Add(line);
-        Grid.SetColumn(scroll, 2); root.Children.Add(scroll);
+        Grid.SetColumn(scroll, 2); Ui.Attach(root, scroll);
         PaintSide(false);
         ShowPane(false);
     }

@@ -41,6 +41,58 @@ internal static class Ui
         return new CenterPanel { Max = max, Children = { page } };
     }
 
+    // MARK: Moving a kept element into a new layout
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, DependencyObject> Owners = new();
+
+    /// Takes an element out of whatever holds it. Windows refuses to add an element that still has a parent
+    /// ("Element is already the child of another element"), and it doesn't always report that parent itself,
+    /// so Sayd remembers where it put each kept element.
+    public static void Detach(UIElement child)
+    {
+        DependencyObject? owner = Owners.TryGetValue(child, out var o) ? o : null;
+        owner ??= (child as FrameworkElement)?.Parent ?? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(child);
+        switch (owner)
+        {
+            case Panel p: p.Children.Remove(child); break;
+            case ContentControl c when ReferenceEquals(c.Content, child): c.Content = null; break;
+            case Border b when ReferenceEquals(b.Child, child): b.Child = null; break;
+            case ContentPresenter cp when ReferenceEquals(cp.Content, child): cp.Content = null; break;
+        }
+        Owners.Remove(child);
+    }
+
+    /// Adds an element that lives on between redraws to a new panel.
+    public static void Attach(Panel host, UIElement child)
+    {
+        Detach(child);
+        host.Children.Add(child);
+        Owners.AddOrUpdate(child, host);
+    }
+
+    /// A new scroll area around an element that lives on between redraws.
+    public static ScrollViewer ScrollAround(UIElement child)
+    {
+        Detach(child);
+        var sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = child };
+        Owners.AddOrUpdate(child, sv);
+        return sv;
+    }
+
+    /// Redraws a page when light or dark really changes. Windows can report a theme change in the same moment
+    /// a page first draws; a second redraw right then left Settings and History blank in dark mode.
+    public static void RebuildOnTheme(FrameworkElement e, Action build)
+    {
+        ElementTheme? last = null;
+        e.Loaded += (_, _) => last = e.ActualTheme;
+        e.ActualThemeChanged += (_, _) =>
+        {
+            if (!e.IsLoaded || e.ActualTheme == last) return;
+            last = e.ActualTheme;
+            e.DispatcherQueue.TryEnqueue(() => { if (e.IsLoaded) build(); });
+        };
+    }
+
     public static FontFamily Font(string key) => (FontFamily)Res(key);
     public static Style Style(string key) => (Style)Res(key);
 

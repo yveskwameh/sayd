@@ -20,7 +20,7 @@ internal sealed class ProgressPage : UserControl
         Content = scroll;
         Loaded += (_, _) => { Build(); Store.Changed += Rebuild; };
         Unloaded += (_, _) => Store.Changed -= Rebuild;
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);

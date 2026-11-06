@@ -28,7 +28,7 @@ internal sealed class HomePage : UserControl
         Content = scroll;
         Loaded += (_, _) => { Build(); Store.Changed += Rebuild; App.Shared.Changed += OnApp; };
         Unloaded += (_, _) => { Store.Changed -= Rebuild; App.Shared.Changed -= OnApp; };
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);

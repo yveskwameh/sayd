@@ -23,7 +23,7 @@ internal sealed class DictionaryPage : UserControl
         Content = root;
         Loaded += (_, _) => { Build(); Store.Changed += Refresh; };
         Unloaded += (_, _) => Store.Changed -= Refresh;
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
@@ -66,7 +66,7 @@ internal sealed class DictionaryPage : UserControl
         root.Children.Add(fields);
 
         Grid.SetRow(listArea, 2);
-        root.Children.Add(listArea);
+        Ui.Attach(root, listArea);
         PaintList();
     }
 
@@ -124,7 +124,7 @@ internal sealed class DictionaryPage : UserControl
         top.Children.Add(most);
         listArea.Children.Add(top);
 
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid };
+        var scroll = Ui.ScrollAround(grid);
         Grid.SetRow(scroll, 1);
         listArea.Children.Add(scroll);
         PaintGrid();

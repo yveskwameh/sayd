@@ -30,7 +30,7 @@ internal sealed class HistoryPage : UserControl
         Content = root;
         Loaded += (_, _) => { Build(); Store.Changed += Refresh; };
         Unloaded += (_, _) => Store.Changed -= Refresh;
-        ActualThemeChanged += (_, _) => Build();
+        Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
@@ -85,12 +85,11 @@ internal sealed class HistoryPage : UserControl
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.Children.Add(field);
         Grid.SetColumn(filters, 1);
-        top.Children.Add(filters);
+        Ui.Attach(top, filters);
         PaintFilters();
 
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = listPanel };
         listArea.Children.Clear();
-        listArea.Children.Add(scroll);
+        listArea.Children.Add(Ui.ScrollAround(listPanel));
 
         var left = new Grid { RowSpacing = 18, Padding = new Thickness(32, 28, 32, 0) };
         left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -98,13 +97,13 @@ internal sealed class HistoryPage : UserControl
         left.RowDefinitions.Add(new RowDefinition());
         left.Children.Add(head);
         Grid.SetRow(top, 1); left.Children.Add(top);
-        Grid.SetRow(listArea, 2); left.Children.Add(listArea);
+        Grid.SetRow(listArea, 2); Ui.Attach(left, listArea);
         root.Children.Add(left);
 
         var line = new Border { Background = Br("Line") };
         Grid.SetColumn(line, 1); root.Children.Add(line);
         detail.Background = Br("Surface");
-        Grid.SetColumn(detail, 2); root.Children.Add(detail);
+        Grid.SetColumn(detail, 2); Ui.Attach(root, detail);
 
         PaintList();
         PaintDetail();
