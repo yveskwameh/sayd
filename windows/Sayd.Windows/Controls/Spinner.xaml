@@ -1,0 +1,10 @@
+<UserControl
+    x:Class="Sayd.Spinner"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- AccountViews.swift Spinner: a 2 pt round-capped arc (70% of the circle, trim 0.15 to 0.85) that turns once every 0.8 s, linear. -->
+    <Grid x:Name="Root" Width="16" Height="16">
+        <Ellipse x:Name="Arc" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="15.4,6.6" StrokeDashOffset="-3.3"
+                 Stroke="{ThemeResource Muted}"/>
+    </Grid>
+</UserControl>

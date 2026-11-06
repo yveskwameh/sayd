@@ -82,6 +82,8 @@ public sealed partial class MainWindow : Window
         finally { VerifyButton.IsEnabled = true; }
     }
 
+    private void OnGallery(object sender, RoutedEventArgs e) => new GalleryWindow().Activate();
+
     private void OnUseLastKey(object sender, RoutedEventArgs e) => App.Shared.UseLastKey();
 
     private async void OnSignOut(object sender, RoutedEventArgs e)

@@ -1,0 +1,214 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The Evergreen palette from design-spec/tokens.json (Theme.swift). Use {ThemeResource Name} so light and dark switch live. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+                <SolidColorBrush x:Key="Bg" Color="#F7FAF7"/>
+                <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+                <SolidColorBrush x:Key="Sunken" Color="#EDF3EE"/>
+                <SolidColorBrush x:Key="Line" Color="#DFE8E1"/>
+                <SolidColorBrush x:Key="Ink" Color="#0F1A14"/>
+                <SolidColorBrush x:Key="Muted" Color="#4F5F56"/>
+                <SolidColorBrush x:Key="Accent" Color="#14804A"/>
+                <SolidColorBrush x:Key="AccentSoft" Color="#DDF3E5"/>
+                <SolidColorBrush x:Key="AccentText" Color="#126B3E"/>
+                <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+                <SolidColorBrush x:Key="Hero" Color="#0F3D25"/>
+                <SolidColorBrush x:Key="Fire" Color="#EA580C"/>
+                <SolidColorBrush x:Key="Gold" Color="#B7791F"/>
+                <SolidColorBrush x:Key="GoldSoft" Color="#FBF1DC"/>
+                <SolidColorBrush x:Key="Record" Color="#E5484D"/>
+                <SolidColorBrush x:Key="WarnText" Color="#B42318"/>
+                <SolidColorBrush x:Key="WarnBg" Color="#FDECEA"/>
+                <SolidColorBrush x:Key="Pill" Color="#FFFFFF"/>
+                <SolidColorBrush x:Key="PillLine" Color="#DFE8E1"/>
+                <SolidColorBrush x:Key="PillSunken" Color="#EDF3EE"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+                <SolidColorBrush x:Key="Bg" Color="#09100C"/>
+                <SolidColorBrush x:Key="Surface" Color="#101913"/>
+                <SolidColorBrush x:Key="Sunken" Color="#16231A"/>
+                <SolidColorBrush x:Key="Line" Color="#223127"/>
+                <SolidColorBrush x:Key="Ink" Color="#EEF6F0"/>
+                <SolidColorBrush x:Key="Muted" Color="#9DB1A4"/>
+                <SolidColorBrush x:Key="Accent" Color="#4ADE80"/>
+                <SolidColorBrush x:Key="AccentSoft" Color="#13301F"/>
+                <SolidColorBrush x:Key="AccentText" Color="#6EE7A0"/>
+                <SolidColorBrush x:Key="OnAccent" Color="#08130C"/>
+                <SolidColorBrush x:Key="Hero" Color="#14532D"/>
+                <SolidColorBrush x:Key="Fire" Color="#FB923C"/>
+                <SolidColorBrush x:Key="Gold" Color="#FACC15"/>
+                <SolidColorBrush x:Key="GoldSoft" Color="#33290A"/>
+                <SolidColorBrush x:Key="Record" Color="#FF6369"/>
+                <SolidColorBrush x:Key="WarnText" Color="#FF8A80"/>
+                <SolidColorBrush x:Key="WarnBg" Color="#3A1714"/>
+                <SolidColorBrush x:Key="Pill" Color="#16231A"/>
+                <SolidColorBrush x:Key="PillLine" Color="#2A3B30"/>
+                <SolidColorBrush x:Key="PillSunken" Color="#22322A"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <FontFamily x:Key="Geist">ms-appx:///Assets/Fonts/Geist-Regular.ttf#Geist</FontFamily>
+    <FontFamily x:Key="GeistMedium">ms-appx:///Assets/Fonts/Geist-Medium.ttf#Geist Medium</FontFamily>
+    <FontFamily x:Key="GeistSemiBold">ms-appx:///Assets/Fonts/Geist-SemiBold.ttf#Geist SemiBold</FontFamily>
+    <FontFamily x:Key="GeistBold">ms-appx:///Assets/Fonts/Geist-Bold.ttf#Geist</FontFamily>
+    <FontFamily x:Key="GeistSerif">ms-appx:///Assets/Fonts/GeistSerif-Regular.ttf#Geist Serif</FontFamily>
+
+    <!-- SectionLabel: capitals, Geist 11 semibold, tracking 0.6 pt (about 55 thousandths of an em). -->
+    <Style x:Key="SectionLabel" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource GeistSemiBold}"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="CharacterSpacing" Value="55"/>
+        <Setter Property="Foreground" Value="{ThemeResource Muted}"/>
+    </Style>
+
+    <!-- Buttons. No Windows hover or pressed colours: the Springy motion (Controls/Motion.cs) gives the feel, like the Mac. -->
+    <Style x:Key="PrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{ThemeResource Accent}"/>
+        <Setter Property="Foreground" Value="{ThemeResource OnAccent}"/>
+        <Setter Property="FontFamily" Value="{StaticResource GeistSemiBold}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="ShadowHost"/>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SecondaryButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="FontFamily" Value="{StaticResource GeistSemiBold}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="ShadowHost"/>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- BigButton (sign-in): 48 tall, radius 12, Geist 15 semibold. Green, or white with a hairline. -->
+    <Style x:Key="BigGreenButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Height" Value="48"/>
+        <Setter Property="Padding" Value="20,0"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="ShadowHost"/>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="BigWhiteButton" TargetType="Button" BasedOn="{StaticResource BigGreenButton}">
+        <Setter Property="Background" Value="{ThemeResource Surface}"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="ShadowHost"/>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A plain pressable (PointerButtonStyle): no chrome, only the press squeeze. -->
+    <Style x:Key="PlainButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- SaydFieldStyle: 34 tall, radius 9, bg fill, line border; 2 pt accent border when focused (Controls/Motion.cs animates it). -->
+    <Style x:Key="SaydField" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{StaticResource Geist}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="Background" Value="{ThemeResource Bg}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="9"/>
+                        <Border x:Name="FocusRing" BorderBrush="{ThemeResource Accent}" BorderThickness="2" CornerRadius="9" Opacity="0"/>
+                        <TextBlock x:Name="PlaceholderTextContentPresenter" Text="{TemplateBinding PlaceholderText}"
+                                   Foreground="{ThemeResource Muted}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                                   Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <ScrollViewer x:Name="ContentElement" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                      HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled" ZoomMode="Disabled"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" IsTabStop="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- Card: surface fill, radius 16, 1 pt line border, padding 18, hover lift (Components.swift Card). -->
+    <Style x:Key="Card" TargetType="ContentControl">
+        <Setter Property="Padding" Value="18"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border x:Name="ShadowHost"/>
+                        <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

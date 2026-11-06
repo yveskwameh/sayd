@@ -1,0 +1,11 @@
+<UserControl
+    x:Class="Sayd.SaydSwitch"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Controls.swift SaydSwitch: capsule 40 x 24, accent when on, line when off; white knob 20 x 20 (24 wide while pressed), 2 pt inset, shadow black 18% r2 y1; spring(0.32, 0.35). -->
+    <Grid x:Name="Root" Width="40" Height="24" Background="Transparent">
+        <Border x:Name="TrackOff" CornerRadius="12" Background="{ThemeResource Line}"/>
+        <Border x:Name="TrackOn" CornerRadius="12" Background="{ThemeResource Accent}" Opacity="0"/>
+        <Border x:Name="Knob" Width="20" Height="20" CornerRadius="10" Background="White" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+    </Grid>
+</UserControl>

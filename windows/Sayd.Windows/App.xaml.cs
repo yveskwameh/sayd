@@ -80,9 +80,12 @@ public partial class App : Application
         var menu = new MenuFlyout();
         var open = new MenuFlyoutItem { Text = "Open Sayd" };
         open.Command = new RelayCommand(OpenWindow);
+        var gallery = new MenuFlyoutItem { Text = "Component gallery" };
+        gallery.Command = new RelayCommand(() => new GalleryWindow().Activate());
         var quit = new MenuFlyoutItem { Text = "Quit Sayd" };
         quit.Command = new RelayCommand(Quit);
         menu.Items.Add(open);
+        menu.Items.Add(gallery);
         menu.Items.Add(quit);
 
         tray = new TaskbarIcon

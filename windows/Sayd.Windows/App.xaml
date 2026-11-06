@@ -4,18 +4,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Evergreen palette, light values (tokens.json). Dark comes with the theme step. -->
-            <SolidColorBrush x:Key="Bg" Color="#F7FAF7"/>
-            <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
-            <SolidColorBrush x:Key="Line" Color="#DFE8E1"/>
-            <SolidColorBrush x:Key="Ink" Color="#0F1A14"/>
-            <SolidColorBrush x:Key="Muted" Color="#4F5F56"/>
-            <SolidColorBrush x:Key="Accent" Color="#14804A"/>
-            <SolidColorBrush x:Key="AccentSoft" Color="#DDF3E5"/>
-            <SolidColorBrush x:Key="AccentText" Color="#126B3E"/>
-            <FontFamily x:Key="Geist">ms-appx:///Assets/Fonts/Geist-Regular.ttf#Geist</FontFamily>
-            <FontFamily x:Key="GeistSemiBold">ms-appx:///Assets/Fonts/Geist-SemiBold.ttf#Geist SemiBold</FontFamily>
-            <FontFamily x:Key="GeistSerif">ms-appx:///Assets/Fonts/GeistSerif-Regular.ttf#Geist Serif</FontFamily>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
+                <ResourceDictionary Source="ms-appx:///Theme/Sayd.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

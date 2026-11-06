@@ -1,0 +1,14 @@
+<Window
+    x:Class="Sayd.GalleryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Sayd"
+    Title="Sayd components">
+    <ScrollViewer>
+        <Grid ColumnSpacing="0">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <local:GallerySet Grid.Column="0" RequestedTheme="Light" Title="Light"/>
+            <local:GallerySet Grid.Column="1" RequestedTheme="Dark" Title="Dark"/>
+        </Grid>
+    </ScrollViewer>
+</Window>

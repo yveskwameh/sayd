@@ -1,0 +1,60 @@
+<UserControl
+    x:Class="Sayd.GallerySet"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Sayd">
+    <!-- One copy of every shared component, shown once in light and once in dark by GalleryWindow. -->
+    <Grid Background="{ThemeResource Bg}" Padding="28">
+        <StackPanel x:Name="Stack" Spacing="18">
+            <TextBlock x:Name="Heading" FontFamily="{StaticResource GeistSerif}" FontSize="30" Foreground="{ThemeResource Ink}" Text="Components"/>
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="BUTTONS"/>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Style="{StaticResource PrimaryButton}" local:Motion.Lift="True" Content="Upgrade to Pro"/>
+                <Button Style="{StaticResource SecondaryButton}" local:Motion.Lift="True" Content="Cancel"/>
+            </StackPanel>
+            <Button Style="{StaticResource BigWhiteButton}" local:Motion.Lift="True" Width="420" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Image Source="ms-appx:///Assets/Brand/logo-google.svg" Width="18" Height="18"/>
+                    <TextBlock Text="Continue with Google" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource BigWhiteButton}" local:Motion.Lift="True" Width="420" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <local:HugeIcon Icon="hi-mail" Size="18" VerticalAlignment="Center"/>
+                    <TextBlock Text="Continue with email" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource BigGreenButton}" local:Motion.Lift="True" Width="420" HorizontalAlignment="Left" Content="Send code"/>
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="FIELD, SWITCH, BADGES"/>
+            <TextBox Style="{StaticResource SaydField}" local:Motion.Field="True" PlaceholderText="you@example.com" Width="320" HorizontalAlignment="Left"/>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <local:SaydSwitch IsOn="True" VerticalAlignment="Center"/>
+                <local:SaydSwitch VerticalAlignment="Center"/>
+                <local:ProBadge VerticalAlignment="Center"/>
+                <local:ProBadge Large="True" VerticalAlignment="Center"/>
+                <local:Pill Icon="hi-fire" Text="12" VerticalAlignment="Center"/>
+                <local:Spinner VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="CARD (HOVER IT)"/>
+            <ContentControl Style="{StaticResource Card}" local:Motion.HoverLift="True" Width="420" HorizontalAlignment="Left">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Your week in brief" FontFamily="{StaticResource GeistSemiBold}" FontSize="14" Foreground="{ThemeResource Ink}"/>
+                    <TextBlock Text="A card hugs its content and lifts a little under the pointer." FontFamily="{StaticResource Geist}" FontSize="13"
+                               Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </ContentControl>
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="ICONS"/>
+            <ItemsControl x:Name="Icons" Foreground="{ThemeResource Ink}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="30" ItemHeight="30" MaximumRowsOrColumns="14"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <local:Toast Text="Copied" HorizontalAlignment="Left"/>
+        </StackPanel>
+    </Grid>
+</UserControl>
