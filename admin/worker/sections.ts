@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { App } from './env'
-import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
+import { priceCol, revenue } from './revenue'
+import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
 import { isLocal } from './auth'
 import { isoWeek, lastWeeks, nowSec } from './time'
@@ -21,18 +22,19 @@ export async function money(c: Context<App>): Promise<Money> {
   const days = [7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30
   const tz = /^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/.test(c.req.query('tzName') ?? '') ? c.req.query('tzName')! : 'UTC'
   const t = nowSec()
-  type Row = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number }
-  const [plans, renewals, ending, polar] = await Promise.all([
+  type Row = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number; price: number | null }
+  const col = await priceCol(c.env.DB)
+  const [plans, renewals, ending, polar, rev] = await Promise.all([
     c.env.DB.prepare(
       `SELECT sum(plan = 'pro' AND coalesce(billing, 'monthly') <> 'yearly') pm, sum(plan = 'pro' AND billing = 'yearly') py,
         sum(plan = 'founder') f, sum(plan = 'free') fr FROM users`,
     ).first<{ pm: number | null; py: number | null; f: number | null; fr: number | null }>(),
     c.env.DB.prepare(
-      `SELECT id, name, email, billing, renews_at at FROM users WHERE plan = 'pro' AND ends_at IS NULL AND renews_at BETWEEN ? AND ? ORDER BY renews_at LIMIT 50`,
+      `SELECT id, name, email, billing, renews_at at, ${col} price FROM users WHERE plan = 'pro' AND ends_at IS NULL AND renews_at BETWEEN ? AND ? ORDER BY renews_at LIMIT 50`,
     )
       .bind(t, t + 30 * DAY)
       .all<Row>(),
-    c.env.DB.prepare(`SELECT id, name, email, billing, ends_at at FROM users WHERE plan = 'pro' AND ends_at IS NOT NULL ORDER BY ends_at LIMIT 50`).all<Row>(),
+    c.env.DB.prepare(`SELECT id, name, email, billing, ends_at at, ${col} price FROM users WHERE plan = 'pro' AND ends_at IS NOT NULL ORDER BY ends_at LIMIT 50`).all<Row>(),
     sample(c)
       ? Promise.resolve({ p: samplePolar(days), e: undefined as string | undefined })
       : c.env.ADMIN_RPC
@@ -41,13 +43,17 @@ export async function money(c: Context<App>): Promise<Money> {
           () => ({ p: null, e: "Couldn't reach Polar through the backend." }),
         )
       : Promise.resolve({ p: null, e: isLocal(c) ? 'Polar is only read on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing.' }),
+    revenue(c.env.DB),
   ])
   const pm = plans?.pm ?? 0
   const py = plans?.py ?? 0
-  const person = (r: Row): PlanPerson => ({ id: r.id, name: r.name, email: r.email, billing: r.billing, at: r.at })
+  const person = (r: Row): PlanPerson => ({
+    id: r.id, name: r.name, email: r.email, billing: r.billing, at: r.at,
+    priceCents: r.price ?? (r.billing === 'yearly' ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly),
+  })
   return {
     days,
-    plans: { proMonthly: pm, proYearly: py, founders: plans?.f ?? 0, free: plans?.fr ?? 0, mrrCents: pm * PRICES.proMonthly + Math.round((py * PRICES.proYearly) / 12) },
+    plans: { proMonthly: pm, proYearly: py, founders: plans?.f ?? 0, free: plans?.fr ?? 0, mrrCents: rev.mrrCents, foundersCents: rev.foundersCents },
     renewals: renewals.results.map(person),
     ending: ending.results.map(person),
     polar: polar.p,
@@ -68,10 +74,11 @@ export async function founders(c: Context<App>): Promise<Founders> {
     .bind(week)
     .all<{ id: string; seat: number | null; name: string; email: string; joined: number; words: number; seen: number | null }>()
   const taken = rows.results.length
+  const rev = await revenue(c.env.DB)
   return {
     taken,
     places: FOUNDING_PLACES,
-    revenueCents: c.get('me').access.includes('money') ? taken * PRICES.founder : null,
+    revenueCents: c.get('me').access.includes('money') ? rev.foundersCents : null,
     founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen })),
   }
 }

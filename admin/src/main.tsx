@@ -5,6 +5,7 @@ import { createRootRoute, createRoute, createRouter, Navigate, RouterProvider } 
 import { useMe } from './me'
 import { Guard, homeFor, More, Shell } from './shell'
 import { MoneyPage } from './screens/Money'
+import { PricingPage } from './screens/Pricing'
 import { UsagePage } from './screens/Usage'
 import { InfrastructurePage } from './screens/Infrastructure'
 import { EmailsPage } from './screens/Emails'
@@ -42,6 +43,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => root, path: '/team', component: () => <Guard owner><TeamPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/money', component: () => <Guard section="money"><MoneyPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/pricing', component: () => <Guard section="money"><PricingPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/usage', component: () => <Guard section="usage"><UsagePage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/infrastructure', component: () => <Guard section="infrastructure"><InfrastructurePage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/emails', component: () => <Guard section="emails"><EmailsPage /></Guard> }),

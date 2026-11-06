@@ -1,4 +1,4 @@
-import type { Me, Money, SentEmail } from '../shared/types'
+import type { Me, Money, PriceChangeResult, SentEmail } from '../shared/types'
 
 export type Env = {
   DB: D1Database
@@ -10,6 +10,7 @@ export type Env = {
     sendInvite(i: { to: string; name: string; inviter: string; password: string; link: string; expiresAt: number }): Promise<boolean>
     money(days: number, timezone: string): Promise<NonNullable<Money['polar']>>
     emails(limit: number, after?: string): Promise<{ emails: SentEmail[]; hasMore: boolean }>
+    setPrice(key: string, cents: number, by: string): Promise<PriceChangeResult | { error: string }>
   }
   ADMIN_EMAILS: string // the owners: full access, sign in with an email code
   BACKEND_URL: string

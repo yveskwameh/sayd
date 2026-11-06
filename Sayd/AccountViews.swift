@@ -967,7 +967,9 @@ struct PlanAccountPane: View {
 
     private var proSubline: String {
         if account.plan == .founder { return "Founding member · Pro for life" }
-        let price = account.billing == .yearly ? Pricing.yearlyText : Pricing.monthlyText
+        // What they actually pay: someone who joined before a price change keeps their price until moved.
+        let paid = account.paidCents.map { "\(Pricing.dollars(cents: $0)) \(account.billing == .yearly ? "a year" : "a month")" }
+        let price = paid ?? (account.billing == .yearly ? Pricing.yearlyText : Pricing.monthlyText)
         if let ends = account.serverEndsAt { return "\(price) · Cancelled, ends \(ends.longDate)" }
         guard let renews = account.renewsOn else { return price }
         return "\(price) · Renews \(renews.longDate)"

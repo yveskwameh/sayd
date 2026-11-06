@@ -1,6 +1,8 @@
 import type { Env } from './env'
 import { FREE_WEEKLY_WORDS, type UserDetail, type UserFilter, type UserRow, type UsersPage } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
+import { priceCol } from './revenue'
+import { LAUNCH_PRICES } from '../shared/types'
 
 type Raw = {
   id: string
@@ -16,12 +18,13 @@ type Raw = {
   words: number
   last_seen: number | null
   welcomed_at?: number | null
+  price_cents: number | null
 }
 
 type Session = { created_at: number; last_used_at: number; expires_at: number; app_version: string | null; device: string | null }
 
-const SELECT = `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
-  u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
+const select = (col: string) => `SELECT u.id, u.name, u.email, u.method, u.plan, u.billing, u.founder_seat, u.created_at,
+  ${col} price_cents, u.renews_at, u.ends_at, u.welcomed_at, coalesce(w.words, 0) words,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) last_seen
   FROM users u LEFT JOIN usage w ON w.user_id = u.id AND w.week = ?1`
 
@@ -39,6 +42,11 @@ const toRow = (r: Raw): UserRow => ({
   endsAt: r.plan === 'pro' ? r.ends_at : null,
   words: r.words,
   lastSeen: r.last_seen,
+  // People from before Sayd kept each price paid the launch prices.
+  priceCents:
+    r.plan === 'founder' ? r.price_cents ?? LAUNCH_PRICES.founder
+    : r.plan === 'pro' ? r.price_cents ?? (r.billing === 'yearly' ? LAUNCH_PRICES.proYearly : LAUNCH_PRICES.proMonthly)
+    : null,
 })
 
 const FILTERS: Record<UserFilter, string> = {
@@ -61,6 +69,7 @@ export async function listUsers(
   if (q) where.push(`(lower(u.name) LIKE ?3 OR u.email LIKE ?3)`)
   const like = `%${q.replace(/[%_]/g, '')}%`
   const sqlWhere = ` WHERE ${where.join(' AND ')}`
+  const SELECT = select(await priceCol(env.DB, 'u.'))
 
   const [rows, total, counts] = await Promise.all([
     env.DB.prepare(`${SELECT}${sqlWhere} ORDER BY u.created_at DESC LIMIT ?4 OFFSET ?5`)
@@ -95,6 +104,7 @@ export async function listUsers(
 export async function getUser(env: Env, id: string): Promise<UserDetail | null> {
   const now = nowSec()
   const weeks = lastWeeks(now, 12)
+  const SELECT = select(await priceCol(env.DB, 'u.'))
   const [user, sessions, usage] = await Promise.all([
     env.DB.prepare(`${SELECT} WHERE u.id = ?2`).bind(isoWeek(now), id).first<Raw>(),
     // app_version and device arrive with migration 0006; before it, fall back to the older columns.

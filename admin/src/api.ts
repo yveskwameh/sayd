@@ -1,4 +1,4 @@
-import type { Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
+import type { Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -43,6 +43,8 @@ export const api = {
     get<UsersPage>('/users', { filter, q, limit: String(limit), offset: String(offset) }),
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
 
+  pricing: () => get<Pricing>('/pricing'),
+  setPrice: (key: PriceKey, cents: number) => send<PriceChangeResult>('POST', '/pricing', { key, cents }),
   money: (days: number) => get<Money>('/money', { days: String(days), tzName: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   founders: () => get<Founders>('/founders'),
   infrastructure: () => get<Infrastructure>('/infrastructure'),

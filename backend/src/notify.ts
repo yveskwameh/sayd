@@ -3,9 +3,10 @@
 // Every send here is best effort: a failed email never breaks a sign-in, a payment or the daily job.
 
 import { needsName } from "./auth";
-import { type Email, founderEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
+import { type Email, founderEmail, priceChangeEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
 import type { Env, User } from "./env";
 import { foundersTaken } from "./polar";
+import { getPrices } from "./prices";
 import { now } from "./util";
 
 /**
@@ -35,9 +36,12 @@ export async function afterPlanChange(env: Env, before: User, outcome: string): 
   const after = await loadUser(env, before.id);
   if (!after) return;
   if (outcome === "founder" && before.plan !== "founder") {
-    await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env))));
+    const prices = await getPrices(env);
+    await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env)), prices.founder));
   } else if (outcome === "pro" && before.plan === "free" && after.plan === "pro" && after.renews_at) {
-    await sendEmail(env, after.email, proStartedEmail(env, after.name, after.billing === "yearly" ? "yearly" : "monthly", after.renews_at));
+    const yearly = after.billing === "yearly";
+    const cents = after.price_cents ?? (await getPrices(env))[yearly ? "pro_yearly" : "pro_monthly"];
+    await sendEmail(env, after.email, proStartedEmail(env, after.name, yearly ? "yearly" : "monthly", after.renews_at, cents));
   } else if (outcome === "free" && before.plan === "pro" && after.plan === "free") {
     await sendEmail(env, after.email, proEndedEmail(env, after.name));
   }
@@ -53,13 +57,14 @@ export async function sendRenewalReminders(env: Env): Promise<number> {
     .bind(t + 5 * 86_400, t + 7 * 86_400)
     .all<User>();
   let sent = 0;
+  const yearlyNow = (await getPrices(env)).pro_yearly;
   for (const user of due.results ?? []) {
     const claimed = await env.DB.prepare(
       "UPDATE users SET renewal_reminded_for = renews_at WHERE id = ? AND (renewal_reminded_for IS NULL OR renewal_reminded_for != renews_at)"
     )
       .bind(user.id)
       .run();
-    if (claimed.meta.changes && user.renews_at && (await sendEmail(env, user.email, renewalSoonEmail(env, user.name, user.renews_at)))) sent++;
+    if (claimed.meta.changes && user.renews_at && (await sendEmail(env, user.email, renewalSoonEmail(env, user.name, user.renews_at, user.price_cents ?? yearlyNow)))) sent++;
   }
   return sent;
 }
@@ -68,13 +73,15 @@ export async function sendRenewalReminders(env: Env): Promise<number> {
 export async function sendTestEmails(env: Env, admin: User): Promise<number> {
   const name = admin.name || "there";
   const renews = now() + 365 * 86_400;
+  const p = await getPrices(env);
   const mails: Email[] = [
     signInEmail(env, "482913", 10),
     welcomeEmail(env, name),
-    proStartedEmail(env, name, "yearly", renews),
-    founderEmail(env, name, 12),
-    renewalSoonEmail(env, name, now() + 7 * 86_400),
+    proStartedEmail(env, name, "yearly", renews, p.pro_yearly),
+    founderEmail(env, name, 12, p.founder),
+    renewalSoonEmail(env, name, now() + 7 * 86_400, p.pro_yearly),
     proEndedEmail(env, name),
+    priceChangeEmail(env, name, "monthly", p.pro_monthly, p.pro_monthly + 200, true, now() + 30 * 86_400),
   ];
   let sent = 0;
   for (const mail of mails) {

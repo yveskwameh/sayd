@@ -4,12 +4,13 @@ import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, s
 import { getTeam, invite, remove, resend, setAccess } from './team'
 import { emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
+import { changePrice, getPricing } from './pricing'
 import { getUser, listUsers } from './users'
 import { nowSec, parseTz, weekStart } from './time'
 import type { UserFilter } from '../shared/types'
 
 // sayd-admin: serves the dashboard (static assets, single-page app) and its API under /api.
-// Phase 1 is read-only: nothing here writes to the database.
+// Phase 1 is read-only, apart from the team and prices (owners only, each change written to admin_audit).
 
 const api = new Hono<App>().basePath('/api')
 
@@ -45,6 +46,9 @@ api.get('/founders', need('founders'), async (c) => c.json(await founders(c)))
 api.get('/infrastructure', need('infrastructure'), async (c) => c.json(await infrastructure(c)))
 api.get('/usage', need('usage'), async (c) => c.json(await usage(c)))
 api.get('/emails', need('emails'), async (c) => c.json(await emails(c)))
+// Pricing: anyone with Money can look; only owners change a price.
+api.get('/pricing', need('money'), async (c) => c.json(await getPricing(c)))
+api.post('/pricing', ownerOnly, changePrice)
 
 api.use('/users', need('users'))
 api.use('/users/*', need('users'))

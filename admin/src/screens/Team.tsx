@@ -13,6 +13,7 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'member.access_changed': (t) => `changed what ${t} can see`,
   'member.removed': (t) => `removed ${t}`,
   'member.password_changed': () => 'chose a new password',
+  'price.changed': (t) => `changed the ${t === 'founder' ? 'founding member' : t === 'pro_yearly' ? 'Pro yearly' : 'Pro monthly'} price`,
 }
 
 function AccessPicker({ value, onChange }: { value: Section[]; onChange: (v: Section[]) => void }) {

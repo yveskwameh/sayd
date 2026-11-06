@@ -3,9 +3,9 @@
 
 export type Plan = 'free' | 'pro' | 'founder'
 
-// Prices in cents. Keep in step with Sayd/Pricing.swift, web/src/data/pricing.ts,
-// backend/src/emails.ts and the Polar products.
-export const PRICES = { proMonthly: 600, proYearly: 5400, founder: 7900 }
+// The launch prices in cents. Today's prices live in the database (Pricing screen); these are only what
+// people paid before Sayd kept each person's price (users.price_cents).
+export const LAUNCH_PRICES = { proMonthly: 600, proYearly: 5400, founder: 7900 }
 export const FOUNDING_PLACES = 500
 export const FREE_WEEKLY_WORDS = 4000
 
@@ -49,6 +49,7 @@ export type UserRow = {
   endsAt: number | null
   words: number
   lastSeen: number | null
+  priceCents: number | null // Pro: what they pay each period; founders: what they paid
 }
 
 export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week'
@@ -121,11 +122,11 @@ export type MoneyPeriod = {
 }
 export type MoneyOrder = { id: string; createdAt: number; email: string; userId: string | null; product: string; netCents: number; totalCents: number; refundedCents: number; status: string; reason: string }
 export type MoneyRefund = { id: string; createdAt: number; amountCents: number; reason: string; status: string; orderId: string }
-export type PlanPerson = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number }
+export type PlanPerson = { id: string; name: string; email: string; billing: 'monthly' | 'yearly' | null; at: number; priceCents: number } // what they pay each period
 
 export type Money = {
   days: number
-  plans: { proMonthly: number; proYearly: number; founders: number; free: number; mrrCents: number }
+  plans: { proMonthly: number; proYearly: number; founders: number; free: number; mrrCents: number; foundersCents: number }
   renewals: PlanPerson[] // Pro renewing in the next 30 days, soonest first
   ending: PlanPerson[] // cancelled Pro, with the day it ends
   polar: null | { periods: MoneyPeriod[]; totals: { revenue: number; netRevenue: number; orders: number; newSubscriptions: number; canceledSubscriptions: number }; orders: MoneyOrder[]; refunds: MoneyRefund[] }
@@ -154,3 +155,19 @@ export type Usage = { weeks: UsageWeek[]; dictationsByDay: { day: string; transc
 
 export type SentEmail = { id: string; to: string; subject: string; createdAt: number; status: string }
 export type Emails = { emails: SentEmail[]; hasMore: boolean; error?: string }
+
+// Pricing: one place for every price (owners change it; people with Money can look).
+export type PriceKey = 'pro_monthly' | 'pro_yearly' | 'founder'
+export const PRICE_NAMES: Record<PriceKey, string> = { pro_monthly: 'Pro monthly', pro_yearly: 'Pro yearly', founder: 'Founding member' }
+export type PriceChange = { id: number; key: PriceKey; fromCents: number; toCents: number; by: string | null; at: number; subscribers: number; movesAt: number | null }
+export type Pricing = {
+  prices: Record<PriceKey, number> // cents
+  payers: Record<'pro_monthly' | 'pro_yearly', number> // Pro members who will renew, per billing
+  founders: number
+  updated: Partial<Record<PriceKey, { at: number | null; by: string | null }>>
+  pending: { key: PriceKey; toCents: number; dueAt: number; people: number }[] // moves still to happen
+  history: PriceChange[]
+  canEdit: boolean // owners only
+  noticeDays: number
+}
+export type PriceChangeResult = { key: PriceKey; fromCents: number; toCents: number; subscribers: number; movesAt: number | null; websiteRebuilding: boolean }

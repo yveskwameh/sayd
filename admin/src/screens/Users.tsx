@@ -233,5 +233,5 @@ function Pager({ page, pages, total, shown, busy, goTo }: { page: number; pages:
 
 const skeletonRows: UserRow[] = Array.from({ length: 8 }, (_, i) => ({
   id: `sk${i}`, name: 'Loading name', email: 'loading@example.com', method: '', plan: 'free', billing: null, founderSeat: null,
-  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null,
+  createdAt: 0, renewsAt: null, endsAt: null, words: 0, lastSeen: null, priceCents: null,
 }))

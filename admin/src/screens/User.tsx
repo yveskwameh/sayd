@@ -5,7 +5,7 @@ import { api } from '../api'
 import { Bars } from '../ui/charts'
 import { Icon } from '../ui/icons'
 import { ago, dayYear, initials, money, n, plural } from '../ui/format'
-import { FREE_WEEKLY_WORDS, PRICES, type UserDetail } from '../../shared/types'
+import { FREE_WEEKLY_WORDS, type UserDetail } from '../../shared/types'
 import { METHOD, PlanPill } from './Users'
 import { macName } from '../ui/macs'
 
@@ -38,7 +38,7 @@ function Field({ label, children, faint }: { label: string; children: React.Reac
 
 function planFields(u: UserDetail) {
   if (u.plan === 'pro') {
-    const price = u.billing === 'yearly' ? PRICES.proYearly : PRICES.proMonthly
+    const price = u.priceCents ?? 0
     return (
       <>
         <Field label="Plan">Pro, {u.billing === 'yearly' ? 'yearly' : 'monthly'}</Field>
@@ -54,7 +54,7 @@ function planFields(u: UserDetail) {
       <>
         <Field label="Plan">Founding member, Pro for life</Field>
         <Field label="Founding place">{u.founderSeat ? `No. ${u.founderSeat}` : 'No seat number'}</Field>
-        <Field label="Paid">{money(PRICES.founder)} once</Field>
+        <Field label="Paid">{money(u.priceCents ?? 0)} once</Field>
       </>
     )
   return (

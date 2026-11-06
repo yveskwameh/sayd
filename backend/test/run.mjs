@@ -203,6 +203,11 @@ check("Polar: wrong secret refused", (await call("POST", "/v1/polar/webhook", { 
 const paid = await polarSend(subActive);
 check("Polar: signed subscription makes the user Pro", paid.status === 200 && paid.json?.outcome === "pro", JSON.stringify(paid.json));
 const afterPay = await call("GET", "/v1/me", { token });
+{
+  const r = await polarSend({ type: "subscription.updated", data: { ...subActive.data, amount: 600 } });
+  const plan = (await call("GET", "/v1/me", { token })).json?.plan;
+  check("Polar: what a Pro member pays is kept", r.status === 200 && plan?.priceCents === 600, JSON.stringify(plan));
+}
 check("Pro shows billing and renewal date", afterPay.json?.plan?.plan === "pro" && afterPay.json?.plan?.billing === "monthly" && afterPay.json?.plan?.renewsAt === 1796378400, JSON.stringify(afterPay.json?.plan));
 // Cancelled in the portal: still Pro until the end of the period, with the end date and no renewal date.
 await polarSend({ type: "subscription.canceled", data: { ...subActive.data, cancel_at_period_end: true, ends_at: "2026-12-04T10:00:00Z" } });
@@ -287,6 +292,19 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
       sqlRows(`SELECT COUNT(*) AS n FROM sessions WHERE user_id = '${id}'`)[0]?.n === 0 &&
       sqlRows(`SELECT COUNT(*) AS n FROM usage WHERE user_id = '${id}'`)[0]?.n === 0
   );
+}
+
+// Prices: one place, read by the website and the app
+{
+  const r = await call("GET", "/v1/prices");
+  check("prices are public and in cents", r.status === 200 && r.json?.proMonthly === 600 && r.json?.proYearly === 5400 && r.json?.founder === 7900 && r.json?.currency === "usd", JSON.stringify(r.json));
+  // A price move for someone who has since cancelled is closed by the daily job without touching Polar.
+  sql(`DELETE FROM price_moves WHERE subscription_id = 'sub_gone'`);
+  sql(`INSERT INTO price_moves (subscription_id, user_id, key, from_cents, to_cents, change_id, notified_at, due_at) VALUES ('sub_gone', '${userId}', 'pro_monthly', 600, 800, 1, 1, 1)`);
+  await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const row = sqlRows(`SELECT done_at FROM price_moves WHERE subscription_id = 'sub_gone'`)[0];
+  check("daily job skips price moves for people who stopped paying", row && row.done_at > 0, JSON.stringify(row));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

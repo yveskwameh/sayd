@@ -1,7 +1,7 @@
--- Copy of the live D1 schema (backend/migrations 0001 to 0005), for local work only.
+-- Copy of the live D1 schema (backend/migrations 0001 to 0008), for local work only.
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', method TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free', billing TEXT, renews_at INTEGER, subscription_id TEXT, created_at INTEGER NOT NULL,
-  welcomed_at INTEGER, renewal_reminded_for INTEGER, ends_at INTEGER, founder_seat INTEGER);
+  welcomed_at INTEGER, renewal_reminded_for INTEGER, ends_at INTEGER, founder_seat INTEGER, price_cents INTEGER);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
@@ -54,3 +54,44 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS admin_audit_time ON admin_audit(created_at);
+
+-- Prices in one place (Yves, 6 Nov 2026). The admin dashboard changes a price here and on Polar together;
+-- the website, the Mac app and the emails read it from /v1/prices or this table.
+
+CREATE TABLE IF NOT EXISTS prices (
+  key TEXT PRIMARY KEY,          -- pro_monthly, pro_yearly, founder
+  cents INTEGER NOT NULL,        -- US cents, what Polar charges before tax
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT                -- the admin's email
+);
+INSERT OR IGNORE INTO prices (key, cents, updated_at) VALUES ('pro_monthly', 600, 0), ('pro_yearly', 5400, 0), ('founder', 7900, 0);
+
+-- Every price change, for the dashboard's history.
+CREATE TABLE IF NOT EXISTS price_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL,
+  from_cents INTEGER NOT NULL,
+  to_cents INTEGER NOT NULL,
+  by TEXT,
+  created_at INTEGER NOT NULL,
+  subscribers INTEGER NOT NULL DEFAULT 0,   -- people already paying who were told and will be moved
+  moves_at INTEGER                          -- when they move (30 days later for a rise, straight away for a drop)
+);
+
+-- People already paying who move to a new Pro price. Terms promise 30 days' notice before a rise applies,
+-- so they get an email now and the daily job moves them once due_at passes (from their next renewal).
+CREATE TABLE IF NOT EXISTS price_moves (
+  subscription_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  from_cents INTEGER,
+  to_cents INTEGER NOT NULL,
+  change_id INTEGER NOT NULL,
+  notified_at INTEGER,
+  due_at INTEGER NOT NULL,
+  done_at INTEGER,
+  tries INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS price_moves_due ON price_moves (done_at, due_at);
+
+-- What each Pro member actually pays, from Polar's subscription events (old prices stay until they're moved).

@@ -157,6 +157,8 @@ export type PolarEvent = {
     current_period_end?: string | null;
     cancel_at_period_end?: boolean;
     ends_at?: string | null;
+    amount?: number | null;           // subscriptions: what this person pays each period, in cents
+    net_amount?: number | null;       // orders: paid after discounts, before tax, in cents
     metadata?: { user_id?: string } | null;
     customer?: { external_id?: string | null; email?: string | null } | null;
   };
@@ -185,8 +187,9 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
     // The founding place number is given once, in order of purchase, and kept if the webhook comes again.
     await env.DB.prepare(
       `UPDATE users SET plan = 'founder', billing = NULL, renews_at = NULL, ends_at = NULL,
-       founder_seat = COALESCE(founder_seat, (SELECT COUNT(*) FROM users WHERE plan = 'founder' AND id != ?1) + 1) WHERE id = ?1`
-    ).bind(userId).run();
+       founder_seat = COALESCE(founder_seat, (SELECT COUNT(*) FROM users WHERE plan = 'founder' AND id != ?1) + 1),
+       price_cents = COALESCE(?2, price_cents) WHERE id = ?1`
+    ).bind(userId, typeof d.net_amount === "number" ? d.net_amount : null).run();
     return "founder";
   }
 
@@ -219,9 +222,9 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
       // A founding member keeps "founder" even if they also subscribe.
       await env.DB.prepare(
         `UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'pro' END,
-         billing = ?, renews_at = ?, ends_at = ?, subscription_id = ? WHERE id = ?`
+         billing = ?, renews_at = ?, ends_at = ?, subscription_id = ?, price_cents = COALESCE(?, price_cents) WHERE id = ?`
       )
-        .bind(billing, renews, ends, d.id, userId)
+        .bind(billing, renews, ends, d.id, typeof d.amount === "number" ? d.amount : null, userId)
         .run();
       return "pro";
     }

@@ -10,6 +10,7 @@ import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
 import { moneyData, recentEmails } from "./admin";
+import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, type PriceKey } from "./prices";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -98,6 +99,13 @@ app.delete("/v1/me", requireUser, async (c) => {
 
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
 
+// Today's prices, in US cents, for the website and the Mac app. Changed only from the admin dashboard.
+app.get("/v1/prices", async (c) => {
+  c.header("cache-control", "public, max-age=60");
+  c.header("access-control-allow-origin", "*");
+  return c.json(await publicPrices(c.env));
+});
+
 
 /** True for the accounts listed in ADMIN_EMAILS (wrangler.toml). */
 function isAdmin(env: Env, user: User): boolean {
@@ -111,7 +119,7 @@ async function account(env: Env, user: User) {
     needsName: needsName(user),
     // Only admins can open the app's developer options; the app hides them for everyone else.
     isAdmin: isAdmin(env, user),
-    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null, founderSeat: user.plan === "founder" ? user.founder_seat ?? null : null },
+    plan: { plan: user.plan, billing: user.billing, renewsAt: user.renews_at, endsAt: user.ends_at ?? null, priceCents: user.plan === "pro" ? user.price_cents ?? null : null, founderSeat: user.plan === "founder" ? user.founder_seat ?? null : null },
     usage: await usageFor(env, user),
   };
 }
@@ -210,7 +218,7 @@ app.post("/v1/admin/test-emails", requireUser, async (c) => {
   if (!isAdmin(c.env, user)) return c.json({ error: "not_admin", message: "Only Sayd's admins can send test emails." }, 403);
   if (!c.env.RESEND_API_KEY) return c.json({ error: "email_not_set_up", message: "Emails aren't set up on the server." }, 503);
   const sent = await sendTestEmails(c.env, user);
-  return c.json({ sent, total: 6 });
+  return c.json({ sent, total: 7 });
 });
 
 // MARK: Payments
@@ -248,6 +256,19 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
   async emails(limit: number, after?: string) {
     return recentEmails(this.env, limit, after);
   }
+  async pricing() {
+    return pricingOverview(this.env);
+  }
+  /** Changes a price on Polar and everywhere Sayd shows it. Returns { error } instead of throwing for a refused change. */
+  async setPrice(key: string, cents: number, by: string) {
+    try {
+      return await setPrice(this.env, key as PriceKey, cents, by, (p) => this.ctx.waitUntil(p));
+    } catch (e) {
+      if (e instanceof PriceError) return { error: e.message };
+      if (e instanceof AuthError) return { error: "Polar didn't accept the change, so nothing was changed. Try again in a moment." };
+      throw e;
+    }
+  }
 }
 
 /** The earlier name of the same entrypoint, kept so an older admin deploy keeps working. */
@@ -259,6 +280,8 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
+    // People told about a new Pro price 30 days ago move to it from their next renewal.
+    ctx.waitUntil(applyPriceMoves(env));
     // A snapshot of users and plans for the admin dashboard's history, and old AI call counts trimmed.
     ctx.waitUntil(dailySnapshot(env).then(() => trimStats(env)));
   },

@@ -15,6 +15,7 @@ export type Env = {
   RESEND_API_KEY?: string;           // sends the 6-digit sign-in emails
   POLAR_WEBHOOK_SECRET?: string;     // from Polar, Settings > Webhooks > Sayd backend
   POLAR_ACCESS_TOKEN?: string;       // from Polar, Settings > Developers (organization access token)
+  WEB_DEPLOY_HOOK?: string;          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
@@ -52,6 +53,7 @@ export type User = {
   created_at: number;
   subscription_id?: string | null;   // the Polar subscription, for Pro
   founder_seat?: number | null;      // founding members: their place, 1 to 500, in order of purchase
+  price_cents?: number | null;       // Pro: what they pay each period; founders: what they paid once (from Polar)
 };
 
 export type Variables = { user: User; tokenHash: string };

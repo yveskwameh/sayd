@@ -1,5 +1,6 @@
 import type { Env } from './env'
-import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, PRICES, type Capacity, type Overview } from '../shared/types'
+import { revenue } from './revenue'
+import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, type Capacity, type Overview } from '../shared/types'
 import { DAY, dayStart, isoWeek, nowSec, weekStart } from './time'
 import { checkServices } from './services'
 
@@ -46,6 +47,7 @@ export async function getOverview(env: Env, name: string, tz: number, local = fa
   const lastSeenByDay = Array(daysThisWeek).fill(0)
   for (const r of seenByDay.results) if (r.d >= 0 && r.d < daysThisWeek) lastSeenByDay[r.d] = r.n
 
+  const rev = await revenue(env.DB)
   let proMonthly = 0, proYearly = 0, founders = 0, free = 0, cancelling = 0
   for (const r of plans.results) {
     if (r.plan === 'pro') {
@@ -64,13 +66,13 @@ export async function getOverview(env: Env, name: string, tz: number, local = fa
       joinedByDay,
     },
     money: {
-      mrrCents: proMonthly * PRICES.proMonthly + Math.round((proYearly * PRICES.proYearly) / 12),
+      mrrCents: rev.mrrCents,
       pro: proMonthly + proYearly,
       proMonthly,
       proYearly,
       cancelling,
     },
-    founders: { taken: founders, places: FOUNDING_PLACES, revenueCents: founders * PRICES.founder },
+    founders: { taken: founders, places: FOUNDING_PLACES, revenueCents: rev.foundersCents },
     limit: { hit: limit?.n ?? 0, free },
     active: { week: active?.n ?? 0, lastSeenByDay },
     cloudWords: { week: words?.n ?? 0 },

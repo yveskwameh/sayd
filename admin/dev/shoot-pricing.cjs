@@ -1,0 +1,28 @@
+// Pricing screen: the change flow (edit, review, saved) on localhost, then every size in light and dark.
+const { chromium } = require('playwright')
+const BASE = process.env.BASE || 'http://localhost:5180'
+;(async () => {
+  const b = await chromium.launch()
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })
+  const errs = []
+  p.on('pageerror', (e) => errs.push(e.message))
+  await p.goto(BASE + '/pricing', { waitUntil: 'networkidle' })
+  await p.waitForTimeout(500)
+  const card = p.locator('.price-card').first()
+  await card.getByRole('button', { name: 'Change price' }).click()
+  await card.locator('input').fill('8')
+  await p.screenshot({ path: `${__dirname}/shots/pricing-1-edit.png` })
+  await card.getByRole('button', { name: 'Review change' }).click()
+  await p.waitForTimeout(200)
+  await p.screenshot({ path: `${__dirname}/shots/pricing-2-review.png` })
+  await card.getByRole('button', { name: /Yes, change/ }).click()
+  await p.waitForTimeout(800)
+  await p.screenshot({ path: `${__dirname}/shots/pricing-3-done.png` })
+  const yearly = p.locator('.price-card').nth(1)
+  await yearly.getByRole('button', { name: 'Change price' }).click()
+  await yearly.locator('input').fill('100')
+  await p.waitForTimeout(200)
+  await p.screenshot({ path: `${__dirname}/shots/pricing-4-yearly-warn.png` })
+  console.log(errs.length ? errs : 'flow ok')
+  await b.close()
+})()

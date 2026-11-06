@@ -72,6 +72,8 @@ final class Account: ObservableObject {
     @Published private(set) var serverEndsAt: Date?
     /// Founding members: their place, 1 to 500 (from the server).
     @Published private(set) var founderSeat: Int?
+    /// Pro: what this person pays each period, in cents (an earlier price stays until they're moved to a new one).
+    @Published private(set) var paidCents: Int?
     /// An email sign-up still has to give their name (shown once, right after the code).
     @Published private(set) var needsName = UserDefaults.standard.bool(forKey: "account.needsName")
     /// Sayd's admins only, as the server says. Developer options can't be opened without it.
@@ -215,6 +217,7 @@ final class Account: ObservableObject {
         serverRenewsAt = nil
         serverEndsAt = nil
         founderSeat = nil
+        paidCents = nil
         setNeedsName(false)
         setAdmin(false)
         defaults.removeObject(forKey: "account.user")
@@ -234,6 +237,8 @@ final class Account: ObservableObject {
     /// Fetches the plan and this week's words. Called at launch and whenever the window opens.
     func refresh() async {
         lastRefresh = Date()
+        // Today's prices, changed from the admin dashboard; the plan screens redraw if they moved.
+        if await Pricing.refresh() { objectWillChange.send() }
         guard SaydAPI.token != nil else {
             // Signed in from before the backend existed (no session): ask for a real sign-in.
             if user != nil { signOut() }
@@ -261,6 +266,7 @@ final class Account: ObservableObject {
         serverRenewsAt = reply.plan.renewsAt.map { Date(timeIntervalSince1970: $0) }
         serverEndsAt = reply.plan.endsAt.map { Date(timeIntervalSince1970: $0) }
         founderSeat = reply.plan.founderSeat
+        paidCents = reply.plan.priceCents
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         syncUsage(reply.usage)

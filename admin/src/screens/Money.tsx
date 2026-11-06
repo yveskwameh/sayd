@@ -5,7 +5,7 @@ import { api } from '../api'
 import { useMe, can } from '../me'
 import { Bars, Spark } from '../ui/charts'
 import { day, money, n, plural } from '../ui/format'
-import { PRICES, type MoneyOrder, type PlanPerson } from '../../shared/types'
+import { type MoneyOrder, type PlanPerson } from '../../shared/types'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   paid: { label: 'Paid', cls: 'pro' },
@@ -50,7 +50,7 @@ function PeopleList({ title, empty, people, verb }: { title: string; empty: stri
         <div key={p.id} className="lrow">
           <Person id={p.id} name={p.name} email={p.email} />
           <div style={{ marginLeft: 'auto', textAlign: 'right', flex: 'none' }}>
-            <div className="num" style={{ fontWeight: 600 }}>{money(p.billing === 'yearly' ? PRICES.proYearly : PRICES.proMonthly)}</div>
+            <div className="num" style={{ fontWeight: 600 }}>{money(p.priceCents)}</div>
             <div className="sub">{verb} {day(p.at)}</div>
           </div>
         </div>
@@ -159,8 +159,8 @@ export function MoneyPage() {
 
         <div className="card">
           <div className="lbl">Founders</div>
-          <div className={`big${sk}`} style={{ margin: '8px 0 4px' }}>{d ? money(d.plans.founders * PRICES.founder) : '–'}</div>
-          <div className="sub">{d ? `${plural(d.plans.founders, 'founding place')} at ${money(PRICES.founder)}` : ''}</div>
+          <div className={`big${sk}`} style={{ margin: '8px 0 4px' }}>{d ? money(d.plans.foundersCents) : '–'}</div>
+          <div className="sub">{d ? `${plural(d.plans.founders, 'founding place')} sold` : ''}</div>
         </div>
 
         <div className="card">

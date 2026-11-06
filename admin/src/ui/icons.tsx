@@ -23,6 +23,8 @@ import {
   Delete02Icon,
   MailSend01Icon,
   UserSettings01Icon,
+  Tag01Icon,
+  Clock01Icon,
 } from '@hugeicons/core-free-icons'
 
 // Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
@@ -50,6 +52,8 @@ const ICONS = {
   copy: Copy01Icon,
   trash: Delete02Icon,
   send: MailSend01Icon,
+  tag: Tag01Icon,
+  clock: Clock01Icon,
 }
 
 export type IconName = keyof typeof ICONS

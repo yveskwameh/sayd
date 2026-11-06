@@ -6,6 +6,7 @@
 // Images and fonts are served by this Worker from public/email (see wrangler.toml [assets]).
 
 import type { Env } from "./env";
+import { dollars } from "./util";
 
 export type Email = { subject: string; html: string; text: string };
 
@@ -195,9 +196,9 @@ export function welcomeEmail(env: Env, name: string): Email {
 }
 
 /** Sent when a Pro subscription starts (monthly or yearly). Polar sends the receipt itself. */
-export function proStartedEmail(env: Env, name: string, billing: "monthly" | "yearly", renewsAt: number): Email {
+export function proStartedEmail(env: Env, name: string, billing: "monthly" | "yearly", renewsAt: number, cents: number): Email {
   const f = first(name);
-  const price = billing === "yearly" ? "$54 a year" : "$6 a month";
+  const price = `${dollars(cents)} ${billing === "yearly" ? "a year" : "a month"}`;
   return {
     subject: "You're on Sayd Pro",
     html: layout(env, {
@@ -215,8 +216,9 @@ export function proStartedEmail(env: Env, name: string, billing: "monthly" | "ye
 }
 
 /** Sent when someone becomes a founding member. `seat` is their number, 1 to 500. */
-export function founderEmail(env: Env, name: string, seat: number): Email {
+export function founderEmail(env: Env, name: string, seat: number, cents: number): Email {
   const f = first(name);
+  const paid = dollars(cents);
   return {
     subject: `You're Sayd founding member No. ${seat}`,
     html: layout(env, {
@@ -225,29 +227,30 @@ export function founderEmail(env: Env, name: string, seat: number): Email {
       fillers: [["um", -6, 6], ["you know", 6, 8], ["so", -4, 6]],
       art: blocks(["No.", String(seat)], { size: 26 }),
       heading: `Thank you, ${f}`,
-      body: `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time $79, and every new Pro feature comes to you too.<br><br>You're one of the people who made Sayd possible. I won't forget it.`,
+      body: `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.<br><br>You're one of the people who made Sayd possible. I won't forget it.`,
       button: { label: "Open Sayd", url: openUrl(env) },
       note: GUARANTEE,
     }),
-    text: plain([`Thank you, ${f}.`, "", `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time $79, and every new Pro feature comes to you too.`, "", "You're one of the people who made Sayd possible. I won't forget it.", "", GUARANTEE]),
+    text: plain([`Thank you, ${f}.`, "", `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.`, "", "You're one of the people who made Sayd possible. I won't forget it.", "", GUARANTEE]),
   };
 }
 
 /** Sent 7 days before a yearly plan renews. */
-export function renewalSoonEmail(env: Env, name: string, renewsAt: number): Email {
+export function renewalSoonEmail(env: Env, name: string, renewsAt: number, cents: number): Email {
   const f = first(name);
+  const amount = dollars(cents);
   return {
     subject: "Your Sayd Pro year renews in 7 days",
     html: layout(env, {
       title: "Your Sayd Pro year renews soon",
-      preheader: `Renews on ${date(renewsAt)} for $54.`,
+      preheader: `Renews on ${date(renewsAt)} for ${amount}.`,
       fillers: [["er", -6, 6], ["so", 6, 8], ["anyway", -3, 6]],
       art: blocks(["7", "days"], { size: 22 }),
       heading: "Your Pro year renews soon",
-      body: `Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for $54. If you'd like to keep it, there's nothing to do.<br><br>To change or cancel, open Plan and account in Sayd and click Manage billing.`,
+      body: `Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for ${amount}. If you'd like to keep it, there's nothing to do.<br><br>To change or cancel, open Plan and account in Sayd and click Manage billing.`,
       button: { label: "Open Sayd", url: openUrl(env) },
     }),
-    text: plain([`Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for $54. If you'd like to keep it, there's nothing to do.`, "", "To change or cancel, open Plan and account in Sayd and click Manage billing."]),
+    text: plain([`Hi ${f}, Sayd Pro renews on ${date(renewsAt)} for ${amount}. If you'd like to keep it, there's nothing to do.`, "", "To change or cancel, open Plan and account in Sayd and click Manage billing."]),
   };
 }
 
@@ -267,6 +270,61 @@ export function proEndedEmail(env: Env, name: string): Email {
     }),
     text: plain([`You're on Free now, ${f}.`, "", "You still have unlimited private dictation on your Mac and 4,000 cloud words a week. Your history, Dictionary and settings are all still there.", "", "If Sayd missed something you needed, reply and tell me. I read every email."]),
   };
+}
+
+/**
+ * Sent to people already paying when Yves changes their Pro price in the admin dashboard.
+ * A rise applies from their first renewal after `from` (30 days' notice, as the Terms promise); a drop from their next renewal.
+ */
+export function priceChangeEmail(env: Env, name: string, billing: "monthly" | "yearly", fromCents: number, toCents: number, rise: boolean, from: number): Email {
+  const f = first(name);
+  const per = billing === "yearly" ? "a year" : "a month";
+  const was = `${dollars(fromCents)} ${per}`;
+  const will = `${dollars(toCents)} ${per}`;
+  const when = rise ? `from your first renewal on or after ${date(from)}` : "from your next renewal";
+  const subject = rise ? "Your Sayd Pro price is changing" : "Your Sayd Pro price is going down";
+  const lines = rise
+    ? [`Hi ${f}, Sayd Pro will be ${will} instead of ${was}, ${when}. Until then you keep paying ${was}.`, "If you'd like to keep Pro, there's nothing to do. To cancel before then, open Plan and account in Sayd and click Manage billing."]
+    : [`Hi ${f}, good news: Sayd Pro will be ${will} instead of ${was}, ${when}.`, "There's nothing to do. Everything in Pro stays the same."];
+  return {
+    subject,
+    html: layout(env, {
+      title: subject,
+      preheader: `${will} ${when}.`,
+      fillers: [["um", -6, 6], ["so", 6, 8], ["actually", -3, 6]],
+      art: blocks([dollars(toCents), billing === "yearly" ? "a year" : "a month"], { size: 22 }),
+      heading: rise ? "Your Pro price is changing" : "Your Pro price is going down",
+      body: lines.join("<br><br>"),
+      button: { label: "Open Sayd", url: openUrl(env) },
+    }),
+    text: plain([lines[0], "", lines[1]]),
+  };
+}
+
+/** Up to 100 emails in one call to Resend's batch endpoint. Returns false if Resend refused them. */
+export async function sendBatch(env: Env, items: { to: string; mail: Email }[]): Promise<boolean> {
+  if (!env.RESEND_API_KEY || items.length === 0) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify(
+        items.map(({ to, mail }) => ({
+          from: env.EMAIL_FROM,
+          to: [to],
+          ...(env.REPLY_TO ? { reply_to: env.REPLY_TO } : {}),
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+        }))
+      ),
+    });
+    if (!res.ok) console.log(JSON.stringify({ event: "email_batch_failed", status: res.status, count: items.length }));
+    return res.ok;
+  } catch {
+    console.log(JSON.stringify({ event: "email_batch_failed", count: items.length }));
+    return false;
+  }
 }
 
 /**

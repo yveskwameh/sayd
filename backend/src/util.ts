@@ -82,3 +82,9 @@ export function countWords(text: string): number {
 export function looksLikeEmail(text: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) && text.length <= 254;
 }
+
+/** "$6", "$4.50", "$1,200" from US cents. */
+export function dollars(cents: number): string {
+  const whole = cents % 100 === 0;
+  return "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
+}

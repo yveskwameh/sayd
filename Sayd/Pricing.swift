@@ -1,33 +1,57 @@
 import Foundation
 
 /// Every price and plan number the app shows, in one place.
-/// The amount people are actually charged is set on the Polar products (backend/SETUP.md),
-/// and the website reads its prices from web/src/data/pricing.ts, so change all three together.
+/// Prices come from Sayd's server (GET /v1/prices), which the admin dashboard's Pricing screen changes
+/// together with Polar and the website. The last prices seen are kept on this Mac, so the app shows them
+/// straight away and offline; the launch prices below are used only until the server has answered once.
 enum Pricing {
-    static let proMonthly = 6
-    static let proYearly = 54
-    static let foundingOnce = 79
     static let foundingPlaces = 500
     static let freeCloudWords = 4_000
     static let guaranteeDays = 30
 
-    /// "$6", "$54", "$4.50"
-    static func dollars(_ amount: Double) -> String {
-        amount == amount.rounded() ? "$\(Int(amount))" : String(format: "$%.2f", amount)
+    // Launch prices in cents, before the first answer from the server.
+    private static let launch = (monthly: 600, yearly: 5400, founding: 7900)
+    private static let defaults = UserDefaults.standard
+
+    static var proMonthlyCents: Int { cached("pricing.proMonthly") ?? launch.monthly }
+    static var proYearlyCents: Int { cached("pricing.proYearly") ?? launch.yearly }
+    static var foundingCents: Int { cached("pricing.founder") ?? launch.founding }
+
+    private static func cached(_ key: String) -> Int? {
+        let v = defaults.integer(forKey: key)
+        return v >= 100 ? v : nil
+    }
+
+    private struct Reply: Decodable { let proMonthly: Int; let proYearly: Int; let founder: Int }
+
+    /// Asks the server for today's prices and keeps them. Returns true when something changed.
+    @discardableResult
+    static func refresh() async -> Bool {
+        guard let reply: Reply = try? await SaydAPI.send("/v1/prices", method: "GET", timeout: 10) else { return false }
+        let changed = reply.proMonthly != proMonthlyCents || reply.proYearly != proYearlyCents || reply.founder != foundingCents
+        defaults.set(reply.proMonthly, forKey: "pricing.proMonthly")
+        defaults.set(reply.proYearly, forKey: "pricing.proYearly")
+        defaults.set(reply.founder, forKey: "pricing.founder")
+        return changed
+    }
+
+    /// "$6", "$54", "$4.50" from cents.
+    static func dollars(cents: Int) -> String {
+        cents % 100 == 0 ? "$\(cents / 100)" : String(format: "$%.2f", Double(cents) / 100)
     }
 
     /// What a year of Pro works out to each month: "$4.50".
-    static var yearlyPerMonth: String { dollars(Double(proYearly) / 12) }
+    static var yearlyPerMonth: String { dollars(cents: Int((Double(proYearlyCents) / 12).rounded())) }
     /// How much yearly saves against 12 monthly payments, in percent: 25.
     static var yearlySavingPercent: Int {
-        Int(((1 - Double(proYearly) / Double(proMonthly * 12)) * 100).rounded())
+        max(0, Int(((1 - Double(proYearlyCents) / Double(proMonthlyCents * 12)) * 100).rounded()))
     }
 
-    static var monthlyPrice: String { dollars(Double(proMonthly)) }   // "$6"
-    static var yearlyPrice: String { dollars(Double(proYearly)) }     // "$54"
-    static var foundingPrice: String { dollars(Double(foundingOnce)) } // "$79"
-    static var monthlyText: String { "\(monthlyPrice) a month" }      // "$6 a month"
-    static var yearlyText: String { "\(yearlyPrice) a year" }         // "$54 a year"
+    static var monthlyPrice: String { dollars(cents: proMonthlyCents) }   // "$6"
+    static var yearlyPrice: String { dollars(cents: proYearlyCents) }     // "$54"
+    static var foundingPrice: String { dollars(cents: foundingCents) }    // "$79"
+    static var monthlyText: String { "\(monthlyPrice) a month" }          // "$6 a month"
+    static var yearlyText: String { "\(yearlyPrice) a year" }             // "$54 a year"
     static var freeCloudWordsText: String { freeCloudWords.formatted(.number.grouping(.automatic)) } // "4,000"
     static var guaranteeText: String { "\(guaranteeDays)-day money-back guarantee" }
 }

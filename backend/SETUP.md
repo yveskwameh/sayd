@@ -94,7 +94,7 @@ Polar is Sayd's merchant of record: it sells Sayd to the buyer, charges the card
    - **Sayd Pro Yearly**: recurring every 1 year, $54. Visibility Public.
    - **Sayd Founding Member**: one-time purchase, $79. Visibility Private (only sold through Sayd, so the 500-place limit holds).
    Copy the three product ids into `POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY` and `POLAR_PRODUCT_FOUNDER` in `wrangler.toml`.
-3. **Access token.** Polar > **Settings** > **Developers** > **New token**, named Sayd backend, scopes: checkouts write, customers read and write, customer sessions write, subscriptions read and write, orders read, products read. Add it as the GitHub secret `POLAR_ACCESS_TOKEN`. Never put it in a file.
+3. **Access token.** Polar > **Settings** > **Developers** > **New token**, named Sayd backend, scopes: checkouts write, customers read and write, customer sessions write, subscriptions read and write, orders read, refunds read, metrics read, products read and write (write lets the admin dashboard change prices). Add it as the GitHub secret `POLAR_ACCESS_TOKEN`. Never put it in a file.
 4. **Webhook.** Polar > **Settings** > **Webhooks** > **Add endpoint**. URL: `https://api.getsayd.xyz/v1/polar/webhook`, format Raw, API version 2027-01. Events: `order.paid`, `order.refunded`, `subscription.created`, `subscription.updated`, `subscription.active`, `subscription.canceled`, `subscription.uncanceled`, `subscription.revoked`, `subscription.past_due`. Copy its **secret** into the GitHub secret `POLAR_WEBHOOK_SECRET`.
 5. **Push.** Commit `wrangler.toml` and push the `app` branch. The deploy runs by itself, updates the database and copies the secrets in.
 
@@ -103,6 +103,17 @@ How a purchase works: Sayd asks the Worker for a checkout. The Worker creates a 
 Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with the test card `4242 4242 4242 4242`, any future date, any CVC. Come back to Sayd: it shows Pro within a few seconds.
 
 Going live later: in the live account (polar.sh) make the access token and webhook the same way, swap the three product ids for the live ones, update the two GitHub secrets, and set `POLAR_ENV = "live"`.
+
+## Prices (admin dashboard, Pricing screen)
+
+Prices live in the `prices` table (migration 0008). The admin dashboard's Pricing screen changes one through the private `AdminRPC.setPrice`: the new price goes on the Polar product first (the old price is archived, so new checkouts charge the new amount), then into `prices`. The Mac app and the website read `GET /v1/prices` (amounts in US cents). The emails use it straight away.
+
+People already paying keep their price until they're moved: a rise is emailed at once and applies from their first renewal 30 days later (the Terms promise 30 days' notice); a drop is emailed and applies from their next renewal. The daily cron moves them (Polar `PATCH /v1/subscriptions/{id}` to the same product's current price, `proration_behavior: next_period`). What each person pays is kept in `users.price_cents`, from Polar's events.
+
+One-time setup:
+1. **Polar token.** The token needs **products write**. Polar > Settings > Developers: make a new token with the scopes in step 3 above, replace the GitHub secret `POLAR_ACCESS_TOKEN`, then delete the old token.
+2. **Website deploy hook.** The website builds its prices in, so it rebuilds after a change. Cloudflare dashboard (the account with sayd-web) > Workers & Pages > **sayd-web** > Settings > Builds > **Deploy Hooks** > name it `Sayd prices`, branch `landing-page` > **Create**, copy the address. GitHub > yveskwameh/sayd > Settings > Secrets and variables > Actions > **New repository secret**, name `WEB_DEPLOY_HOOK`, paste the address. Treat it like a password.
+3. Push `app`. The deploy copies both secrets into the Worker.
 
 ## Testing on your Mac (optional)
 

@@ -30,7 +30,7 @@ One-time setup in Cloudflare (the account with getsayd.xyz and sayd-backend):
 4. Under Build watch paths, include `admin/*`, so only admin changes rebuild it.
 5. Save and deploy. The first deploy creates admin.getsayd.xyz.
 
-The backend must deploy first (push `app`: the "Deploy backend" workflow adds the team tables and the AdminMail entrypoint).
+The backend must deploy first (push `app`: the "Deploy backend" workflow adds the tables and the AdminRPC entrypoint). Changing prices also needs the Polar token with products write and the website deploy hook, see backend/SETUP.md, "Prices".
 
 ## Working on it locally
 

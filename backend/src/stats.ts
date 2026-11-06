@@ -79,9 +79,10 @@ export function clientValue(v: string | undefined): string | null {
   return clean || null;
 }
 
-// Keep in step with admin/shared/types.ts PRICES.
-const PRO_MONTHLY_CENTS = 600;
-const PRO_YEARLY_CENTS = 5400;
+// MRR from what each Pro member actually pays (users.price_cents, from Polar). Members from before
+// price_cents existed paid the launch prices, $6 a month or $54 a year.
+export const MRR_SQL = `SELECT coalesce(round(sum(CASE WHEN billing = 'yearly' THEN coalesce(price_cents, 5400) / 12.0
+  ELSE coalesce(price_cents, 600) END)), 0) mrr FROM users WHERE plan = 'pro'`;
 
 /** The daily snapshot (from the cron). Running it twice on one day just replaces that day's row. */
 export async function dailySnapshot(env: Env): Promise<void> {
@@ -96,7 +97,7 @@ export async function dailySnapshot(env: Env): Promise<void> {
     .bind(t - 7 * 86_400)
     .first<Record<"users" | "free" | "pro_monthly" | "pro_yearly" | "founders" | "active_7d", number | null>>();
   const v = (k: keyof NonNullable<typeof row>) => row?.[k] ?? 0;
-  const mrr = v("pro_monthly") * PRO_MONTHLY_CENTS + Math.round((v("pro_yearly") * PRO_YEARLY_CENTS) / 12);
+  const mrr = (await env.DB.prepare(MRR_SQL).first<{ mrr: number }>())?.mrr ?? 0;
   await env.DB.prepare(
     `INSERT OR REPLACE INTO daily_stats (day, users, free, pro_monthly, pro_yearly, founders, mrr_cents, active_7d, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`

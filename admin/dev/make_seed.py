@@ -8,7 +8,7 @@ last = "Okafor Bello Lindqvist Eze Raman Mensah Alves Musa Fischer Park Adeyemi 
 def iso(t):
     d = datetime.datetime.fromtimestamp(t, datetime.UTC).isocalendar(); return f"{d[0]}-W{d[1]:02d}"
 weeks = [iso(now - i*7*86400) for i in range(12)]
-out = ["DELETE FROM usage; DELETE FROM sessions; DELETE FROM users; DELETE FROM provider_limits; DELETE FROM ai_daily; DELETE FROM daily_stats;"]
+out = ["DELETE FROM price_moves; DELETE FROM price_changes; UPDATE prices SET cents = CASE key WHEN 'pro_monthly' THEN 600 WHEN 'pro_yearly' THEN 5400 ELSE 7900 END, updated_at = 0, updated_by = NULL; DELETE FROM usage; DELETE FROM sessions; DELETE FROM users; DELETE FROM provider_limits; DELETE FROM ai_daily; DELETE FROM daily_stats;"]
 seat = 0
 for i in range(N):
     age = int(random.expovariate(1/9) * 86400) if i > 40 else random.randint(0, 86400*2)
@@ -21,7 +21,9 @@ for i in range(N):
     uid = f"u{i:05d}"
     email = f"{fn.lower()}.{ln.lower()}{i}@example.com"
     def q(v): return 'NULL' if v is None else (str(v) if isinstance(v, int) else "'" + str(v).replace("'", "''") + "'")
-    out.append(f"INSERT INTO users (id,email,name,method,plan,billing,renews_at,created_at,welcomed_at,ends_at,founder_seat) VALUES ({q(uid)},{q(email)},{q(fn+' '+ln)},{q(random.choice(['google','google','email']))},{q(plan)},{q(billing)},{q(renews)},{created},{created+60},{q(ends)},{q(fs)});")
+    sub = f"sub_{i}" if plan == 'pro' else None
+    price = (5400 if billing == 'yearly' else 600) if plan == 'pro' else (7900 if plan == 'founder' else None)
+    out.append(f"INSERT INTO users (id,email,name,method,plan,billing,renews_at,created_at,welcomed_at,ends_at,founder_seat,subscription_id,price_cents) VALUES ({q(uid)},{q(email)},{q(fn+' '+ln)},{q(random.choice(['google','google','email']))},{q(plan)},{q(billing)},{q(renews)},{created},{created+60},{q(ends)},{q(fs)},{q(sub)},{q(price)});")
     if random.random() < 0.8:
         seen = now - int(random.expovariate(1/(3*86400)))
         seen = max(seen, created)
