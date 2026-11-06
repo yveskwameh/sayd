@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -108,7 +109,7 @@ public static class Motion
         {
             float s = pressed ? 0.94f : (lift && hovering ? 1.03f : 1f);
             Spring(e, "Scale", new Vector3(s, s, 1), duration, bounce);
-            SpringScalar(e, "Opacity", pressed ? 0.85f : 1f, duration, bounce);
+            FadeTo(e, pressed ? 0.85 : 1, 0.15);
             shadow?.To(lift && hovering && !pressed ? 0.14f : 0f, duration, bounce);
         }
         e.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { pressed = true; apply(0.3, 0.45); }), true);
@@ -154,12 +155,12 @@ public static class Motion
             if (ReducedMotion) return;
             var v = VisualOf(e);
             ElementCompositionPreview.SetIsTranslationEnabled(e, true);
-            v.Opacity = 0;
+            e.Opacity = 0;
             v.Scale = new Vector3(0.97f, 0.97f, 1);
             v.Properties.InsertVector3("Translation", new Vector3(0, 22, 0));
             Spring(e, "Translation", Vector3.Zero, 0.55, 0.28, delay);
             Spring(e, "Scale", Vector3.One, 0.55, 0.28, delay);
-            SpringScalar(e, "Opacity", 1, 0.55, 0.28, delay);
+            After(e, delay, () => FadeTo(e, 1, 0.35));
         };
     }
 
@@ -178,11 +179,28 @@ public static class Motion
         }
         t.Loaded += (_, _) => placeholder();
         t.TextChanged += (_, _) => placeholder();
-        t.GotFocus += (_, _) => { if (Find(t, "FocusRing") is UIElement r) Ease(r, "Opacity", 1, 0.15); };
-        t.LostFocus += (_, _) => { if (Find(t, "FocusRing") is UIElement r) Ease(r, "Opacity", 0, 0.15); };
+        t.GotFocus += (_, _) => { if (Find(t, "FocusRing") is UIElement r) FadeTo(r, 1, 0.15); };
+        t.LostFocus += (_, _) => { if (Find(t, "FocusRing") is UIElement r) FadeTo(r, 0, 0.15); };
     }
 
     // MARK: Helpers
+
+    /// Fades through the element's own Opacity, which XAML owns, with a short transition.
+    public static void FadeTo(UIElement e, double opacity, double seconds)
+    {
+        e.OpacityTransition = ReducedMotion ? null : new ScalarTransition { Duration = TimeSpan.FromSeconds(seconds) };
+        e.Opacity = opacity;
+    }
+
+    public static void After(FrameworkElement e, double seconds, Action run)
+    {
+        if (seconds <= 0) { run(); return; }
+        var t = e.DispatcherQueue.CreateTimer();
+        t.Interval = TimeSpan.FromSeconds(seconds);
+        t.IsRepeating = false;
+        t.Tick += (_, _) => run();
+        t.Start();
+    }
 
     public static DependencyObject? Find(DependencyObject root, string name)
     {
@@ -209,18 +227,29 @@ internal static class Cursor
 }
 
 /// A soft drop shadow behind a rounded shape, drawn on the composition layer (SwiftUI .shadow: blur 2r, same offset).
+/// It is only attached while it is visible, and removed again once it has faded out, so nothing lingers.
 internal sealed class Shadow
 {
-    private readonly DropShadow shadow;
-    private readonly UIElement host;
+    private readonly FrameworkElement host;
+    private readonly double cornerRadius, blur, offsetY;
+    private LayerVisual? layer;
+    private DropShadow? shadow;
+    private float target;
 
     public Shadow(FrameworkElement host, double cornerRadius, double blur, double offsetY)
     {
-        this.host = host;
+        this.host = host; this.cornerRadius = cornerRadius; this.blur = blur; this.offsetY = offsetY;
+        host.SizeChanged += (_, _) => Size();
+    }
+
+    private void Attach()
+    {
+        if (layer != null) return;
         var c = Motion.VisualOf(host).Compositor;
-        var layer = c.CreateLayerVisual();
+        layer = c.CreateLayerVisual();
         var sprite = c.CreateSpriteVisual();
         sprite.Brush = c.CreateColorBrush(Microsoft.UI.Colors.White);
+        sprite.RelativeSizeAdjustment = Vector2.One;
         var clip = c.CreateRectangleClip();
         float r = (float)cornerRadius;
         clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = new Vector2(r, r);
@@ -232,23 +261,40 @@ internal sealed class Shadow
         shadow.Offset = new Vector3(0, (float)offsetY, 0);
         shadow.Opacity = 0;
         layer.Shadow = shadow;
-        void size()
-        {
-            var s = new Vector2((float)host.ActualWidth, (float)host.ActualHeight);
-            layer.Size = s; sprite.Size = s; clip.Right = s.X; clip.Bottom = s.Y;
-        }
-        host.SizeChanged += (_, _) => size();
-        size();
+        Size();
         ElementCompositionPreview.SetElementChildVisual(host, layer);
+    }
+
+    private void Size()
+    {
+        if (layer == null) return;
+        var s = new Vector2((float)host.ActualWidth, (float)host.ActualHeight);
+        layer.Size = s;
+        if (layer.Children.FirstOrDefault() is SpriteVisual sp && sp.Clip is RectangleClip clip) { clip.Right = s.X; clip.Bottom = s.Y; }
     }
 
     public void To(float opacity, double duration, double bounce)
     {
-        if (Motion.ReducedMotion) { shadow.Opacity = opacity; return; }
-        var a = shadow.Compositor.CreateSpringScalarAnimation();
+        target = opacity;
+        if (opacity > 0) Attach();
+        if (shadow == null) return;
+        if (Motion.ReducedMotion) { shadow.Opacity = opacity; if (opacity == 0) Detach(); return; }
+        var c = shadow.Compositor;
+        var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
+        var a = c.CreateSpringScalarAnimation();
         a.FinalValue = opacity;
         a.Period = TimeSpan.FromSeconds(duration);
         a.DampingRatio = (float)Math.Clamp(1 - bounce, 0.05, 1);
         shadow.StartAnimation("Opacity", a);
+        batch.End();
+        batch.Completed += (_, _) => host.DispatcherQueue.TryEnqueue(() => { if (target == 0) Detach(); });
+    }
+
+    private void Detach()
+    {
+        if (layer == null) return;
+        ElementCompositionPreview.SetElementChildVisual(host, null);
+        layer.Dispose();
+        layer = null; shadow = null;
     }
 }

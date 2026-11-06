@@ -29,6 +29,7 @@ public sealed partial class HugeIcon : ContentControl
     public HugeIcon()
     {
         IsTabStop = false;
+        Loaded += (_, _) => Build();
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
     }
@@ -50,6 +51,19 @@ public sealed partial class HugeIcon : ContentControl
             }
             return list;
         });
+    }
+
+    /// Like a Mac template image: an icon with no colour of its own follows the nearest button, text host or control around it.
+    private DependencyObject ColourSource()
+    {
+        if (ReadLocalValue(ForegroundProperty) != DependencyProperty.UnsetValue) return this;
+        DependencyObject? p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this);
+        while (p != null)
+        {
+            if (p is ContentPresenter || (p is Control && p is not HugeIcon)) return p;
+            p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(p);
+        }
+        return this;
     }
 
     private void Build()
@@ -77,7 +91,7 @@ public sealed partial class HugeIcon : ContentControl
             shape.StrokeThickness = 1.5;
             shape.StrokeStartLineCap = shape.StrokeEndLineCap = PenLineCap.Round;
             shape.StrokeLineJoin = PenLineJoin.Round;
-            shape.SetBinding(Shape.StrokeProperty, new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
+            shape.SetBinding(Shape.StrokeProperty, new Binding { Source = ColourSource(), Path = new PropertyPath("Foreground") });
             canvas.Children.Add(shape);
         }
         Content = new Viewbox { Width = Size, Height = Size, Child = canvas };

@@ -37,12 +37,12 @@ public sealed partial class SaydSwitch : UserControl
         if (animate)
         {
             Motion.Spring(Knob, "Translation", new Vector3(x, 0, 0), 0.32, 0.35);
-            Motion.Ease(TrackOn, "Opacity", on ? 1 : 0, 0.2);
+            Motion.FadeTo(TrackOn, on ? 1 : 0, 0.2);
         }
         else
         {
             Motion.VisualOf(Knob).Properties.InsertVector3("Translation", new Vector3(x, 0, 0));
-            Motion.VisualOf(TrackOn).Opacity = on ? 1 : 0;
+            TrackOn.Opacity = on ? 1 : 0;
         }
     }
 }
