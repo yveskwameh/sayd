@@ -15,10 +15,12 @@ export type Env = {
   RESEND_API_KEY?: string;           // sends the 6-digit sign-in emails
   POLAR_WEBHOOK_SECRET?: string;     // from Polar, Settings > Webhooks > Sayd backend
   POLAR_ACCESS_TOKEN?: string;       // from Polar, Settings > Developers (organization access token)
-  WEB_DEPLOY_HOOK?: string;          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
+  WEB_DEPLOY_HOOK?: string;
+  GOOGLE_DESKTOP_SECRET?: string;    // the "Sayd Windows" Desktop app client's secret: the Windows app's Google code swap          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
 
   // Plain settings (wrangler.toml [vars])
   GOOGLE_CLIENT_IDS: string;         // comma-separated Google OAuth client ids allowed to sign in
+  GOOGLE_DESKTOP_CLIENT_ID?: string; // the "Sayd Windows" Desktop app client (its secret is GOOGLE_DESKTOP_SECRET)
   EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
   PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email
   SITE_URL?: string;                 // the website (https://getsayd.xyz): checkout success and return pages, portal return

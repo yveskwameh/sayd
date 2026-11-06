@@ -2,7 +2,7 @@ import { adminInviteEmail, openPage, sendEmail } from "./emails";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
-import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signOut, verifyEmailCode } from "./auth";
+import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
 import { cancelSubscriptionNow, FOUNDING_SEATS, foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
@@ -56,6 +56,13 @@ app.post("/v1/auth/google", async (c) => {
   const { idToken } = await c.req.json<{ idToken?: string }>();
   if (!idToken) return c.json({ error: "bad_request", message: "Missing Google token." }, 400);
   const { token, user } = await signInWithGoogle(c.env, idToken);
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
+  return c.json({ token, ...(await account(c.env, user)) });
+});
+
+app.post("/v1/auth/google/code", async (c) => {
+  const { code, verifier, redirectUri } = await c.req.json<{ code?: string; verifier?: string; redirectUri?: string }>();
+  const { token, user } = await signInWithGoogleCode(c.env, code ?? "", verifier ?? "", redirectUri ?? "");
   c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json({ token, ...(await account(c.env, user)) });
 });

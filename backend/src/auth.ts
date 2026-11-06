@@ -253,3 +253,39 @@ export async function signInWithGoogle(env: Env, idToken: string): Promise<{ tok
   const user = await findOrCreateUser(env, email, (claims.name ?? "").trim() || nameFromEmail(email), "google");
   return { token: await createSession(env, user.id), user };
 }
+
+/**
+ * The Windows app signs in with Google in the default browser (PKCE, loopback address http://127.0.0.1:<port>/).
+ * Google's Desktop app clients need the client secret to swap the code, so the swap happens here, where the secret
+ * stays a Worker secret and never ships in the app. The ID token Google returns is then checked as above.
+ */
+export async function signInWithGoogleCode(
+  env: Env,
+  code: string,
+  verifier: string,
+  redirectUri: string
+): Promise<{ token: string; user: User }> {
+  const bad = new AuthError(401, "bad_google_code", "Google sign-in didn't work. Try again.");
+  if (!env.GOOGLE_DESKTOP_CLIENT_ID || !env.GOOGLE_DESKTOP_SECRET) {
+    throw new AuthError(503, "google_not_set_up", "Google sign-in on Windows isn't set up yet. Use email for now.");
+  }
+  // Only Sayd's own loopback address, so the endpoint can't be used to swap codes meant for anything else.
+  if (!/^http:\/\/127\.0\.0\.1:\d{2,5}\/$/.test(redirectUri) || !code || verifier.length < 43) throw bad;
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_DESKTOP_CLIENT_ID,
+      client_secret: env.GOOGLE_DESKTOP_SECRET,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }),
+  }).catch(() => {
+    throw new AuthError(502, "google_unavailable", "Couldn't reach Google. Try again in a moment.");
+  });
+  const reply = (await res.json().catch(() => ({}))) as { id_token?: string };
+  if (!res.ok || !reply.id_token) throw bad;
+  return signInWithGoogle(env, reply.id_token);
+}

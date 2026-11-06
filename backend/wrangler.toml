@@ -47,6 +47,8 @@ REPLY_TO = "hello@getsayd.xyz"
 ALERTS_TO = "hello@getsayd.xyz"     # the owner's alerts (AI budget)
 EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
+# The Windows app's Desktop app client. Its secret is the GitHub secret GOOGLE_DESKTOP_SECRET.
+GOOGLE_DESKTOP_CLIENT_ID = "6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com,6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
 # Polar (payments, merchant of record). None of these are secret. The access token and webhook secret are GitHub secrets.
 # "sandbox" for test payments with test cards (sandbox.polar.sh), "live" once Polar approves Sayd (polar.sh).
