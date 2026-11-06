@@ -23,6 +23,16 @@ public partial class App : Application
     public string Status { get; private set; } = "Starting";
     public string LastText { get; private set; } = "";
     public string LastKey { get; private set; } = "Windows saw: no key yet";
+    private uint lastVk;
+    public string TalkKeyName => talkKey == null ? "none" : KeyName(talkKey.Key);
+
+    /// Test screen: makes the last key pressed (other than the current talk key) the talk key.
+    public void UseLastKey()
+    {
+        if (talkKey == null || lastVk == 0) { SetStatus("Press the key you want first, then click the button"); return; }
+        talkKey.Key = (ushort)lastVk;
+        SetStatus($"Talk key is now {KeyName(lastVk)}. Hold it and talk");
+    }
 
     private static string KeyName(uint vk) => vk switch
     {
@@ -51,7 +61,7 @@ public partial class App : Application
             talkKey = new TalkKey(queue);
             talkKey.Pressed += StartTalking;
             talkKey.Released += () => _ = StopTalking();
-            talkKey.Seen += (vk, injected) => { LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
+            talkKey.Seen += (vk, injected) => { if (!injected && vk != talkKey!.Key) lastVk = vk; LastKey = $"Windows saw: {KeyName(vk)} (code {vk:X2}){(injected ? ", injected" : "")}"; Changed?.Invoke(); };
             SetStatus("Hold Right Alt and talk");
         }
         catch (Exception e) { SetStatus(e.Message); }

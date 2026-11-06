@@ -53,6 +53,7 @@ public sealed partial class MainWindow : Window
     {
         StatusText.Text = App.Shared.Status;
         KeyText.Text = App.Shared.LastKey;
+        TalkKeyText.Text = "Talk key: " + App.Shared.TalkKeyName;
         LastText.Text = App.Shared.LastText.Length > 0 ? "Last: " + App.Shared.LastText : "";
         MemoryText.Text = App.MemoryLine();
     }
@@ -80,6 +81,8 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { App.Shared.SetStatus(ex.Message); }
         finally { VerifyButton.IsEnabled = true; }
     }
+
+    private void OnUseLastKey(object sender, RoutedEventArgs e) => App.Shared.UseLastKey();
 
     private async void OnSignOut(object sender, RoutedEventArgs e)
     {
