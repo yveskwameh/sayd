@@ -22,28 +22,55 @@ public static class Motion
 
     public static Visual VisualOf(UIElement e) => VisualFor(e);
 
+    // SwiftUI's spring(duration d, bounce b) is a damped spring with natural frequency w = 2 pi / d and damping ratio 1 - b.
+    // Its curve is computed here frame by frame and played as key frames, so the motion matches the Mac exactly.
+    private static (float[] progress, double seconds) Curve(double duration, double bounce)
+    {
+        double w = 2 * Math.PI / Math.Max(duration, 0.01);
+        double z = Math.Clamp(1 - bounce, 0.01, 1);
+        double x(double t)
+        {
+            if (z >= 0.999) return 1 - Math.Exp(-w * t) * (1 + w * t);
+            double wd = w * Math.Sqrt(1 - z * z);
+            return 1 - Math.Exp(-z * w * t) * (Math.Cos(wd * t) + z * w / wd * Math.Sin(wd * t));
+        }
+        // Run until the spring is within 0.1% of rest, as SwiftUI does; never longer than 3 s.
+        double end = duration;
+        for (double t = duration * 0.5; t < 3; t += 1 / 120.0) { end = t; if (Math.Abs(1 - x(t)) < 0.001 && Math.Abs(1 - x(t + 0.05)) < 0.001) break; }
+        int n = Math.Max(2, (int)Math.Ceiling(end * 60));
+        var p = new float[n + 1];
+        for (int i = 0; i <= n; i++) p[i] = (float)x(end * i / n);
+        p[n] = 1;
+        return (p, end);
+    }
+
+    public static KeyFrameAnimation SpringAnimation(Compositor c, object to, double duration, double bounce, double delay = 0)
+    {
+        var (p, seconds) = Curve(duration, bounce);
+        KeyFrameAnimation a;
+        if (to is Vector3 v3) { var k = c.CreateVector3KeyFrameAnimation(); k.SetVector3Parameter("target", v3); a = k; }
+        else { var k = c.CreateScalarKeyFrameAnimation(); k.SetScalarParameter("target", (float)to); a = k; }
+        var linear = c.CreateLinearEasingFunction();
+        for (int i = 1; i < p.Length; i++)
+            a.InsertExpressionKeyFrame(i / (float)(p.Length - 1),
+                $"this.StartingValue + (target - this.StartingValue) * {p[i].ToString(System.Globalization.CultureInfo.InvariantCulture)}", linear);
+        a.Duration = TimeSpan.FromSeconds(seconds);
+        if (delay > 0) { a.DelayTime = TimeSpan.FromSeconds(delay); a.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay; }
+        return a;
+    }
+
     public static void Spring(UIElement e, string property, Vector3 to, double duration, double bounce = 0, double delay = 0)
     {
         var v = VisualOf(e);
-        if (ReducedMotion) { SetVector(v, property, to); return; }
-        var a = v.Compositor.CreateSpringVector3Animation();
-        a.FinalValue = to;
-        a.Period = TimeSpan.FromSeconds(duration);
-        a.DampingRatio = (float)Math.Clamp(1 - bounce, 0.05, 1);
-        if (delay > 0) { a.DelayTime = TimeSpan.FromSeconds(delay); a.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay; }
-        v.StartAnimation(property, a);
+        if (ReducedMotion) { if (property == "Translation") v.Properties.InsertVector3("Translation", to); else SetVector(v, property, to); return; }
+        v.StartAnimation(property, SpringAnimation(v.Compositor, to, duration, bounce, delay));
     }
 
     public static void SpringScalar(UIElement e, string property, float to, double duration, double bounce = 0, double delay = 0)
     {
         var v = VisualOf(e);
         if (ReducedMotion) { if (property == "Opacity") v.Opacity = to; return; }
-        var a = v.Compositor.CreateSpringScalarAnimation();
-        a.FinalValue = to;
-        a.Period = TimeSpan.FromSeconds(duration);
-        a.DampingRatio = (float)Math.Clamp(1 - bounce, 0.05, 1);
-        if (delay > 0) { a.DelayTime = TimeSpan.FromSeconds(delay); a.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay; }
-        v.StartAnimation(property, a);
+        v.StartAnimation(property, SpringAnimation(v.Compositor, to, duration, bounce, delay));
     }
 
     /// easeOut / easeIn / easeInOut / linear with SwiftUI's curves.
@@ -292,11 +319,7 @@ internal sealed class Shadow
         if (Motion.ReducedMotion) { shadow.Opacity = opacity; if (opacity == 0) Detach(); return; }
         var c = shadow.Compositor;
         var batch = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-        var a = c.CreateSpringScalarAnimation();
-        a.FinalValue = opacity;
-        a.Period = TimeSpan.FromSeconds(duration);
-        a.DampingRatio = (float)Math.Clamp(1 - bounce, 0.05, 1);
-        shadow.StartAnimation("Opacity", a);
+        shadow.StartAnimation("Opacity", Motion.SpringAnimation(c, opacity, duration, bounce));
         batch.End();
         batch.Completed += (_, _) => host.DispatcherQueue.TryEnqueue(() => { if (target == 0) Detach(); });
     }
