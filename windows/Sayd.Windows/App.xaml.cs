@@ -150,9 +150,9 @@ public partial class App : Application
     public static void PruneHistory()
     {
         int days = Settings.Current.HistoryKeepDays;
-        if (days < 0) return;
-        var cutoff = DateTime.Now.AddDays(-days);
-        if (Store.History.RemoveAll(e => e.Date < cutoff) > 0) Store.SaveHistory();
+        var cutoff = days < 0 ? DateTime.MinValue : DateTime.Now.AddDays(-days);
+        // Empty dictations (an older build could save them) are cleared too.
+        if (Store.History.RemoveAll(e => e.Date < cutoff || string.IsNullOrWhiteSpace(e.Cleaned)) > 0) Store.SaveHistory();
     }
 
     // MARK: Pause
@@ -551,6 +551,8 @@ public partial class App : Application
                 catch (Exception e) { Log(e); style = "instant"; } // the Mac pastes the instant version when the AI fails
             }
             else style = "instant";
+            // Only fillers ("um", "uh") or noise: nothing to paste or keep.
+            if (string.IsNullOrWhiteSpace(text)) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
             if (Practicing) { Practiced?.Invoke(raw, text); SetPhase(Phase.Idle); HidePill(); SetStatus("Practice done"); return; }
 
             bool copy = Settings.Current.CopyOnly;

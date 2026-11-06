@@ -257,7 +257,7 @@ internal sealed class PillWindow : Window
                 ? new Image { Source = icon, Width = 28, Height = 28 }
                 : Ui.Tile("hi-laptop", 16, 28, 7, Br("Sunken"), Br("Muted")));
             if (icon == null && app.TargetApp?.ExePath is string path)
-                _ = AppIcons.Get(path).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => { contentKey = ""; if (visible) SafeRefresh(); }));
+                _ = AppIcons.Get(path).ContinueWith(t => { if (t.Result != null) DispatcherQueue.TryEnqueue(() => { contentKey = ""; if (visible) SafeRefresh(); }); });
         }
         capsule.Padding = new Thickness(error ? 14 : 8, 0, 16, 0);
 
