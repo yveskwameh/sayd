@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CrashReports.update()
         Typeface.register()
         AppearanceMode.saved.apply()
         AudioDucker.shared.recoverAfterCrash()

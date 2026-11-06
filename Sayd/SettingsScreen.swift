@@ -575,9 +575,12 @@ struct SettingsScreen: View {
                 }
             }
             SettingsGroup(title: "Helping Sayd get better") {
-                SettingRow(icon: "hi-chart", title: "Share anonymous usage data", sub: "Counts only, such as how many dictations and which features. Never your words, your account or this Mac's name.", divider: false) {
+                SettingRow(icon: "hi-chart", title: "Share anonymous usage data", sub: "Counts such as how many dictations and which features, and crash reports. Never your words, your account or this Mac's name.", divider: false) {
                     SwitchToggle(isOn: $shareUsageData)
-                        .onChange(of: shareUsageData) { _, on in if !on { Telemetry.shared.clear() } }
+                        .onChange(of: shareUsageData) { _, on in
+                            if !on { Telemetry.shared.clear() }
+                            CrashReports.update()
+                        }
                 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -765,6 +768,10 @@ struct SettingsScreen: View {
                 }
                 SettingRow(icon: "hi-refresh", title: "Run setup again", sub: "Walk through access, your key, practice and styles") {
                     Button("Start") { setupDone = false }
+                        .buttonStyle(SecondaryButton())
+                }
+                SettingRow(icon: "hi-shield", title: "Send a test crash report", sub: "Checks that crash reports reach Sentry. Nothing crashes.") {
+                    Button("Send") { CrashReports.sendTest() }
                         .buttonStyle(SecondaryButton())
                 }
                 SettingRow(icon: "hi-keyboard", title: "Shortcut", sub: tidy(state.hotkeyStatus, "Shortcut: ")) { EmptyView() }
