@@ -720,11 +720,13 @@ struct SettingsScreen: View {
         ) {}
         request.choices = [("too_expensive", "Too expensive"), ("not_accurate", "Not accurate enough"), ("not_using", "I don't use it enough"),
                            ("switching", "Switching to another app"), ("privacy", "Privacy worries"), ("other", "Something else")]
-        request.choiceAction = { reason in
+        request.noteChoice = "other"
+        request.notePrompt = "Tell us what happened. We read every one."
+        request.choiceAction = { reason, note in
             deletingAccount = true
             Task {
                 do {
-                    try await accountState.deleteAccount(reason: reason)
+                    try await accountState.deleteAccount(reason: reason, note: note)
                     state.flash("Your account is deleted")
                 } catch {
                     state.flash(error.localizedDescription)

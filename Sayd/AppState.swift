@@ -63,8 +63,11 @@ struct ConfirmRequest: Identifiable {
     /// Optional tap-to-pick answers shown above the buttons (id, label), such as why someone deletes their account.
     var choices: [(id: String, label: String)] = []
     var choicesTitle = "Tell us why (optional)"
-    /// Called instead of `action` when there are choices, with the picked id or nil.
-    var choiceAction: ((String?) -> Void)? = nil
+    /// Picking this choice opens a text box under the choices, so they can write to us in their own words.
+    var noteChoice: String? = nil
+    var notePrompt = "Tell us what happened"
+    /// Called instead of `action` when there are choices, with the picked id (or nil) and what they wrote (or nil).
+    var choiceAction: ((String?, String?) -> Void)? = nil
 }
 
 /// A practice dictation from the setup flow: what you said and what Sayd wrote.

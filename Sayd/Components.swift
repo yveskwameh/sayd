@@ -412,7 +412,11 @@ struct ConfirmDialog: View {
     let close: () -> Void
     @State private var shown = false
     @State private var picked: String?
+    @State private var note = ""
     @FocusState private var focused: Bool
+    @FocusState private var noteFocused: Bool
+
+    private var noteOpen: Bool { picked != nil && picked == request.noteChoice }
 
     var body: some View {
         ZStack {
@@ -450,7 +454,10 @@ struct ConfirmDialog: View {
                             ForEach(request.choices, id: \.id) { choice in
                                 let on = picked == choice.id
                                 Button {
-                                    withAnimation(.snappy(duration: 0.2)) { picked = on ? nil : choice.id }
+                                    withAnimation(.snappy(duration: 0.25)) { picked = on ? nil : choice.id }
+                                    if !on && choice.id == request.noteChoice {
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { noteFocused = true }
+                                    }
                                 } label: {
                                     Text(choice.label)
                                         .font(.geist(12, .semibold))
@@ -465,6 +472,29 @@ struct ConfirmDialog: View {
                                 }
                                 .buttonStyle(.pointer)
                             }
+                        }
+                        if noteOpen {
+                            VStack(alignment: .trailing, spacing: 4) {
+                                TextField("", text: $note, prompt: Text(request.notePrompt).foregroundColor(Palette.muted), axis: .vertical)
+                                    .lineLimit(3...5)
+                                    .textFieldStyle(.plain)
+                                    .font(.geist(13))
+                                    .focused($noteFocused)
+                                    .padding(12)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(Palette.bg))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(noteFocused ? Palette.accent : Palette.line, lineWidth: noteFocused ? 2 : 1))
+                                    .animation(.easeOut(duration: 0.15), value: noteFocused)
+                                    .onChange(of: note) { _, value in
+                                        if value.count > 500 { note = String(value.prefix(500)) }
+                                    }
+                                if note.count > 400 {
+                                    Text("\(500 - note.count) left")
+                                        .font(.geist(11))
+                                        .foregroundStyle(Palette.muted)
+                                }
+                            }
+                            .padding(.top, 2)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -505,7 +535,11 @@ struct ConfirmDialog: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(.escape) { dismiss(); return .handled }
-        .onKeyPress(.return) { confirm(); return .handled }
+        .onKeyPress(.return) {
+            // While they're writing a note, Return never deletes anything by surprise.
+            if noteFocused { return .ignored }
+            confirm(); return .handled
+        }
         .onAppear {
             focused = true
             withAnimation(.spring(duration: 0.42, bounce: 0.32)) { shown = true }
@@ -533,10 +567,12 @@ struct ConfirmDialog: View {
         let action = request.action
         let choiceAction = request.choiceAction
         let choice = picked
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = noteOpen && !trimmed.isEmpty ? trimmed : nil
         withAnimation(.easeIn(duration: 0.14)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             close()
-            if let choiceAction { choiceAction(choice) } else { action() }
+            if let choiceAction { choiceAction(choice, written) } else { action() }
         }
     }
 }

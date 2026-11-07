@@ -239,9 +239,12 @@ final class Account: ObservableObject {
 
     /// Deletes the account and everything the server keeps about it (a Pro subscription is cancelled first),
     /// then forgets the account on this Mac. History, Dictionary and settings stay on the Mac.
-    /// Deletes the account. `reason` is one of too_expensive, not_accurate, not_using, switching, privacy, other (optional).
-    func deleteAccount(reason: String? = nil) async throws {
-        let body: [String: String] = reason.map { ["reason": $0] } ?? [:]
+    /// Deletes the account. `reason` is one of too_expensive, not_accurate, not_using, switching, privacy, other (optional);
+    /// `note` is what they wrote after picking Something else (optional, up to 500 characters).
+    func deleteAccount(reason: String? = nil, note: String? = nil) async throws {
+        var body: [String: String] = [:]
+        if let reason { body["reason"] = reason }
+        if let note, !note.isEmpty { body["note"] = String(note.prefix(500)) }
         let _: Deleted = try await SaydAPI.send("/v1/me", method: "DELETE", json: body)
         SaydAPI.token = nil // the server has already ended every session
         signOut()
