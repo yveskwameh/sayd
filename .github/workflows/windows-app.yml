@@ -97,15 +97,20 @@ jobs:
         shell: pwsh
         run: |
           if (-not $env:R2 -or -not $env:AWS_ACCESS_KEY_ID) { Write-Error "The R2 secrets aren't set yet (R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)."; exit 1 }
+          # The key must reach the bucket; a wrong secret stops here with a clear message.
+          aws s3 ls "s3://$env:BUCKET/" --endpoint-url $env:R2 | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Error "Couldn't open the R2 bucket $env:BUCKET with these secrets. Check R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY."; exit 1 }
           New-Item -ItemType Directory -Force releases | Out-Null
           $feed = "releases.$env:CHANNEL.json"
-          aws s3 cp "s3://$env:BUCKET/windows/$feed" "releases/$feed" --endpoint-url $env:R2 2>$null
+          $found = aws s3 ls "s3://$env:BUCKET/windows/$feed" --endpoint-url $env:R2
+          if ($LASTEXITCODE -eq 0 -and $found) { aws s3 cp "s3://$env:BUCKET/windows/$feed" "releases/$feed" --endpoint-url $env:R2 }
           if (Test-Path "releases/$feed") {
             $last = (Get-Content "releases/$feed" -Raw | ConvertFrom-Json).Assets |
               Where-Object { $_.Type -eq "Full" } | Sort-Object { [version]($_.Version -replace '[-+].*$','') } | Select-Object -Last 1
             if ($last) { aws s3 cp "s3://$env:BUCKET/windows/$($last.FileName)" "releases/$($last.FileName)" --endpoint-url $env:R2 }
             Write-Host "Last release: $($last.Version)"
           } else { Write-Host "First release on this channel." }
+          exit 0
 
       - name: Package (Setup.exe, portable zip, update files)
         shell: pwsh
@@ -143,6 +148,7 @@ jobs:
           $delta = $mine | Where-Object { $_ -like "*-delta.nupkg" } | Sort-Object { ver $_ } -Descending
           $old = @($full | Select-Object -Skip 3) + @($delta | Select-Object -Skip 10)
           foreach ($k in $old) { if ($k) { Write-Host "Removing $k"; aws s3 rm "s3://$env:BUCKET/$k" --endpoint-url $env:R2 } }
+          $global:LASTEXITCODE = 0
           Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 3).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 10).Count) delta packages."
 
       - name: Publish update.json (important and minimum versions)
@@ -151,7 +157,8 @@ jobs:
         run: |
           # An important release stays important for everyone older than it, even after later normal releases.
           $info = [ordered]@{ latest = $env:VERSION; important = ""; minimum = "" }
-          aws s3 cp "s3://$env:BUCKET/windows/update.json" old.json --endpoint-url $env:R2 2>$null
+          $had = aws s3 ls "s3://$env:BUCKET/windows/update.json" --endpoint-url $env:R2
+          if ($LASTEXITCODE -eq 0 -and $had) { aws s3 cp "s3://$env:BUCKET/windows/update.json" old.json --endpoint-url $env:R2 }
           if (Test-Path old.json) { $old = Get-Content old.json -Raw | ConvertFrom-Json; $info.important = "$($old.important)"; $info.minimum = "$($old.minimum)" }
           if ($env:IMPORTANT -eq "true") { $info.important = $env:VERSION }
           if ($env:MINIMUM -match '^\d+\.\d+\.\d+$') { $info.minimum = $env:MINIMUM }
