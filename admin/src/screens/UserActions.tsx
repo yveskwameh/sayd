@@ -192,11 +192,12 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
           yes: 'Yes, delete this account',
           danger: true,
           points: [
-            'Everything Sayd\'s server keeps about them is deleted at once: account, plan, sign-ins, word counts and AI counts.',
+            'They\'re signed out everywhere and their account disappears from Sayd straight away.',
+            'It\'s kept for 30 days under Users, Deleted, with your reason, so you can restore it on the free plan. After that it\'s erased for good.',
             ...(u.plan === 'pro' && u.paying ? ['Their Pro subscription is cancelled in Polar first, so they aren\'t charged again. No refund is made; refunds stay in Polar.'] : []),
             ...(u.plan === 'founder' ? ['Their founding place and Pro for life are given up.'] : []),
             'Their history, Dictionary and settings stay on their Mac.',
-            'This can\'t be undone. The Team history keeps a line saying you deleted it, with your reason.',
+            'The Team history keeps a line saying you deleted it, with your reason.',
           ],
           fields: (
             <label className="field">
@@ -206,6 +207,19 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
           ),
           ready: r.length >= 3 && confirm.trim().toLowerCase() === u.email,
           request: () => ({ action: 'delete', reason: r, confirm: confirm.trim() }),
+        }
+      case 'restore':
+        return {
+          title: 'Restore account',
+          icon: 'reset',
+          yes: 'Yes, restore on Free',
+          points: [
+            `${u.email} can sign in again with ${u.method === 'google' ? 'Google' : 'an email code'}, with the same name.`,
+            'They come back on the free plan, with their weekly word counts. A plan, pass or founding place doesn\'t come back; they upgrade again in Sayd.',
+            'No email is sent, so tell them yourself.',
+          ],
+          ready: r.length >= 3,
+          request: () => ({ action: 'restore', reason: r }),
         }
     }
   })()
@@ -255,6 +269,7 @@ const PLACEHOLDER: Record<Kind, string> = {
   suspend: 'Shared account, calling the server from outside the app…',
   unsuspend: 'Sorted out by email…',
   delete: 'Deletion request by email on 6 November…',
+  restore: 'They asked to come back by email…',
 }
 
 const DONE: Record<Kind, string> = {
@@ -266,6 +281,7 @@ const DONE: Record<Kind, string> = {
   suspend: 'Suspended. The cloud is off for this account.',
   unsuspend: 'Unsuspended. The cloud works again.',
   delete: 'Deleted.',
+  restore: 'Restored on the free plan.',
 }
 
 export function ActionsCard({ u }: { u: UserDetail }) {
@@ -275,7 +291,7 @@ export function ActionsCard({ u }: { u: UserDetail }) {
   const owner = me.role === 'owner'
   const paysForPro = (u.plan === 'pro' && !u.comped && u.paying) || u.plan === 'founder'
 
-  const buttons: { kind: Kind; label: string; icon: IconName; disabled?: string; danger?: boolean }[] = [
+  const buttons: { kind: Kind; label: string; icon: IconName; disabled?: string; danger?: boolean }[] = u.deleted ? [{ kind: 'restore', label: 'Restore account', icon: 'reset' }] : [
     u.comped
       ? { kind: 'uncomp', label: 'End free Pro', icon: 'gift' }
       : { kind: 'comp', label: 'Give Pro for free', icon: 'gift', disabled: paysForPro ? (u.plan === 'founder' ? 'Founding members have Pro for life.' : 'Already pays for Pro.') : undefined },
@@ -324,7 +340,7 @@ export function ActionsCard({ u }: { u: UserDetail }) {
             ))}
           </div>
           <div className="sub" style={{ marginTop: 12 }}>
-            {owner ? 'Each asks for a reason, which goes into the history below.' : 'Only owners can change accounts.'}
+            {!owner ? 'Only owners can change accounts.' : u.deleted ? 'Restoring asks for a reason, which goes into the history below.' : 'Each asks for a reason, which goes into the history below.'}
           </div>
         </>
       )}
@@ -357,6 +373,10 @@ export function eventText(e: UserEvent): { what: string; detail: string } {
         return 'Marked as a test account'
       case 'unmarked_test':
         return 'Counted as a real account'
+      case 'delete':
+        return 'Deleted'
+      case 'restore':
+        return 'Restored on the free plan'
       default:
         return e.action
     }

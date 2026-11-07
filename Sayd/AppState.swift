@@ -60,6 +60,11 @@ struct ConfirmRequest: Identifiable {
     let confirmTitle: String
     var destructive = true
     let action: () -> Void
+    /// Optional tap-to-pick answers shown above the buttons (id, label), such as why someone deletes their account.
+    var choices: [(id: String, label: String)] = []
+    var choicesTitle = "Tell us why (optional)"
+    /// Called instead of `action` when there are choices, with the picked id or nil.
+    var choiceAction: ((String?) -> Void)? = nil
 }
 
 /// A practice dictation from the setup flow: what you said and what Sayd wrote.

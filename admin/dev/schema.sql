@@ -200,3 +200,34 @@ CREATE TABLE app_events_daily (
   PRIMARY KEY (day, name, detail, app_version)
 );
 CREATE INDEX app_events_name ON app_events_daily (name, day);
+CREATE TABLE IF NOT EXISTS deleted_users (
+  id          TEXT PRIMARY KEY,         
+  email       TEXT NOT NULL,
+  name        TEXT NOT NULL DEFAULT '',
+  method      TEXT,
+  plan        TEXT,                     
+  billing     TEXT,
+  is_test     INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER,                  
+  last_seen   INTEGER,
+  words_total INTEGER NOT NULL DEFAULT 0, -- cloud words over all weeks kept
+  deleted_at  INTEGER NOT NULL,
+  erase_at    INTEGER NOT NULL,         
+  by          TEXT NOT NULL,            
+  reason      TEXT,                     
+  note        TEXT,                     
+  user_json   TEXT NOT NULL,
+  usage_json  TEXT
+);
+CREATE TABLE IF NOT EXISTS deleted_records (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  deleted_at  INTEGER NOT NULL,
+  erased_at   INTEGER NOT NULL,
+  plan        TEXT,
+  method      TEXT,
+  days_used   INTEGER,
+  words_total INTEGER,
+  reason      TEXT,
+  by_self     INTEGER NOT NULL DEFAULT 1,
+  is_test     INTEGER NOT NULL DEFAULT 0
+);

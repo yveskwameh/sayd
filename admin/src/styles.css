@@ -423,3 +423,7 @@ tr.dim td, .code-tile.dim { opacity: .55 }
   .codes-tbl .hide-xxs { display: none }
   .codes-tbl .show-xs { display: block }
 }
+
+/* Deleted accounts (7 Nov 2026) */
+.why { font-size: 13px }
+.deleted-card { margin-bottom: 14px; border-color: var(--bad-soft) }

@@ -56,9 +56,10 @@ export type UserRow = {
   suspended: boolean // cloud paused from the dashboard
   comped: boolean // Pro given for free from the dashboard (never income)
   compUntil: number | null // when that free Pro ends (null with comped = for good)
+  deleted?: DeletedInfo // only for deleted accounts (the Deleted filter and their page)
 }
 
-export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week' | 'test'
+export type UserFilter = 'all' | 'free' | 'pro' | 'founder' | 'limit' | 'week' | 'test' | 'deleted'
 export type UsersPage = {
   rows: UserRow[]
   total: number // rows matching the filter and search
@@ -77,6 +78,24 @@ export type PersonCost = {
   feeCents: number
   profitCents: number
   lastMonthAiCost: number
+}
+
+/** A deleted account, kept 30 days so it can be restored (7 Nov 2026). */
+export type DeletedInfo = {
+  at: number
+  eraseAt: number
+  by: 'self' | string // 'self' in the app, or the admin's email
+  reason: string | null // self: too_expensive, not_accurate, not_using, switching, privacy, other
+  note: string | null // self: their own words; admin: the reason typed in the dashboard
+  wordsTotal: number
+}
+export const DELETE_REASONS: Record<string, string> = {
+  too_expensive: 'Too expensive',
+  not_accurate: 'Not accurate enough',
+  not_using: "Didn't use it enough",
+  switching: 'Switching to another app',
+  privacy: 'Privacy worries',
+  other: 'Something else',
 }
 
 export type UserDetail = UserRow & {
@@ -102,6 +121,7 @@ export type UserActionRequest =
   | { action: 'suspend'; reason: string }
   | { action: 'unsuspend'; reason: string }
   | { action: 'delete'; reason: string; confirm: string }
+  | { action: 'restore'; reason: string }
 
 // MARK: Alerts (email and phone push)
 

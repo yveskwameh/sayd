@@ -87,7 +87,7 @@ api.get('/overview', need('overview'), async (c) => {
   return c.json(o)
 })
 
-const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test']
+const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test', 'deleted']
 
 api.get('/users', async (c) => {
   const f = c.req.query('filter') as UserFilter

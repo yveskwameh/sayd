@@ -709,19 +709,22 @@ struct SettingsScreen: View {
     private func askToDeleteAccount() {
         let plan: String
         switch accountState.plan {
-        case .pro: plan = " Your Pro subscription stops today and you won't be charged again."
+        case .pro: plan = accountState.onPass ? " Your Pro pass ends today." : " Your Pro subscription stops today and you won't be charged again."
         case .founder: plan = " You give up your founding member place and Pro for life."
         case .free: plan = ""
         }
-        state.confirm = ConfirmRequest(
+        var request = ConfirmRequest(
             title: "Delete your account?",
-            message: "This deletes your Sayd account and everything Sayd keeps about it.\(plan) Your history, Dictionary and settings stay on this Mac. This can't be undone.",
+            message: "This deletes your Sayd account and signs you out.\(plan) Your history, Dictionary and settings stay on this Mac. Changed your mind? Write to hello@getsayd.xyz within 30 days and we can bring it back on the free plan. After that it's erased for good.",
             confirmTitle: "Delete account"
-        ) {
+        ) {}
+        request.choices = [("too_expensive", "Too expensive"), ("not_accurate", "Not accurate enough"), ("not_using", "I don't use it enough"),
+                           ("switching", "Switching to another app"), ("privacy", "Privacy worries"), ("other", "Something else")]
+        request.choiceAction = { reason in
             deletingAccount = true
             Task {
                 do {
-                    try await accountState.deleteAccount()
+                    try await accountState.deleteAccount(reason: reason)
                     state.flash("Your account is deleted")
                 } catch {
                     state.flash(error.localizedDescription)
@@ -729,6 +732,7 @@ struct SettingsScreen: View {
                 deletingAccount = false
             }
         }
+        state.confirm = request
     }
 
     /// Touch ID or the Mac's password, so nobody else at this Mac can open them.

@@ -18,6 +18,7 @@ import { addEvents, readBatch, trimEvents } from "./events";
 import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./useradmin";
 import { endExpiredPasses, sendPassReminders } from "./passes";
 import { CodeError, createCode, endCode, listCodes, type NewCode } from "./codes";
+import { eraseDeleted, selfReason } from "./deleted";
 import { dollars } from "./util";
 import { FoundingError, foundingPlaces, setFoundingPlaces } from "./founding";
 
@@ -99,8 +100,10 @@ app.patch("/v1/me", requireUser, async (c) => {
  */
 app.delete("/v1/me", requireUser, async (c) => {
   const user = c.get("user");
-  await deleteAccount(c.env, user);
-  console.log(JSON.stringify({ event: "account_deleted", plan: user.plan }));
+  // Optional, from the app: why they're leaving (one of SELF_REASONS) and their own words.
+  const { reason, note } = selfReason(await c.req.json().catch(() => null));
+  await deleteAccount(c.env, user, { by: "self", reason, note });
+  console.log(JSON.stringify({ event: "account_deleted", plan: user.plan, reason }));
   return c.json({ deleted: true });
 });
 
@@ -465,6 +468,8 @@ export default {
     ctx.waitUntil(endExpiredPasses(env));
     if (event.cron !== DAILY_CRON) return;
     ctx.waitUntil(endExpiredComps(env));
+    // Accounts deleted more than 30 days ago are erased, leaving an anonymous record.
+    ctx.waitUntil(eraseDeleted(env));
     ctx.waitUntil(trimAlerts(env));
     ctx.waitUntil(trimEvents(env));
     ctx.waitUntil(cleanUp(env));

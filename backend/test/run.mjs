@@ -259,6 +259,7 @@ check("Polar: a refunded Pro payment goes back to Free", refunded.json?.outcome 
   const DAY = 86400;
   const t0 = Math.floor(Date.now() / 1000);
   const plan = async () => (await call("GET", "/v1/me", { token })).json?.plan;
+  sql(`DELETE FROM pass_orders WHERE order_id LIKE 'ord_p%'`); // the local database keeps orders from earlier runs
   const p1 = await polarSend({ type: "order.paid", data: { id: "ord_p1", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
   const a = await plan();
   check("pass: 3 months of Pro", p1.json?.outcome === "pass" && a?.plan === "pro" && a?.billing === "pass" && a?.renewsAt === null && a.endsAt - t0 > 88 * DAY && a.endsAt - t0 < 93 * DAY, JSON.stringify([p1.json, a]));
@@ -348,7 +349,8 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   const t = vr.json?.token;
   const id = sqlRows(`SELECT id FROM users WHERE email = '${gone}'`)[0]?.id;
   check("delete account needs a session", (await call("DELETE", "/v1/me")).status === 401);
-  const del = await call("DELETE", "/v1/me", { token: t });
+  sql(`INSERT INTO usage (user_id, week, words) VALUES ('${id}', '2026-W40', 321)`);
+  const del = await call("DELETE", "/v1/me", { token: t, body: { reason: "too_expensive", note: "  Just testing  " } });
   check("delete account", del.status === 200 && del.json?.deleted === true, JSON.stringify(del.json));
   check("deleted account's session stops working", (await call("GET", "/v1/me", { token: t })).status === 401);
   check(
@@ -357,6 +359,32 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
       sqlRows(`SELECT COUNT(*) AS n FROM sessions WHERE user_id = '${id}'`)[0]?.n === 0 &&
       sqlRows(`SELECT COUNT(*) AS n FROM usage WHERE user_id = '${id}'`)[0]?.n === 0
   );
+  // Kept for 30 days with the reason, so the dashboard can show it and restore it.
+  const kept = sqlRows(`SELECT by, reason, note, words_total, erase_at - deleted_at AS keep FROM deleted_users WHERE id = '${id}'`)[0];
+  check("a deleted account is kept 30 days with its reason", kept?.by === "self" && kept?.reason === "too_expensive" && kept?.note === "Just testing" && kept?.words_total === 321 && kept?.keep === 30 * 86400, JSON.stringify(kept));
+  // A reason the app doesn't know is dropped.
+  // Restore: back on Free with the name and word counts.
+  const rs = await call("POST", `/__dev/user-action/${id}`, { body: { action: "restore" } });
+  const back = sqlRows(`SELECT plan, email FROM users WHERE id = '${id}'`)[0];
+  check("restore brings the account back on Free", rs.json?.ok && back?.plan === "free" && back?.email === gone && sqlRows(`SELECT words FROM usage WHERE user_id = '${id}' AND week = '2026-W40'`)[0]?.words === 321 && sqlRows(`SELECT COUNT(*) n FROM deleted_users WHERE id = '${id}'`)[0]?.n === 0, JSON.stringify([rs.json, back]));
+  check("restoring twice says it's gone", (await call("POST", `/__dev/user-action/${id}`, { body: { action: "restore" } })).json?.error?.includes("isn't in the deleted list"));
+  // Delete again, sign up again with the same email, and the old one can't be restored over the new one.
+  const st2 = await call("POST", "/v1/auth/email/start", { body: { email: gone } });
+  const vr2 = await call("POST", "/v1/auth/email/verify", { body: { email: gone, code: st2.json?.devCode } });
+  await call("DELETE", "/v1/me", { token: vr2.json?.token });
+  const st3 = await call("POST", "/v1/auth/email/start", { body: { email: gone } });
+  const vr3 = await call("POST", "/v1/auth/email/verify", { body: { email: gone, code: st3.json?.devCode } });
+  const newId = sqlRows(`SELECT id FROM users WHERE email = '${gone}'`)[0]?.id;
+  check("signing up again after deleting makes a new account", vr3.status === 200 && newId && newId !== id, JSON.stringify([vr3.status, newId]));
+  check("restore refuses when the email has a new account", (await call("POST", `/__dev/user-action/${id}`, { body: { action: "restore" } })).json?.error?.includes("already has a new Sayd account"));
+  // After 30 days it's erased, leaving a record with no email.
+  sql(`UPDATE deleted_users SET erase_at = 1 WHERE id = '${id}'`);
+  await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check("after 30 days the account is erased", sqlRows(`SELECT COUNT(*) n FROM deleted_users WHERE id = '${id}'`)[0]?.n === 0);
+  const rec = sqlRows(`SELECT reason, by_self FROM deleted_records ORDER BY id DESC LIMIT 1`)[0];
+  check("an anonymous record stays", rec?.by_self === 1 && rec?.reason !== undefined, JSON.stringify(rec));
+  await call("DELETE", "/v1/me", { token: vr3.json?.token });
 }
 
 // Prices: one place, read by the website and the app
@@ -456,8 +484,10 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("sign out everywhere", so.json?.detail?.sessions >= 1 && (await call("GET", "/v1/me", { token: again2.token })).status === 401, JSON.stringify(so.json));
 
   // Delete from the dashboard: same path as the app's Delete account
-  const dl = await act(p.id, { action: "delete" });
+  const dl = await act(p.id, { action: "delete", reason: "Asked by email", by: "owner@example.com" });
   check("delete from the dashboard", dl.json?.ok && sqlRows(`SELECT COUNT(*) n FROM users WHERE id = '${p.id}'`)[0]?.n === 0, JSON.stringify(dl.json));
+  const kd = sqlRows(`SELECT by, note FROM deleted_users WHERE id = '${p.id}'`)[0];
+  check("a dashboard delete keeps who and why", kd?.by === "owner@example.com" && kd?.note === "Asked by email", JSON.stringify(kd));
   check("actions on a deleted account say so", (await act(p.id, { action: "signout" })).json?.error === "This account no longer exists.");
 
   // Alerts: errors in the last 15 minutes, a bad webhook, and the digest (no email or push set up locally, but each is logged)

@@ -25,7 +25,7 @@ import { api, MUST_CHANGE_PASSWORD, SIGNED_OUT } from './api'
 import { MeContext } from './me'
 import './styles.css'
 
-const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test']
+const FILTERS: UserFilter[] = ['all', 'free', 'pro', 'founder', 'limit', 'week', 'test', 'deleted']
 
 const root = createRootRoute({ component: Shell })
 const routes = [

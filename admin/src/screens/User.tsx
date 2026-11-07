@@ -6,7 +6,7 @@ import { Bars } from '../ui/charts'
 import { Icon } from '../ui/icons'
 import { ago, dayYear, initials, minutes, money, n, plural } from '../ui/format'
 import { FREE_WEEKLY_WORDS, type PersonCost, type UserDetail } from '../../shared/types'
-import { METHOD, PlanPill, TestPill } from './Users'
+import { DeletedPill, METHOD, PlanPill, TestPill, daysLeft, deletedWhy } from './Users'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../me'
 import { macName } from '../ui/macs'
@@ -217,6 +217,7 @@ export function UserPage() {
         <div style={{ minWidth: 0 }}>
           <h1 className={`serif${sk}`} style={{ overflowWrap: 'anywhere' }}>{name}</h1>
           <div className="uhead-meta">
+            {u?.deleted && <DeletedPill />}
             {u && <PlanPill u={u} />}
             {u?.isTest && <TestPill />}
             {u?.comped && <span className="pill comp" title="Pro given for free from the dashboard">Comped</span>}
@@ -232,13 +233,39 @@ export function UserPage() {
         </div>
       </div>
 
+      {u?.deleted && (
+        <section className="card deleted-card">
+          <div className="ucard-row">
+            <h2 className="serif ucard-h" style={{ margin: 0 }}>{deletedWhy(u.deleted)}</h2>
+            <span className="pill bad">Erased in {plural(daysLeft(u.deleted), 'day')}</span>
+          </div>
+          <div className="kv3" style={{ marginTop: 14 }}>
+            <Field label="Deleted">{dayYear(u.deleted.at)}</Field>
+            <Field label="By">{u.deleted.by === 'self' ? 'Them, in Sayd' : u.deleted.by.split('@')[0]}</Field>
+            <Field label="Erased for good">{dayYear(u.deleted.eraseAt)}</Field>
+          </div>
+          {u.deleted.note && (
+            <div className="note" style={{ marginTop: 14 }}>
+              {u.deleted.by === 'self' ? 'In their words: ' : 'Reason: '}
+              {u.deleted.note}
+            </div>
+          )}
+          <div className="sub" style={{ marginTop: 12 }}>
+            They were on {u.plan === 'founder' ? 'a founding membership' : u.plan === 'pro' ? 'Pro' : 'Free'}, joined {dayYear(u.createdAt)}
+            {u.lastSeen ? ` and were last seen ${ago(u.lastSeen)}` : ''}. Restoring brings the account back on the free plan.
+          </div>
+        </section>
+      )}
+
       <div className="ucols">
         <div className="ucol">
-          <section className="card">
-            <h2 className="serif ucard-h">Plan and billing</h2>
-            <div className="kv3">{u ? planFields(u) : <Field label="Plan">…</Field>}</div>
-            {u && <TestSwitch u={u} />}
-          </section>
+          {!u?.deleted && (
+            <section className="card">
+              <h2 className="serif ucard-h">Plan and billing</h2>
+              <div className="kv3">{u ? planFields(u) : <Field label="Plan">…</Field>}</div>
+              {u && <TestSwitch u={u} />}
+            </section>
+          )}
 
           <section className="card">
             <div className="ucard-row">
@@ -256,9 +283,9 @@ export function UserPage() {
             </div>
           </section>
 
-          {u?.cost && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.comped ? 'Comped' : u.plan !== 'free' && !u.paying ? 'Not paying' : null} />}
+          {u?.cost && !u.deleted && <CostCard c={u.cost} plan={u.plan} note={u.isTest ? 'Test account' : u.comped ? 'Comped' : u.plan !== 'free' && !u.paying ? 'Not paying' : null} />}
 
-          <section className="card">
+          {!u?.deleted && <section className="card">
             <div className="ucard-row">
               <h2 className="serif ucard-h" style={{ margin: 0 }}>Signed in</h2>
               <span className="sub">{u ? plural(u.sessions.length, 'active sign-in') : ''}</span>
@@ -283,7 +310,7 @@ export function UserPage() {
             <div className="sub" style={{ fontSize: 12, marginTop: 8 }}>
               Last seen {u ? ago(u.lastSeen) : ''}.{u && u.sessions.some((x) => !x.device) ? ' The Mac model and app version show once they use an updated Sayd.' : ''}
             </div>
-          </section>
+          </section>}
         </div>
 
         <div className="ucol">

@@ -411,6 +411,7 @@ struct ConfirmDialog: View {
     let request: ConfirmRequest
     let close: () -> Void
     @State private var shown = false
+    @State private var picked: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -438,6 +439,35 @@ struct ConfirmDialog: View {
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !request.choices.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(request.choicesTitle)
+                            .font(.geist(12, .semibold))
+                            .foregroundStyle(Palette.muted)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(request.choices, id: \.id) { choice in
+                                let on = picked == choice.id
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) { picked = on ? nil : choice.id }
+                                } label: {
+                                    Text(choice.label)
+                                        .font(.geist(12, .semibold))
+                                        .foregroundStyle(on ? Palette.accentText : Palette.ink)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                        .padding(.horizontal, 8)
+                                        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Palette.accentSoft : Color.clear))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Palette.accent : Palette.line, lineWidth: on ? 1.5 : 1))
+                                        .contentShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.pointer)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 HStack(spacing: 10) {
@@ -501,10 +531,12 @@ struct ConfirmDialog: View {
 
     private func confirm() {
         let action = request.action
+        let choiceAction = request.choiceAction
+        let choice = picked
         withAnimation(.easeIn(duration: 0.14)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             close()
-            action()
+            if let choiceAction { choiceAction(choice) } else { action() }
         }
     }
 }

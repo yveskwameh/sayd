@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { api } from '../api'
 import { Icon } from '../ui/icons'
 import { ago, day, initials, n } from '../ui/format'
-import { FREE_WEEKLY_WORDS, type UserFilter, type UserRow } from '../../shared/types'
+import { DELETE_REASONS, FREE_WEEKLY_WORDS, type DeletedInfo, type UserFilter, type UserRow } from '../../shared/types'
 
 export type UsersSearch = { f?: UserFilter; q?: string; p?: number }
 
@@ -18,7 +18,21 @@ const CHIPS: { f: UserFilter; label: string }[] = [
   { f: 'limit', label: 'Hit the limit' },
   { f: 'week', label: 'Joined this week' },
   { f: 'test', label: 'Test accounts' },
+  { f: 'deleted', label: 'Deleted' },
 ]
+
+/** Why an account was deleted, in a few words: the reason picked in the app, or that it was deleted from the dashboard. */
+export function deletedWhy(d: DeletedInfo): string {
+  if (d.by !== 'self') return 'Deleted from the dashboard'
+  return d.reason ? DELETE_REASONS[d.reason] ?? 'Something else' : 'No reason given'
+}
+
+/** Whole days until a deleted account is erased. */
+export const daysLeft = (d: DeletedInfo) => Math.max(0, Math.ceil((d.eraseAt - Date.now() / 1000) / 86_400))
+
+export function DeletedPill() {
+  return <span className="pill bad" title="Deleted, kept 30 days so it can be restored">Deleted</span>
+}
 
 export const METHOD: Record<string, string> = { google: 'Google', email: 'Email' }
 
@@ -134,7 +148,7 @@ export function Users() {
             <div className="card err">Couldn't load users. {error.message}</div>
           ) : data && rows.length === 0 ? (
             <div className="card sub" style={{ textAlign: 'center', padding: 32 }}>
-              {q ? `No one matches "${q}".` : 'No one here yet.'}
+              {q ? `No one matches "${q}".` : filter === 'deleted' ? 'No accounts deleted in the last 30 days.' : 'No one here yet.'}
             </div>
           ) : (
             <>
@@ -143,11 +157,11 @@ export function Users() {
                   <thead>
                     <tr>
                       <th>Person</th>
-                      <th>Plan</th>
+                      <th>{filter === 'deleted' ? 'Was on' : 'Plan'}</th>
                       <th className="hide-c">Sign-in</th>
-                      <th>Cloud words this week</th>
-                      <th className="hide-c">Joined</th>
-                      <th>Last seen</th>
+                      <th>{filter === 'deleted' ? 'Why' : 'Cloud words this week'}</th>
+                      <th className="hide-c">{filter === 'deleted' ? 'Deleted' : 'Joined'}</th>
+                      <th>{filter === 'deleted' ? 'Erased in' : 'Last seen'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -162,11 +176,11 @@ export function Users() {
                             </div>
                           </div>
                         </td>
-                        <td>{data && (<span style={{ display: 'inline-flex', gap: 6 }}><PlanPill u={u} />{u.isTest && <TestPill />}<StatePills u={u} /></span>)}</td>
+                        <td>{data && (<span style={{ display: 'inline-flex', gap: 6 }}>{u.deleted && <DeletedPill />}<PlanPill u={u} />{u.isTest && <TestPill />}<StatePills u={u} /></span>)}</td>
                         <td className="sub hide-c">{METHOD[u.method] ?? u.method}</td>
-                        <td>{data && <Words u={u} />}</td>
-                        <td className="sub hide-c">{data ? day(u.createdAt) : ''}</td>
-                        <td className="sub">{data ? ago(u.lastSeen) : ''}</td>
+                        <td>{data && (u.deleted ? <span className="why">{deletedWhy(u.deleted)}</span> : <Words u={u} />)}</td>
+                        <td className="sub hide-c">{data ? day(u.deleted ? u.deleted.at : u.createdAt) : ''}</td>
+                        <td className="sub">{data ? (u.deleted ? `${daysLeft(u.deleted)} days` : ago(u.lastSeen)) : ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -180,12 +194,13 @@ export function Users() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                           <b style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name || u.email.split('@')[0]}</b>
+                          {u.deleted && <DeletedPill />}
                           <PlanPill u={u} />
                           {u.isTest && <TestPill />}
                           <StatePills u={u} />
                         </div>
                         <div className="sub" style={{ marginTop: 2 }}>
-                          {n(u.words)} words this week · {ago(u.lastSeen)}
+                          {u.deleted ? `${deletedWhy(u.deleted)} · erased in ${daysLeft(u.deleted)} days` : `${n(u.words)} words this week · ${ago(u.lastSeen)}`}
                         </div>
                       </div>
                       {u.plan === 'free' && u.words >= FREE_WEEKLY_WORDS && <span className="pill lim">Limit</span>}

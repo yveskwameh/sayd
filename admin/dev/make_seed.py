@@ -115,4 +115,19 @@ for day in range(1, 31):
     ev(day, 'checkout', 'monthly', '1.0 (2)', _r.randint(0, 4))
     ev(day, 'checkout', 'yearly', '1.0 (2)', _r.randint(0, 2))
     ev(day, 'checkout', 'founder', '1.0 (2)', _r.randint(0, 1))
+
+# Deleted accounts (kept 30 days so they can be restored), 7 Nov 2026.
+out.append("DELETE FROM deleted_users;")
+_del = [
+  ('del1', 'amara.okafor@example.com', 'Amara Okafor', 'google', 'pro', 'self', 'too_expensive', None, 2),
+  ('del2', 'liam.chen@example.com', 'Liam Chen', 'email', 'free', 'self', 'not_accurate', 'It kept mishearing my Yoruba names.', 5),
+  ('del3', 'sofia.r@example.com', 'Sofia Rossi', 'google', 'free', 'self', None, None, 11),
+  ('del4', 'tunde.b@example.com', 'Tunde Bakare', 'email', 'founder', 'kvonsaata@gmail.com', None, 'Asked by email to delete everything.', 19),
+  ('del5', 'grace.o@example.com', 'Grace Obi', 'google', 'free', 'self', 'switching', None, 26),
+]
+for i, em, nm, me, pl, by, rs, nt, ago in _del:
+    q = lambda v: 'NULL' if v is None else "'" + str(v).replace("'", "''") + "'"
+    uj = '{"id":"%s","email":"%s","name":"%s","method":"%s","plan":"%s","created_at":1790000000}' % (i, em, nm, me, pl)
+    usage = '[{"week":"2026-W44","words":1840},{"week":"2026-W45","words":920}]'
+    out.append(f"INSERT INTO deleted_users (id, email, name, method, plan, is_test, created_at, last_seen, words_total, deleted_at, erase_at, by, reason, note, user_json, usage_json) VALUES ('{i}', '{em}', '{nm}', '{me}', '{pl}', 0, strftime('%s','now') - 86400 * {ago + 60}, strftime('%s','now') - 86400 * {ago + 1}, 2760, strftime('%s','now') - 86400 * {ago}, strftime('%s','now') - 86400 * {ago} + 86400 * 30, {q(by)}, {q(rs)}, {q(nt)}, {q(uj)}, {q(usage)});")
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

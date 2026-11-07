@@ -1,5 +1,5 @@
 import type { Env } from './env'
-import { FREE_WEEKLY_WORDS, type UserDetail, type UserEvent, type UserFilter, type UserRow, type UsersPage, type UserActionRequest } from '../shared/types'
+import { FREE_WEEKLY_WORDS, type DeletedInfo, type UserDetail, type UserEvent, type UserFilter, type UserRow, type UsersPage, type UserActionRequest } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
 import { FOUNDER_PAID, phase2Cols, priceCol, testCol } from './revenue'
 import { LAUNCH_PRICES } from '../shared/types'
@@ -68,6 +68,7 @@ const filters = (test: string): Record<UserFilter, string> => ({
   limit: `u.plan = 'free' AND coalesce(w.words, 0) >= ${FREE_WEEKLY_WORDS}`,
   week: 'u.created_at >= ?2',
   test: `${test} = 1`,
+  deleted: '0', // listed from deleted_users instead (listDeleted)
 })
 
 export async function listUsers(
@@ -76,6 +77,7 @@ export async function listUsers(
 ): Promise<UsersPage> {
   const week = isoWeek(nowSec())
   const q = opts.q.trim().toLowerCase()
+  const deletedCount = await env.DB.prepare('SELECT count(*) n FROM deleted_users').first<{ n: number }>().catch(() => null)
   // ?2 and ?3 are always referenced so every query takes the same bindings
   const test = await testCol(env.DB, 'u.')
   const FILTERS = filters(test)
@@ -85,6 +87,11 @@ export async function listUsers(
   const sqlWhere = ` WHERE ${where.join(' AND ')}`
   const SELECT = select(await priceCol(env.DB, 'u.'), test, await phase2Cols(env.DB, 'u.'))
 
+  if (opts.filter === 'deleted') {
+    const page = await listDeleted(env, q, opts.limit, opts.offset)
+    const counts = await listUsers(env, { ...opts, filter: 'all', q: '', limit: 0, offset: 0 })
+    return { rows: page.rows, total: page.total, counts: { ...counts.counts, deleted: deletedCount?.n ?? 0 } }
+  }
   const [rows, total, counts] = await Promise.all([
     env.DB.prepare(`${SELECT}${sqlWhere} ORDER BY u.created_at DESC LIMIT ?4 OFFSET ?5`)
       .bind(week, opts.weekStart, like, opts.limit, opts.offset)
@@ -112,7 +119,38 @@ export async function listUsers(
       limit: counts?.l ?? 0,
       week: counts?.wk ?? 0,
       test: counts?.t ?? 0,
+      deleted: deletedCount?.n ?? 0,
     },
+  }
+}
+
+type DeletedRaw = {
+  id: string; email: string; name: string; method: string | null; plan: string | null; billing: string | null; is_test: number
+  created_at: number | null; last_seen: number | null; words_total: number; deleted_at: number; erase_at: number
+  by: string; reason: string | null; note: string | null; usage_json: string | null
+}
+
+const deletedInfo = (r: DeletedRaw): DeletedInfo => ({ at: r.deleted_at, eraseAt: r.erase_at, by: r.by, reason: r.reason, note: r.note, wordsTotal: r.words_total })
+
+/** A deleted account shown like a row: its plan when it was deleted, plus when and why. */
+const deletedRow = (r: DeletedRaw): UserRow => ({
+  id: r.id, name: r.name, email: r.email, method: r.method ?? '', plan: (r.plan as UserRow['plan']) ?? 'free', billing: null, founderSeat: null,
+  createdAt: r.created_at ?? r.deleted_at, renewsAt: null, endsAt: null, words: 0, lastSeen: r.last_seen, priceCents: null,
+  isTest: !!r.is_test, paying: false, suspended: false, comped: false, compUntil: null, deleted: deletedInfo(r),
+})
+
+/** Accounts deleted in the last 30 days, newest first (deleted_users, from migration 0014). */
+async function listDeleted(env: Env, q: string, limit: number, offset: number): Promise<{ rows: UserRow[]; total: number }> {
+  const like = `%${q.replace(/[%_]/g, '')}%`
+  const where = q ? 'WHERE lower(name) LIKE ?1 OR email LIKE ?1' : 'WHERE ?1 IS NOT NULL'
+  try {
+    const [rows, total] = await Promise.all([
+      env.DB.prepare(`SELECT * FROM deleted_users ${where} ORDER BY deleted_at DESC LIMIT ?2 OFFSET ?3`).bind(like, limit, offset).all<DeletedRaw>(),
+      env.DB.prepare(`SELECT count(*) n FROM deleted_users ${where}`).bind(like).first<{ n: number }>(),
+    ])
+    return { rows: rows.results.map(deletedRow), total: total?.n ?? 0 }
+  } catch {
+    return { rows: [], total: 0 } // before migration 0014
   }
 }
 
@@ -133,7 +171,7 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
       ),
     env.DB.prepare(`SELECT week, words FROM usage WHERE user_id = ? AND week >= ?`).bind(id, weeks[0]).all<{ week: string; words: number }>(),
   ])
-  if (!user) return null
+  if (!user) return getDeletedUser(env, id, weeks)
   const history = await userHistory(env, user.id, user.email)
   const byWeek = new Map(usage.results.map((r) => [r.week, r.words]))
   return {
@@ -144,6 +182,28 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
     weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
     suspendedAt: user.suspended_at,
     history,
+  }
+}
+
+/** A deleted account's page: what it was, when and why it was deleted, and its last 12 weeks of words. */
+async function getDeletedUser(env: Env, id: string, weeks: string[]): Promise<UserDetail | null> {
+  const r = await env.DB.prepare('SELECT * FROM deleted_users WHERE id = ?').bind(id).first<DeletedRaw>().catch(() => null)
+  if (!r) return null
+  let usage: { week: string; words: number }[] = []
+  try {
+    usage = r.usage_json ? JSON.parse(r.usage_json) : []
+  } catch {
+    usage = []
+  }
+  const byWeek = new Map(usage.map((u) => [u.week, u.words]))
+  return {
+    ...deletedRow(r),
+    welcomedAt: null,
+    appVersion: null,
+    sessions: [],
+    weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
+    suspendedAt: null,
+    history: await userHistory(env, r.id, r.email),
   }
 }
 
@@ -188,6 +248,8 @@ export async function runUserAction(
   }
   const { reason: _r, ...action } = body as UserActionRequest & { confirm?: string }
   delete (action as { confirm?: string }).confirm
+  // A delete keeps who did it and why with the account, so its page can show it for 30 days.
+  if (body.action === 'delete') Object.assign(action, { reason, by: actor })
   const res = await env.ADMIN_RPC.userAction(id, action)
   if ('error' in res) return { error: res.error }
   await env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -196,7 +258,7 @@ export async function runUserAction(
   return { ok: true }
 }
 
-const ACTIONS: UserActionRequest['action'][] = ['comp', 'uncomp', 'words', 'edit', 'signout', 'suspend', 'unsuspend', 'delete']
+const ACTIONS: UserActionRequest['action'][] = ['comp', 'uncomp', 'words', 'edit', 'signout', 'suspend', 'unsuspend', 'delete', 'restore']
 
 
 /** Owners only: mark an account as a test account (no income in the money figures, no public founding place). */

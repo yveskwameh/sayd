@@ -3,28 +3,9 @@
 
 import { emailChangedEmail, sendEmail } from "./emails";
 import type { Env, User } from "./env";
-import { cancelSubscriptionNow } from "./polar";
+import { deleteAccount, restoreAccount } from "./deleted";
+export { deleteAccount };
 import { isoWeek, looksLikeEmail, now } from "./util";
-
-/**
- * Deletes everything the server keeps about one person. A Pro subscription is cancelled in Polar first (straight
- * away, so nobody is charged again); if Polar can't be reached this throws and nothing is deleted.
- * Used by the app's Delete account (DELETE /v1/me) and by the dashboard.
- */
-export async function deleteAccount(env: Env, user: User): Promise<void> {
-  if (user.plan === "pro" && user.subscription_id) {
-    await cancelSubscriptionNow(env, user.subscription_id);
-  }
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM usage WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM ai_user_daily WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM price_moves WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM email_codes WHERE email = ?").bind(user.email),
-    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
-  ]);
-}
 
 export type UserAction =
   | { action: "comp"; until: number | null }
@@ -34,12 +15,20 @@ export type UserAction =
   | { action: "signout" }
   | { action: "suspend" }
   | { action: "unsuspend" }
-  | { action: "delete" };
+  | { action: "delete"; reason?: string; by?: string }
+  | { action: "restore" };
 
 export type ActionResult = { ok: true; email: string; detail: Record<string, unknown> } | { error: string };
 
 /** Runs one action on one account. Returns what changed (for the audit log) or { error } in plain words. */
 export async function userAction(env: Env, id: string, a: UserAction): Promise<ActionResult> {
+  // A deleted account isn't in users any more: restoring it is the one action that works on it.
+  if (a.action === "restore") {
+    const r = await restoreAccount(env, id);
+    if ("error" in r) return r;
+    console.log(JSON.stringify({ event: "account_restored" }));
+    return { ok: true, email: r.email, detail: { plan: "free" } };
+  }
   const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<User & { suspended_at: number | null; comped: number; comp_until: number | null }>();
   if (!user) return { error: "This account no longer exists." };
   const t = now();
@@ -118,7 +107,7 @@ export async function userAction(env: Env, id: string, a: UserAction): Promise<A
     }
     case "delete": {
       try {
-        await deleteAccount(env, user);
+        await deleteAccount(env, user, { by: a.by || "admin", note: a.reason?.slice(0, 500) ?? null });
       } catch {
         return { error: "Polar couldn't cancel the Pro subscription, so nothing was deleted. Try again in a moment." };
       }
