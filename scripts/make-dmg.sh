@@ -11,6 +11,14 @@
 #   Save the notary login once with:
 #   xcrun notarytool store-credentials sayd --apple-id YOUR_APPLE_ID_EMAIL --team-id TEAMID
 #   (it asks for an app-specific password, made at account.apple.com, Sign-In and Security)
+#
+# Crash report symbols: if the Sentry token is saved in your Keychain, this also sends the
+# app's symbol files (dSYMs) to Sentry, so crashes show real function names and lines.
+# Save the token once with (it asks you to paste it, nothing shows on screen):
+#   security add-generic-password -a "$USER" -s sayd-sentry-token -w
+# And install the uploader once with:
+#   brew install getsentry/tools/sentry-cli
+# SKIP_SYMBOLS=1 skips this step.
 
 set -euo pipefail
 
@@ -66,6 +74,32 @@ if [ -n "${NOTARY_PROFILE:-}" ]; then
   echo "Sending it to Apple to check (usually a few minutes)..."
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG"
+fi
+
+# Send the symbol files for this exact build to Sentry. Xcode keeps them in the archive,
+# not in the exported app, so find the newest archive with the same version and build.
+if [ -z "${SKIP_SYMBOLS:-}" ]; then
+  TOKEN=$(security find-generic-password -s sayd-sentry-token -w 2>/dev/null || true)
+  if [ -z "$TOKEN" ]; then
+    echo "No Sentry token in your Keychain, so crash symbols weren't sent (see the top of this script)."
+  elif ! command -v sentry-cli >/dev/null 2>&1; then
+    echo "sentry-cli isn't installed, so crash symbols weren't sent. Run: brew install getsentry/tools/sentry-cli"
+  else
+    ARCHIVE=""
+    while IFS= read -r -d '' A; do
+      AV=$(/usr/libexec/PlistBuddy -c "Print ApplicationProperties:CFBundleShortVersionString" "$A/Info.plist" 2>/dev/null || true)
+      AB=$(/usr/libexec/PlistBuddy -c "Print ApplicationProperties:CFBundleVersion" "$A/Info.plist" 2>/dev/null || true)
+      if [ "$AV" = "$VERSION" ] && [ "$AB" = "$BUILD" ] && [ -d "$A/dSYMs" ]; then ARCHIVE="$A"; fi
+    done < <(find "$HOME/Library/Developer/Xcode/Archives" -maxdepth 2 -name "Sayd*.xcarchive" -print0 2>/dev/null | xargs -0 ls -dtr 2>/dev/null | tr '\n' '\0')
+    if [ -z "$ARCHIVE" ]; then
+      echo "Couldn't find the Xcode archive for $VERSION ($BUILD), so crash symbols weren't sent."
+    else
+      echo "Sending crash symbols to Sentry..."
+      SENTRY_AUTH_TOKEN="$TOKEN" sentry-cli debug-files upload \
+        --org sayd-uo --project sayd-mac --include-sources --wait "$ARCHIVE/dSYMs" \
+        || echo "Sending the symbols failed. The installer is still fine; run the script again later to retry."
+    fi
+  fi
 fi
 
 echo ""
