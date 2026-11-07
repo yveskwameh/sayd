@@ -1,11 +1,11 @@
 ---
-// Download: the app, the button, then the three steps to a first sentence. The file address lives in src/data/download.ts.
+// Download: the app, a Windows | Mac switch and the button, then the three steps to a first sentence. Addresses live in src/data/download.ts.
 import Site from '../layouts/Site.astro';
 import Get from '../sections/download/Get.astro';
 import Steps from '../sections/download/Steps.astro';
 import { app, breadcrumbs } from '../data/seo';
 ---
-<Site title="Download Sayd for Mac" description="Download Sayd, the AI dictation app for Mac. Free with no word limit on your Mac, no card needed. macOS 26 or later." ogImage="/og/download.png" schema={[app, breadcrumbs([{ name: 'Download', path: '/download' }])]}>
+<Site title="Download Sayd for Windows and Mac" description="Download Sayd, the AI dictation app for Windows and Mac. Free with no word limit on your computer, no card needed. Windows 10 or 11, or macOS 26 or later." ogImage="/og/download.png" schema={[app, breadcrumbs([{ name: 'Download', path: '/download' }])]}>
   <Get />
   <Steps />
 </Site>

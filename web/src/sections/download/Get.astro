@@ -1,34 +1,57 @@
 ---
 // Download page, top (from tubecut and Koom on Dribbble: one centred statement with the app front and centre).
-// The app icon drops in like it landed in the Dock, then the line and the button. When DOWNLOAD.url is empty the
-// button becomes "Download opens soon" with an email link instead. Phones get "Send to my Mac".
-import { DOWNLOAD } from '../../data/download';
+// The app icon drops in like it landed in the Dock, then the line, a Windows | Mac switch and the button.
+// The switch starts on the visitor's own system (Mac when the browser says Mac, otherwise Windows) and can be
+// changed. Windows downloads the installer from download.getsayd.xyz; Mac says "Download opens soon" with an
+// email link until MAC.url is set. Phones get "Send to my computer". Addresses live in src/data/download.ts.
+import { MAC, WINDOWS } from '../../data/download';
 import { CONTACT_EMAIL } from '../../data/contact';
-const ready = Boolean(DOWNLOAD.url);
-const notify = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Tell me when Sayd is ready')}`;
+const macReady = Boolean(MAC.url);
+const notify = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Tell me when Sayd for Mac is ready')}`;
 const dl = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
+const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5V2.5M5.5 6 9 2.5 12.5 6M4 9.5v5h10v-5"/></svg>';
 ---
-<section class="get" data-get>
+<section class="get" data-get data-os="win">
   <div class="wrap">
     <span class="icon" aria-hidden="true">
       <img class="i-light" src="/brand/sayd-app-icon-light.svg" alt="" width="132" height="132" />
       <img class="i-dark" src="/brand/sayd-app-icon-dark.svg" alt="" width="132" height="132" />
     </span>
-    <h1>Sayd for Mac.</h1>
-    <p class="line">Talk in any app and keep the words you meant. Free with no word limit on your Mac.</p>
+    <h1><span class="os-win">Sayd for Windows.</span><span class="os-mac">Sayd for Mac.</span></h1>
+    <p class="line">Talk in any app and keep the words you meant. Free with no word limit on your computer.</p>
+
+    <div class="sw" role="radiogroup" aria-label="Your computer">
+      <span class="thumb" aria-hidden="true"></span>
+      <button type="button" role="radio" data-pick="win" aria-checked="true">Windows</button>
+      <button type="button" role="radio" data-pick="mac" aria-checked="false">Mac</button>
+    </div>
+
     <div class="acts desk">
-      {ready
-        ? <a class="dl" href={DOWNLOAD.url} download set:html={dl + 'Download for Mac'} />
-        : <span class="dl soon" aria-disabled="true">Download opens soon</span>}
-      {!ready && <a class="mail" href={notify}>Email me when it's ready</a>}
+      <div class="os-win col">
+        <a class="dl" href={WINDOWS.url} set:html={dl + 'Download for Windows'} />
+        <p class="t-note">Windows may say "Windows protected your PC" the first time. Click <b>More info</b>, then <b>Run anyway</b>.</p>
+        <p class="t-note">Arm PC, like a Surface Pro X or a Snapdragon laptop? <a class="mail" href={WINDOWS.armUrl}>Get the Arm version</a></p>
+      </div>
+      <div class="os-mac col">
+        {macReady
+          ? <a class="dl" href={MAC.url} download set:html={dl + 'Download for Mac'} />
+          : <span class="dl soon" aria-disabled="true">Mac download opens soon</span>}
+        {!macReady && <a class="mail" href={notify}>Email me when it's ready</a>}
+      </div>
     </div>
     <div class="acts touch">
-      <button class="dl" data-send set:html={'<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5V2.5M5.5 6 9 2.5 12.5 6M4 9.5v5h10v-5"/></svg>Send to my Mac'} />
-      <p class="t-note">Sayd runs on Mac. Send yourself the link for later.</p>
+      <button class="dl" data-send set:html={send + 'Send to my computer'} />
+      <p class="t-note">Sayd runs on Windows and Mac. Send yourself the link for later.</p>
     </div>
-    <ul class="meta">
-      <li>{DOWNLOAD.requires}</li>
-      {DOWNLOAD.version && <li>Version {DOWNLOAD.version}</li>}
+
+    <ul class="meta os-win">
+      <li>{WINDOWS.requires}</li>
+      <li>Updates itself</li>
+      <li>Free, no card needed</li>
+    </ul>
+    <ul class="meta os-mac">
+      <li>{MAC.requires}</li>
+      {MAC.version && <li>Version {MAC.version}</li>}
       <li>Free, no card needed</li>
     </ul>
   </div>
@@ -46,32 +69,68 @@ const dl = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="
   @keyframes dock { 0% { opacity: 0; transform: translateY(-40px) scale(.9); } 60% { opacity: 1; transform: translateY(6px) scale(1.02, .97); } 100% { opacity: 1; transform: none; } }
   h1 { margin: 28px 0 0; font: 400 clamp(44px, 6vw, 88px)/1 var(--serif); letter-spacing: -0.04em; }
   .line { margin: 18px 0 0; max-width: 34ch; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.55; color: var(--muted); text-wrap: balance; }
-  h1, .line, .acts, .meta { opacity: 0; transform: translateY(12px); }
-  .on h1, .on .line, .on .acts, .on .meta { animation: up .6s var(--ease) both; }
-  .on h1 { animation-delay: .35s; } .on .line { animation-delay: .45s; } .on .acts { animation-delay: .55s; } .on .meta { animation-delay: .65s; }
+  h1, .line, .sw, .acts, .meta { opacity: 0; transform: translateY(12px); }
+  .on h1, .on .line, .on .sw, .on .acts, .on .meta { animation: up .6s var(--ease) both; }
+  .on h1 { animation-delay: .35s; } .on .line { animation-delay: .45s; } .on .sw { animation-delay: .5s; } .on .acts { animation-delay: .55s; } .on .meta { animation-delay: .65s; }
   @keyframes up { to { opacity: 1; transform: none; } }
-  .acts { margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+  /* Only the chosen system's parts show. */
+  [data-os='win'] .os-mac, [data-os='mac'] .os-win { display: none !important; }
+
+  /* The Windows | Mac switch, the same switch as the home page's privacy section. */
+  .sw { position: relative; display: inline-flex; margin-top: 30px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
+  .sw .thumb { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 999px; background: var(--ink); transition: transform .45s var(--ease), width .45s var(--ease); }
+  .sw button { position: relative; z-index: 1; border: 0; background: none; padding: 9px 20px; font: 600 14px/1 var(--sans); color: var(--muted); cursor: pointer; border-radius: 999px; transition: color .35s; }
+  .sw button[aria-checked='true'] { color: var(--bg); }
+
+  .acts { margin-top: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .dl { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 60px; padding: 0 32px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: 600 17px/1 var(--sans); text-decoration: none; cursor: pointer; transition: transform .25s var(--ease), background .2s; }
   .dl:hover { transform: translateY(-2px); }
   :global([data-theme='dark']) .dl { color: var(--bg); }
   .dl.soon { background: var(--soft); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); cursor: default; transform: none; }
   .mail { font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .t-note .mail { font-size: inherit; }
   .mail:hover { text-decoration-color: var(--accent); }
-  .t-note { margin: 0; font-size: 14px; color: var(--muted); }
+  .t-note { margin: 0; max-width: 46ch; font-size: 14px; line-height: 1.55; color: var(--muted); text-wrap: balance; }
+  .t-note b { color: var(--ink); font-weight: 600; }
   .touch { display: none; }
   .meta { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .meta li { padding: 7px 12px; border-radius: 999px; background: var(--soft); font-size: 13px; color: var(--muted); }
   @media (hover: none) and (pointer: coarse) { .desk { display: none; } .touch { display: flex; } }
-  @media (max-width: 520px) { .acts, .dl { width: 100%; } .dl { box-sizing: border-box; } }
-  @media (prefers-reduced-motion: reduce) { .icon, h1, .line, .acts, .meta { opacity: 1; transform: none; animation: none !important; } }
+  @media (max-width: 520px) { .acts, .col, .dl { width: 100%; } .dl { box-sizing: border-box; } }
+  @media (prefers-reduced-motion: reduce) { .icon, h1, .line, .sw, .acts, .meta { opacity: 1; transform: none; animation: none !important; } .sw .thumb { transition: none; } }
 </style>
 
 <script>
+  // The visitor's system: Mac when the browser says so, otherwise Windows (also the default for phones).
+  const isMac = () => {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const p = nav.userAgentData?.platform || navigator.platform || navigator.userAgent;
+    return /mac/i.test(p) && !/iphone|ipad|ipod/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+  };
+
   document.querySelectorAll<HTMLElement>('[data-get]').forEach((s) => {
+    const thumb = s.querySelector<HTMLElement>('.sw .thumb')!;
+    const buttons = [...s.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    const pick = (os: string) => {
+      s.dataset.os = os;
+      // The Steps section below follows the same choice.
+      document.querySelectorAll<HTMLElement>('[data-steps]').forEach((st) => (st.dataset.os = os));
+      buttons.forEach((b) => {
+        const on = b.dataset.pick === os;
+        b.setAttribute('aria-checked', String(on));
+        if (on) { thumb.style.width = `${b.offsetWidth}px`; thumb.style.transform = `translateX(${b.offsetLeft}px)`; }
+      });
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => pick(b.dataset.pick!)));
+    pick(isMac() ? 'mac' : 'win');
+    addEventListener('resize', () => pick(s.dataset.os!));
     s.classList.add('on');
+
     s.querySelectorAll<HTMLButtonElement>('[data-send]').forEach((b) => b.addEventListener('click', async () => {
       const url = 'https://getsayd.xyz/download';
-      try { if (navigator.share) { await navigator.share({ title: 'Sayd for Mac', url }); return; } } catch { return; }
+      try { if (navigator.share) { await navigator.share({ title: 'Sayd for Windows and Mac', url }); return; } } catch { return; }
       try { await navigator.clipboard.writeText(url); const was = b.innerHTML; b.textContent = 'Link copied'; setTimeout(() => (b.innerHTML = was), 1800); } catch {}
     }));
   });

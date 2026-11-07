@@ -13,7 +13,7 @@ export interface Props {
   ogAlt?: string;
   type?: 'website' | 'article';
 }
-const { title, description, noindex = false, schema, ogImage = '/og/default.png', ogAlt = 'Sayd: AI dictation for Mac', type = 'website' } = Astro.props;
+const { title, description, noindex = false, schema, ogImage = '/og/default.png', ogAlt = 'Sayd: AI dictation for Mac and Windows', type = 'website' } = Astro.props;
 // Clean address for this page: the build writes /pricing.html, but the site serves /pricing.
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
 const canonical = new URL(path, SITE).href;

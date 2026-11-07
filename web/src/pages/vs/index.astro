@@ -4,10 +4,10 @@ import Site from '../../layouts/Site.astro';
 import { RIVALS } from '../../data/vs';
 import { breadcrumbs } from '../../data/seo';
 ---
-<Site title="Compare Sayd with Wispr Flow, Superwhisper and Apple Dictation" description="How Sayd, the AI dictation app for Mac, compares with Wispr Flow, Superwhisper and Apple Dictation on price, free plans, privacy and cleanup." ogImage="/og/vs.png" schema={breadcrumbs([{ name: 'Compare', path: '/vs' }])}>
+<Site title="Compare Sayd with Wispr Flow, Superwhisper and Apple Dictation" description="How Sayd, the AI dictation app for Mac and Windows, compares with Wispr Flow, Superwhisper and Apple Dictation on price, free plans, privacy and cleanup." ogImage="/og/vs.png" schema={breadcrumbs([{ name: 'Compare', path: '/vs' }])}>
   <section class="hub">
     <h1>Compare Sayd</h1>
-    <p class="lede">How Sayd stacks up against the dictation apps people use on Mac today. Facts come from each company's own pages.</p>
+    <p class="lede">How Sayd stacks up against the dictation apps people use today. Facts come from each company's own pages.</p>
     <ul>
       {RIVALS.map((r, k) => (
         <li style={`--k:${k}`}><a href={`/vs/${r.slug}`}><span class="t">{r.h1}</span><span class="d">{r.lede.split('. ')[0]}.</span><span class="go" aria-hidden="true">→</span></a></li>

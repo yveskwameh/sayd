@@ -1,17 +1,17 @@
 ---
-// Download on a Mac, "Send to my Mac" on a phone. One action, no competing buttons.
+// Download on a computer (the Download page picks Mac or Windows), "Send to my computer" on a phone. One action, no competing buttons.
 interface Props { note?: boolean }
 const { note = true } = Astro.props;
 ---
 <div class="cta">
   <a class="btn btn-primary desk-only" href="/download">
     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
-    Download for Mac
+    Download free
   </a>
   <button class="btn btn-primary touch-only" data-send>
     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5V2.5M5.5 6 9 2.5 12.5 6M4 9.5v5h10v-5"/></svg>
-    Send to my Mac
+    Send to my computer
   </button>
-  {note && <p class="cta-note desk-only">Free with a Sayd account. macOS 26 or later.</p>}
-  {note && <p class="cta-note touch-only">Sayd runs on Mac. Send yourself the link for later.</p>}
+  {note && <p class="cta-note desk-only">Free with a Sayd account. For Mac and Windows.</p>}
+  {note && <p class="cta-note touch-only">Sayd runs on Mac and Windows. Send yourself the link for later.</p>}
 </div>

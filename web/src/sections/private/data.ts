@@ -7,7 +7,7 @@ export const SAY = '{um} can you move the call to {uh} friday afternoon';
 export const SET = 'Can you move the call to Friday afternoon?';
 
 export const MODES = {
-  mac: { name: 'On this Mac', note: 'Free with no limit. Nothing leaves your Mac.' },
+  mac: { name: 'On your computer', note: 'Free with no limit. Nothing leaves your computer.' },
   fast: { name: 'Fast', note: `${price.freeWords} free words a week. Nothing is kept.` },
 } as const;
 export type Mode = keyof typeof MODES;

@@ -5,7 +5,7 @@ const mail = `mailto:${LEGAL.email}`;
 ---
 <Legal title="Privacy policy: Sayd" description="What Sayd collects, why, who it shares it with and your rights. Sayd keeps nothing you say." heading="Privacy policy">
   <div class="box">
-    <p><b>The short version.</b> Sayd never keeps your audio or the text it writes. On your Mac, nothing you say leaves it. With Fast, your words pass through Sayd's servers to be written and are deleted straight away. We keep only what we need to run your account, listed below. We never sell your data or use it for ads.</p>
+    <p><b>The short version.</b> Sayd never keeps your audio or the text it writes. On your computer, nothing you say leaves it. With Fast, your words pass through Sayd's servers to be written and are deleted straight away. We keep only what we need to run your account, listed below. We never sell your data or use it for ads.</p>
   </div>
 
   <h2>Who we are</h2>
@@ -20,19 +20,21 @@ const mail = `mailto:${LEGAL.email}`;
     <li>your billing (monthly or yearly) and your renewal date;</li>
     <li>your subscription reference from our reseller;</li>
     <li>how many cloud words you used each week (the count, never the words);</li>
-    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the Mac model and macOS version it uses;</li>
+    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the computer model and Mac or Windows version it uses;</li>
     <li>how many cloud requests you make each day and how much they hold (seconds of audio, amount of text), counted per AI model: the counts, never the audio or the words;</li>
     <li>if we act on your account (for example to give you Pro for free, reset your weekly words or pause cloud features), what we did, when and why.</li>
   </ul>
   <p>The server never stores your audio or your text. If you sign in with Google, Google shares your name and email address with us, and we don't ask for anything else. We never see or store your card details.</p>
-  <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. We use the Sayd version, Mac model and request counts to keep the service working, to see what it costs to run, and to help you when you write to us, which is in our legitimate interest in running Sayd well. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
+  <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. We use the Sayd version, computer model and request counts to keep the service working, to see what it costs to run, and to help you when you write to us, which is in our legitimate interest in running Sayd well. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
 
   <h2>What happens to what you say</h2>
   <ul>
     <li><b>On your Mac (the default):</b> Sayd uses Apple's speech engine, which runs on your Mac, and an AI model that also runs on your Mac, so your audio never leaves it. The on-device AI model is downloaded once from a public AI model library.</li>
+    <li><b>On your PC (Windows, This PC):</b> Sayd turns speech into text with a speech model that runs on your PC, so your audio never leaves it. The model is downloaded once, when you choose it in Settings, from a public AI model library.</li>
     <li><b>With Fast:</b> your audio, and the text to be tidied, are sent through Sayd's server to our AI speech and language providers, which turn them into text and return the result. Pro's writing may use a faster provider. If one can't be reached, a backup provider does the same job, without keeping the data. Sayd's server keeps none of it. The provider processes the request under its own terms and privacy policy.</li>
-    <li><b>Your history</b> of dictations, your Dictionary, writing styles, summaries and settings are stored only on your Mac. You can clear your history any time in Settings, AI and privacy.</li>
-    <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your Mac.</li>
+    <li><b>Your history</b> of dictations, your Dictionary, writing styles, summaries and settings are stored only on your computer. You can clear your history any time in Settings, AI and privacy.</li>
+    <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your computer.</li>
+    <li><b>Updates on Windows:</b> Sayd for Windows checks download.getsayd.xyz for a new version a few times a day and downloads it from there. Those requests go through our cloud hosting provider and carry no account details.</li>
   </ul>
 
   <h2>Who we share data with</h2>
@@ -61,12 +63,12 @@ const mail = `mailto:${LEGAL.email}`;
   <p>The reseller is shown on the checkout page and on your receipt. To find out exactly which companies hold your payment data, email <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>Anonymous usage data</h2>
-  <p>To learn which features help and where setup gets hard, the Sayd app counts a few things on your Mac: how many dictations you make, whether each ran in the cloud or on your Mac, its length as a range (such as 10 to 29 words), the writing style, the setup steps you reached, the features you used, when the cloud didn't answer, and your Sayd and macOS versions. About once a day it sends the previous day's counts to Sayd's server, which adds them to daily totals and keeps nothing else.</p>
+  <p>To learn which features help and where setup gets hard, the Sayd app for Mac counts a few things on your Mac: how many dictations you make, whether each ran in the cloud or on your Mac, its length as a range (such as 10 to 29 words), the writing style, the setup steps you reached, the features you used, when the cloud didn't answer, and your Sayd and macOS versions. Sayd for Windows doesn't collect these counts. About once a day it sends the previous day's counts to Sayd's server, which adds them to daily totals and keeps nothing else.</p>
   <ul>
     <li>No account, email, name, device id or IP address is kept with them, so they can't be linked to you. They never include audio or what you said or wrote.</li>
     <li>It's on when you install Sayd. Turn it off any time in Sayd's Settings, AI and privacy, "Share anonymous usage data"; counts not yet sent are deleted from your Mac.</li>
     <li>The daily totals are kept for up to 400 days.</li>
-    <li>If Sayd crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened and your Sayd and macOS versions. No IP address, account, device id or Mac name is sent with it. The same switch turns crash reports off. They're kept for 30 days.</li>
+    <li>If Sayd for Mac crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened and your Sayd and macOS versions. No IP address, account, device id or Mac name is sent with it. The same switch turns crash reports off. They're kept for 30 days. Sayd for Windows sends no crash reports; it writes a crash file on your PC that you can choose to send us.</li>
   </ul>
   <p>The legal basis is our legitimate interest in making Sayd better.</p>
 

@@ -13,7 +13,7 @@ export const ROWS = ['Where it runs', 'Free plan', 'Cleans up your words', 'Paid
 
 export const SAYD = {
   name: 'Sayd',
-  cells: ['On your Mac, or the cloud with Fast', `Unlimited on your Mac, plus ${price.freeWords} cloud words a week`, 'Yes, in every app, with a style for each', `${price.monthly} a month or ${price.yearly} a year`],
+  cells: ['On your computer, or the cloud with Fast', `Unlimited on your computer, plus ${price.freeWords} cloud words a week`, 'Yes, in every app, with a style for each', `${price.monthly} a month or ${price.yearly} a year`],
 };
 
 export const RIVALS = [
@@ -34,11 +34,11 @@ export const RIVALS = [
   },
 ];
 export const SAYD_YEARLY = PRICING.proYearly;
-export const SAYD_FREE = `Unlimited on your Mac, plus ${price.freeWords} cloud words a week`;
+export const SAYD_FREE = `Unlimited on your computer, plus ${price.freeWords} cloud words a week`;
 
 // Option C, round 2 (Yves, 5 Nov 2026): the key points as a picture, then the offer.
 // Three things people weigh, true for each app as of November 2026. A "no" always carries its honest reason.
-export const POINTS = ['Free with no limit on your Mac', 'Cleans up your words, free', 'Keeps nothing by default'] as const;
+export const POINTS = ['Free with no limit on your computer', 'Cleans up your words, free', 'Keeps nothing by default'] as const;
 export const SHORT = ['No limit', 'Free cleanup', 'Keeps nothing'] as const;
 export const MATRIX = [
   { id: 'sayd', name: 'Sayd', yearly: PRICING.proYearly, marks: [[true, ''], [true, ''], [true, '']] },
@@ -52,7 +52,7 @@ export const MATRIX = [
 export const OFFER = {
   title: 'Talk. Clean writing lands in any app.',
   free: [
-    'Free forever on your Mac, no word limit',
+    'Free forever on your computer, no word limit',
     `${price.freeWords} cloud words a week, free`,
     'Filler, repeats and punctuation fixed as you talk',
     'Pidgin to English included',

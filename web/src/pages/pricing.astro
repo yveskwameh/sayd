@@ -8,7 +8,7 @@ import { BILLING_FAQ } from '../data/billing-faq';
 import { price } from '../data/pricing';
 import { app, faqPage, breadcrumbs } from '../data/seo';
 ---
-<Site title={`Sayd pricing: free AI dictation for Mac, Pro from ${price.yearlyPerMonth} a month`} description={`Sayd is free on your Mac with no word limit. Pro is ${price.monthly} a month or ${price.yearly} a year, and founding members pay ${price.founding} once, with a ${price.guarantee}.`} ogImage="/og/pricing.png" schema={[app, faqPage(BILLING_FAQ), breadcrumbs([{ name: 'Pricing', path: '/pricing' }])]}>
+<Site title={`Sayd pricing: free AI dictation for Mac and Windows, Pro from ${price.yearlyPerMonth} a month`} description={`Sayd is free on your computer with no word limit. Pro is ${price.monthly} a month or ${price.yearly} a year, and founding members pay ${price.founding} once, with a ${price.guarantee}.`} ogImage="/og/pricing.png" schema={[app, faqPage(BILLING_FAQ), breadcrumbs([{ name: 'Pricing', path: '/pricing' }])]}>
   <Plans />
   <Table />
   <Faq items={BILLING_FAQ} heading="Questions about paying." id="billing" screen={false} />

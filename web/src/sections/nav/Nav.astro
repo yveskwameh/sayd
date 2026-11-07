@@ -12,14 +12,14 @@ import { NAV } from '../../data/links';
         <img class="logo dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" />
       </a>
       <nav class="links" aria-label="Main">{NAV.map((l) => <a href={l.href} data-spy={l.href.split('#')[1] ?? ''}>{l.label}</a>)}</nav>
-      <a class="cta" href="/download">Download for Mac</a>
+      <a class="cta" href="/download">Download</a>
       <button class="menu" aria-label="Open menu" aria-expanded="false"><i></i><i></i></button>
     </div>
   </div>
   <div class="sheet" hidden>
     <nav aria-label="Mobile">{NAV.map((l, k) => <a href={l.href} style={`--k:${k}`}>{l.label}</a>)}</nav>
-    <a class="cta big" href="/download">Download for Mac</a>
-    <p class="s-note">Free. macOS 26 or later. No card needed.</p>
+    <a class="cta big" href="/download">Download free</a>
+    <p class="s-note">Free for Mac and Windows. No card needed.</p>
   </div>
 </header>
 

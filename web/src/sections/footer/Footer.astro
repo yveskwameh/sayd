@@ -12,9 +12,9 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
       <div class="cta-card">
         <span class="mic-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span>
         <p class="cta-line">{line.split(' ').map((w, k) => <span class="fw" style={`--k:${k}`}>{w} </span>)}</p>
-        <p class="cta-sub">Free on your Mac with no word limit. No card needed.</p>
+        <p class="cta-sub">Free on your computer with no word limit. No card needed.</p>
         <div class="cta-btns">
-          <a class="btn-g" href="/download" set:html={dl + 'Download for Mac'} />
+          <a class="btn-g" href="/download" set:html={dl + 'Download free'} />
           <a class="btn-o" href="/pricing">See pricing</a>
         </div>
       </div>
@@ -28,7 +28,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
             <img class="logo light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" />
             <img class="logo dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" />
           </a>
-          <p>AI dictation for Mac. Talk in any app and keep the words you meant.</p>
+          <p>AI dictation for Mac and Windows. Talk in any app and keep the words you meant.</p>
         </div>
         <nav class="cols" aria-label="Footer">
           {FOOTER.map((c) => (
@@ -41,7 +41,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
       </div>
       <div class="base">
         <span>© {year} Sayd. Made by Yves Kwameh.</span>
-        <span>Built for macOS 26 or later.</span>
+        <span>For macOS 26 or later and Windows 10 or 11.</span>
       </div>
     </div>
   </div>
