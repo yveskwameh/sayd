@@ -10,7 +10,9 @@ namespace Sayd;
 /// Polar and the website. The last prices seen are kept in settings; the launch prices are used until the server answers once.
 internal static class Pricing
 {
-    public const int FoundingPlaces = 500, FreeCloudWords = 4000, GuaranteeDays = 30;
+    public const int FreeCloudWords = 4000, GuaranteeDays = 30;
+    /// How many founding places there are. Changed in the admin dashboard (Finance, Pricing), so it comes from the server.
+    public static int FoundingPlaces { get; private set; } = 500;
 
     public static int ProMonthlyCents { get; private set; } = 600;
     public static int ProYearlyCents { get; private set; } = 5400;
@@ -23,10 +25,12 @@ internal static class Pricing
         {
             var r = await SaydApi.Get("/v1/prices", TimeSpan.FromSeconds(10));
             int m = r.GetProperty("proMonthly").GetInt32(), y = r.GetProperty("proYearly").GetInt32(), f = r.GetProperty("founder").GetInt32();
-            bool changed = m != ProMonthlyCents || y != ProYearlyCents || f != FoundingCents;
+            int places = r.TryGetProperty("foundingPlaces", out var fp) && fp.ValueKind == JsonValueKind.Number ? fp.GetInt32() : 0;
+            bool changed = m != ProMonthlyCents || y != ProYearlyCents || f != FoundingCents || (places > 0 && places != FoundingPlaces);
             if (m >= 100) ProMonthlyCents = m;
             if (y >= 100) ProYearlyCents = y;
             if (f >= 100) FoundingCents = f;
+            if (places > 0) FoundingPlaces = places;
             return changed;
         }
         catch { return false; }
@@ -45,5 +49,6 @@ internal static class Pricing
     public static string MonthlyText => $"{MonthlyPrice} a month";
     public static string YearlyText => $"{YearlyPrice} a year";
     public static string FreeCloudWordsText => FreeCloudWords.ToString("N0", CultureInfo.InvariantCulture);
+    public static string FoundingPlacesText => FoundingPlaces.ToString("N0", CultureInfo.InvariantCulture);
     public static string GuaranteeText => $"{GuaranteeDays}-day money-back guarantee";
 }

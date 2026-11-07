@@ -311,7 +311,7 @@ internal sealed class PlanAccountPane : UserControl
         b.IsEnabled = paying == null;
         Motion.SetLift(b, true);
         b.Click += (_, _) => Pay("founder");
-        return Simple("hi-crown", "Founding member", $"Pro for life for a one-time {Pricing.FoundingPrice}. Only the first {Pricing.FoundingPlaces} people.", b, guarantee: true);
+        return Simple("hi-crown", "Founding member", $"Pro for life for a one-time {Pricing.FoundingPrice}. Only the first {Pricing.FoundingPlacesText} people.", b, guarantee: true);
     }
 
     private FrameworkElement Simple(string icon, string title, string text, UIElement? trailing, bool guarantee = false)
