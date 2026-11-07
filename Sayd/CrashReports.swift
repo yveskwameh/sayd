@@ -5,8 +5,8 @@ import Sentry
 /// App Store and TestFlight apps, so a Sayd crash would otherwise never reach us.
 ///
 /// Anonymous, like the usage data, and behind the same switch (Settings, AI and privacy, "Share anonymous usage
-/// data"): no IP address (sendDefaultPii off), no user or install id, no Mac name, no breadcrumbs (they could hold
-/// window titles), no tracing, no session tracking. A report holds the crash itself: where in Sayd's code it
+/// data"): no IP address (sendDefaultPii off), no user or install id, no device id, no Mac name or account name, no
+/// locale or timezone, no breadcrumbs (they could hold window titles), no tracing, no session tracking. A report holds the crash itself: where in Sayd's code it
 /// happened, the Sayd version and the macOS version.
 enum CrashReports {
     /// Not a secret: it only allows sending reports to Sayd's Sentry project, never reading them.
@@ -39,19 +39,39 @@ enum CrashReports {
             #else
             options.environment = "production"
             #endif
-            options.beforeSend = { event in
-                // Nothing that could point to a person or a Mac.
-                event.user = nil
-                event.serverName = nil
-                event.breadcrumbs = nil
-                if var device = event.context?["device"] {
-                    device.removeValue(forKey: "name")
-                    event.context?["device"] = device
-                }
-                return event
-            }
+            options.beforeSend = { event in scrub(event) }
         }
         running = true
+    }
+
+    /// Removes anything that could point to a person or a Mac before a report leaves (checked against a real test
+    /// report, 7 Nov 2026): the user and install id, the Mac's name, breadcrumbs, the hashed device id
+    /// (device_app_hash), the locale and timezone (culture), and the macOS account name inside file paths.
+    private static func scrub(_ event: Event) -> Event {
+        event.user = nil
+        event.serverName = nil
+        event.breadcrumbs = nil
+        event.tags?.removeValue(forKey: "app.device")
+        if var context = event.context {
+            context.removeValue(forKey: "culture")
+            context["app"]?.removeValue(forKey: "device_app_hash")
+            context["device"]?.removeValue(forKey: "name")
+            context["device"]?.removeValue(forKey: "locale")
+            event.context = context
+        }
+        for meta in event.debugMeta ?? [] { meta.codeFile = meta.codeFile.map(hidePath) }
+        let frames = (event.threads ?? []).flatMap { $0.stacktrace?.frames ?? [] }
+            + (event.exceptions ?? []).flatMap { $0.stacktrace?.frames ?? [] }
+        for frame in frames {
+            frame.package = frame.package.map(hidePath)
+            frame.fileName = frame.fileName.map(hidePath)
+        }
+        return event
+    }
+
+    /// "/Users/yves/Library/…" becomes "/Users/~/Library/…".
+    private static func hidePath(_ path: String) -> String {
+        path.replacingOccurrences(of: #"/Users/[^/]+/"#, with: "/Users/~/", options: .regularExpression)
     }
 
     /// Developer pane: sends a test report, to check reports reach Sentry.
