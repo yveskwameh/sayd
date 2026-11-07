@@ -26,13 +26,16 @@ internal sealed class HomePage : UserControl
     {
         this.go = go;
         Content = scroll;
-        Loaded += (_, _) => { Build(); Store.Changed += Rebuild; App.Shared.Changed += OnApp; };
-        Unloaded += (_, _) => { Store.Changed -= Rebuild; App.Shared.Changed -= OnApp; };
+        Loaded += (_, _) => { Build(); Store.Changed += Rebuild; App.Shared.Changed += OnApp; Updates.Changed += OnUpdates; };
+        Unloaded += (_, _) => { Store.Changed -= Rebuild; App.Shared.Changed -= OnApp; Updates.Changed -= OnUpdates; };
         Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
     private void Rebuild() => DispatcherQueue.TryEnqueue(Build);
+
+    private string updateKey = "";
+    private void OnUpdates() { if (UpdateCard.Key != updateKey) Rebuild(); }
 
     private void OnApp()
     {
@@ -49,6 +52,15 @@ internal sealed class HomePage : UserControl
         bool rise = !risen;
         risen = true;
         var page = new StackPanel { Spacing = 28, MaxWidth = 1200, Padding = new Thickness(56, 36, 56, 28) };
+
+        // An update waiting to be installed comes first.
+        updateKey = UpdateCard.Key;
+        if (UpdateCard.Visible)
+        {
+            var card = UpdateCard.Make(this);
+            if (rise) Motion.SetRise(card, 0);
+            page.Children.Add(card);
+        }
 
         var hero = Hero(stats, empty);
         if (rise) Motion.SetRise(hero, 0);

@@ -385,3 +385,74 @@ internal static class Widgets
         };
     }
 }
+
+/// The update card on Home and in the tray panel (UpdateCard): shows once an update is downloaded, or while one
+/// downloads if it's important. Accent outline when it matters; one button, Restart to update.
+internal static class UpdateCard
+{
+    /// True when there's something to show.
+    public static bool Visible =>
+        Updates.Now == Updates.State.Ready || Updates.Required
+        || (Updates.Important && Updates.Now == Updates.State.Downloading);
+
+    /// What the card shows, so pages redraw only when it changes (not on every download percent).
+    public static string Key => Visible ? $"{Updates.Now}{Updates.Important}{Updates.Required}{Updates.NewVersion}" : "";
+
+    public static FrameworkElement Make(FrameworkElement theme, bool compact = false)
+    {
+        Brush Br(string k) => Ui.Br(k, theme);
+        bool ready = Updates.Now == Updates.State.Ready;
+        bool strong = Updates.Important || Updates.Required;
+        string title = Updates.Required ? "Update Sayd to keep dictating"
+                     : Updates.Important ? (ready ? "Important update ready" : "Getting an important update")
+                     : $"Sayd {Updates.NewVersion} is ready";
+        string sub = !ready ? $"Downloading, {Updates.Progress}%. It installs in about two seconds once it's here."
+                   : Updates.Notes.Length > 0 ? Updates.Notes
+                   : "Installs in about two seconds, then Sayd opens again by itself.";
+
+        var tile = Ui.Tile("hi-download", compact ? 15 : 17, compact ? 30 : 36, compact ? 9 : 11, Br(strong ? "Accent" : "AccentSoft"), Br(strong ? "OnAccent" : "AccentText"));
+        tile.VerticalAlignment = VerticalAlignment.Top;
+        var texts = Ui.Column(3, Ui.Text(title, compact ? 13 : 14, "semibold", Br("Ink")), Ui.Text(sub, compact ? 11.5 : 12, "regular", Br("Muted"), wrap: true));
+        texts.VerticalAlignment = VerticalAlignment.Center;
+
+        var grid = new Grid { ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(tile);
+        Grid.SetColumn(texts, 1); grid.Children.Add(texts);
+
+        UIElement body = grid;
+        if (ready)
+        {
+            var restart = new Button
+            {
+                Style = Ui.Style("PrimaryButton"), VerticalAlignment = VerticalAlignment.Center,
+                Content = Ui.Row(6, Ui.Icon("hi-refresh", 14, Br("OnAccent")), Ui.Text("Restart to update", 13, "semibold", Br("OnAccent"))),
+            };
+            Motion.SetLift(restart, true);
+            restart.Click += (_, _) => Updates.Restart();
+            if (compact)
+            {
+                restart.HorizontalAlignment = HorizontalAlignment.Stretch;
+                body = Ui.Column(10, grid, restart);
+            }
+            else
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                Grid.SetColumn(restart, 2); grid.Children.Add(restart);
+            }
+        }
+        else
+        {
+            var bar = Widgets.Bar(Updates.Progress / 100.0, theme, height: 4);
+            body = Ui.Column(10, grid, bar);
+        }
+
+        return new Border
+        {
+            Padding = new Thickness(compact ? 12 : 16), CornerRadius = new CornerRadius(compact ? 12 : 16), BorderThickness = new Thickness(strong ? 1.5 : 1),
+            Background = Br(strong ? "AccentSoft" : "Surface"), BorderBrush = Br(strong ? "Accent" : "Line"),
+            Child = body,
+        };
+    }
+}

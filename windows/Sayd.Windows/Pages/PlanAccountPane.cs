@@ -43,11 +43,22 @@ internal sealed class PlanAccountPane : UserControl
             // Opening Plan and account shows the latest plan, words and prices (at most every 20 seconds).
             if ((DateTime.Now - lastRefresh).TotalSeconds > 20) { lastRefresh = DateTime.Now; _ = Account.Refresh(); }
         };
-        Unloaded += (_, _) => Account.Changed -= Rebuild;
+        Unloaded += (_, _) => { Account.Changed -= Rebuild; Updates.Changed -= OnUpdates; };
+        Loaded += (_, _) => Updates.Changed += OnUpdates;
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
     private static DateTime lastRefresh = DateTime.MinValue;
+    /// Update status changes redraw the pane, but not every download percent.
+    private string updateLine = "";
+    private void OnUpdates()
+    {
+        var line = Updates.Now == Updates.State.Downloading ? "downloading" : Updates.StatusLine;
+        if (line == updateLine) return;
+        updateLine = line;
+        Rebuild();
+    }
+
     private void Rebuild() => DispatcherQueue.TryEnqueue(() => { if (!editingName) Build(); });
 
     private void Build()
@@ -58,7 +69,10 @@ internal sealed class PlanAccountPane : UserControl
         else { col.Children.Add(FreePlanCard()); col.Children.Add(UpgradeCard()); col.Children.Add(FoundingCard()); }
 
         col.Children.Add(Group(this, null,
-            Row(this, "hi-info", "Version", $"Sayd {SaydApi.AppVersion}", null),
+            Row(this, "hi-info", "Version", $"Sayd {SaydApi.AppVersion}. {Updates.StatusLine}",
+                Updates.Now == Updates.State.Ready ? Primary("Restart to update", Updates.Restart)
+                : Updates.Now is Updates.State.Checking or Updates.State.Downloading or Updates.State.NotInstalled ? null
+                : Secondary("Check for updates", () => _ = Updates.Check(manual: true))),
             Row(this, "hi-mail", "Send feedback", "Tell us what to fix or add",
                 Secondary("Write", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri($"mailto:hello@getsayd.xyz?subject={Uri.EscapeDataString($"Sayd feedback ({SaydApi.AppVersion})")}"))), divider: false)));
 

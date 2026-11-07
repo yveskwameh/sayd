@@ -102,6 +102,12 @@ internal sealed class TrayPanel : Window
         Grid.SetColumn(texts, 1); head.Children.Add(texts);
         Grid.SetColumn(streak, 2); head.Children.Add(streak);
         col.Children.Add(head);
+        if (UpdateCard.Visible)
+        {
+            var card = UpdateCard.Make(root, compact: true);
+            card.Margin = new Thickness(6, 0, 6, 4);
+            col.Children.Add(card);
+        }
 
         // Writing style
         var styles = new Grid { ColumnSpacing = 4, Padding = new Thickness(4), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 0, 6, 0), Background = Br("Sunken") };

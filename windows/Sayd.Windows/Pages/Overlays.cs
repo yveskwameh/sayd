@@ -120,6 +120,75 @@ internal static class Overlays
         card.Loaded += (_, _) => upgrade.Focus(FocusState.Programmatic);
     }
 
+    // MARK: Update required
+
+    /// This version is too old to work with Sayd's server: a card over the window that can't be closed, until the
+    /// update is installed. It follows the download and ends with Restart to update.
+    public static void UpdateRequired(Panel host)
+    {
+        foreach (var c in host.Children) if (c is FrameworkElement f && f.Tag as string == "update-required") return;
+        var theme = (FrameworkElement)host;
+        Brush Br(string k) => Ui.Br(k, theme);
+        var dim = Dim(host, 0.38, () => { }); // Esc and clicking outside do nothing here
+        dim.Tag = "update-required";
+        var body = new StackPanel { Spacing = 0 };
+        var card = new Border
+        {
+            Width = 420, Padding = new Thickness(28), CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1),
+            Background = Br("Surface"), BorderBrush = Br("Line"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Child = body,
+        };
+        string shown = "";
+        void paint()
+        {
+            var key = $"{Updates.Now}{(Updates.Now == Updates.State.Downloading ? Updates.Progress / 5 : 0)}";
+            if (key == shown) return;
+            shown = key;
+            body.Children.Clear();
+            var circle = Widgets.Circle("hi-download", 30, 72, "AccentSoft", "AccentText", theme);
+            circle.HorizontalAlignment = HorizontalAlignment.Center; circle.Margin = new Thickness(0, 0, 0, 16);
+            var title = Ui.Text("Update Sayd to keep dictating", 26, "serif", Br("Ink"), wrap: true);
+            title.TextAlignment = TextAlignment.Center; title.HorizontalAlignment = HorizontalAlignment.Center;
+            title.CharacterSpacing = Ui.Tracking(-0.4, 26); title.Margin = new Thickness(0, 0, 0, 10);
+            var text = Ui.Text("This version is too old to work with Sayd's servers. The update is free and takes a few seconds. Your history, words and settings stay.",
+                               14, "regular", Br("Muted"), wrap: true);
+            text.TextAlignment = TextAlignment.Center; text.Margin = new Thickness(0, 0, 0, 20);
+            body.Children.Add(circle); body.Children.Add(title); body.Children.Add(text);
+            switch (Updates.Now)
+            {
+                case Updates.State.Ready:
+                    var restart = new Button { Style = Ui.Style("BigGreenButton"), Content = "Restart to update", HorizontalAlignment = HorizontalAlignment.Stretch };
+                    Motion.SetLift(restart, true);
+                    restart.Click += (_, _) => Updates.Restart();
+                    body.Children.Add(restart);
+                    break;
+                case Updates.State.Failed:
+                case Updates.State.UpToDate:
+                case Updates.State.Idle:
+                    var retry = new Button { Style = Ui.Style("BigGreenButton"), Content = "Try again", HorizontalAlignment = HorizontalAlignment.Stretch };
+                    retry.Click += (_, _) => _ = Updates.Check(manual: true);
+                    body.Children.Add(retry);
+                    var site = Ui.Plain(Ui.Text("Or download it from getsayd.xyz", 13, "semibold", Br("Muted")),
+                                        () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("https://getsayd.xyz")));
+                    site.HorizontalAlignment = HorizontalAlignment.Center; site.Margin = new Thickness(0, 10, 0, 0);
+                    body.Children.Add(site);
+                    break;
+                default:
+                    var label = Ui.Text(Updates.Now == Updates.State.Downloading ? $"Downloading, {Updates.Progress}%" : "Getting the update...", 13, "semibold", Br("Ink"));
+                    label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(0, 0, 0, 8);
+                    body.Children.Add(label);
+                    body.Children.Add(Widgets.Bar(Updates.Progress / 100.0, theme, height: 6));
+                    break;
+            }
+        }
+        void changed() => dim.DispatcherQueue.TryEnqueue(paint);
+        Updates.Changed += changed;
+        dim.Unloaded += (_, _) => Updates.Changed -= changed;
+        paint();
+        dim.Children.Add(card);
+        SpringIn(card, 0.88f, 24, 0.42, 0.32);
+    }
+
     // MARK: Search
 
     /// Ctrl + K: search everything you said, or run a quick action (SearchPalette.swift). Arrows move, Enter opens, Esc closes.

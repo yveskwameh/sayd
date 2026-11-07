@@ -16,6 +16,12 @@
     <!-- Makes Sayd.pri (the compiled index of the app's screens) in command-line builds too, like GitHub's.
          Visual Studio makes it anyway; without it the downloaded app closed at once ("XAML parsing failed"). -->
     <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Program.cs starts Sayd, so Velopack (updates) runs before anything else. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- The version shown in Settings and sent to the server. GitHub's build sets the last part (0.3.<build number>). -->
+    <Version>0.3.0</Version>
+    <!-- Only English for Windows' own built-in text: about 80 fewer language folders in the app. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
@@ -24,6 +30,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.*" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.*" />
+    <!-- Updates: Setup.exe, background downloads of only what changed, install on restart. Keep in step with vpk in the workflow. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Private mode: Whisper on this PC (whisper.cpp). The runtime package carries the native library for x64 and ARM64. -->
     <PackageReference Include="Whisper.net" Version="1.*" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.*" />

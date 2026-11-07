@@ -76,6 +76,9 @@ public partial class App : Application
         Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
         PruneHistory();
         CelebrationCheck.Seed(Stats.Now);
+        // Updates: checked a little after start, then every four hours; downloaded quietly, installed on restart.
+        Updates.Start(queue);
+        Updates.Changed += () => Changed?.Invoke();
         _ = Account.Refresh();
 
         // Started by Windows at sign-in: stay in the tray unless "Open this window when Sayd starts" is on.
@@ -285,6 +288,22 @@ public partial class App : Application
         if (window != null) Native.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
     }
 
+    /// An important update finished downloading: the pill says so for a few seconds, with Restart.
+    public void UpdateReady()
+    {
+        if (CurrentPhase != Phase.Idle) return; // never over a dictation; the cards in the window and tray stay
+        ShowNotice(Notice.Update, "", 8);
+    }
+
+    /// Just before Velopack closes Sayd to install an update: music back, the hook and the tray icon gone.
+    public void BeforeUpdateRestart()
+    {
+        try { recorder.Cancel(); } catch { }
+        Ducker.End();
+        talkKey?.Dispose();
+        tray?.Dispose();
+    }
+
     private void Quit()
     {
         Ducker.End();
@@ -341,7 +360,7 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
@@ -471,6 +490,8 @@ public partial class App : Application
     {
         if (busy || CurrentPhase == Phase.Listening) return false;
         if (SaydApi.Token == null) { ShowError("Sign in to Sayd first"); return false; }
+        // This version is too old to work with Sayd's server: dictation waits for the update.
+        if (Updates.Required) { ShowNotice(Notice.Update, "", 6); OpenWindow(); return false; }
         StopMicTest();
         TargetApp = FrontApp.Current();
         if (TargetApp?.ExePath != null) _ = AppIcons.Get(TargetApp.ExePath);

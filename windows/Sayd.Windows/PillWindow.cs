@@ -213,6 +213,7 @@ internal sealed class PillWindow : Window
                 App.Notice.NothingHeard => "nothing",
                 App.Notice.Error => "error-" + app.NoticeText,
                 App.Notice.Limit => "limit",
+                App.Notice.Update => "update-" + Updates.Now + Updates.Required + Updates.Progress,
                 _ => "idle",
             },
         };
@@ -243,6 +244,7 @@ internal sealed class PillWindow : Window
                 if (error) { ring = "WarnText"; glowOpacity = 0.12; }
                 else if (key.StartsWith("style-")) { ring = "Accent"; glowOpacity = 0.14; }
                 else if (key.StartsWith("celebrate-")) { ring = "Gold"; glowOpacity = 0.16; }
+                else if (key.StartsWith("update-")) { ring = "Accent"; glowOpacity = 0.14; }
                 break;
         }
         capsule.Background = Br("Pill");
@@ -337,6 +339,15 @@ internal sealed class PillWindow : Window
                     content.Children.Add(circles);
                     content.Children.Add(Ui.Text(Writer.ShortTitle(mode), 13, "semibold", Br("Ink")));
                     content.Children.Add(Ui.Text(forApp != null ? $"for {forApp}" : $"Ctrl + Alt + {Array.IndexOf(Writer.Modes, mode) + 1}", 12, "regular", Br("Muted")));
+                }
+                else if (key.StartsWith("update-"))
+                {
+                    // An important update is ready, or this version is too old to dictate with.
+                    bool ready = Updates.Now == Updates.State.Ready;
+                    content.Children.Add(Ui.Icon("hi-download", 18, Br("AccentText")));
+                    content.Children.Add(Ui.Text(Updates.Required ? "Update Sayd to keep dictating" : "Important update ready", 13, "semibold", Br("Ink")));
+                    if (ready) content.Children.Add(Action("Restart", "hi-refresh", true, Updates.Restart));
+                    else content.Children.Add(Ui.Text(Updates.Now == Updates.State.Downloading ? $"{Updates.Progress}%" : "", 12, "regular", Br("Muted")));
                 }
                 else if (key.StartsWith("celebrate-"))
                 {

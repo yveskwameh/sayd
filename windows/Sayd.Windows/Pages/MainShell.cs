@@ -47,6 +47,9 @@ internal sealed class MainShell : UserControl
         DispatcherQueue.TryEnqueue(() => Overlays.LimitSheet(overlay));
     }
 
+    /// Too old to dictate: the update card covers the window until the update is installed.
+    private void OnUpdates() { if (Updates.Required) Overlays.UpdateRequired(overlay); }
+
     private void OnCelebrations() => DispatcherQueue.TryEnqueue(() => Overlays.NextCelebration(overlay));
 
     public MainShell(Action reload)
@@ -58,6 +61,8 @@ internal sealed class MainShell : UserControl
             Build();
             Store.Changed += Refresh; App.Shared.Toast += ShowToast; App.Shared.PageRequest += OnPageRequest;
             App.Shared.LimitSheet += OnLimitSheet; App.Shared.CelebrationsChanged += OnCelebrations;
+            Updates.Changed += OnUpdates;
+            OnUpdates();
             // Waiting moments and the limit sheet show when the window opens.
             if (App.Shared.LimitSheetPending) OnLimitSheet();
             OnCelebrations();
@@ -66,6 +71,7 @@ internal sealed class MainShell : UserControl
         {
             Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; App.Shared.PageRequest -= OnPageRequest;
             App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations;
+            Updates.Changed -= OnUpdates;
         };
         Ui.RebuildOnTheme(this, Build);
         // Ctrl + , opens Settings (the Mac's Command + comma).

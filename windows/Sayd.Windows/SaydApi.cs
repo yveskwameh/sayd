@@ -17,7 +17,15 @@ internal static class SaydApi
     private const string VaultUser = "sayd.session";
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    public const string AppVersion = "Windows 0.2 (2)";
+    /// "Windows 0.3 (14)", in the Mac's "1.0 (5)" shape: version 0.3.14, where 14 is GitHub's build number.
+    public static string AppVersion
+    {
+        get
+        {
+            var parts = Updates.Version.Split('.');
+            return parts.Length >= 3 ? $"Windows {parts[0]}.{parts[1]} ({parts[2]})" : $"Windows {Updates.Version}";
+        }
+    }
     public static string DeviceLabel =>
         $"PC {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, Windows {Environment.OSVersion.Version.Build}";
 
