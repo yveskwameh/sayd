@@ -13,6 +13,9 @@
     <!-- Unpackaged while we build; the Store's MSIX package comes later. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Makes Sayd.pri (the compiled index of the app's screens) in command-line builds too, like GitHub's.
+         Visual Studio makes it anyway; without it the downloaded app closed at once ("XAML parsing failed"). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>

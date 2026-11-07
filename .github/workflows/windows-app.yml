@@ -39,6 +39,15 @@ jobs:
             --self-contained true -p:PublishAot=$aot `
             -o out/Sayd-${{ matrix.arch }}
 
+      - name: Check the app has its screens
+        shell: pwsh
+        run: |
+          # Without Sayd.pri (or resources.pri) the main window can't load and the app closes at start.
+          $dir = "out/Sayd-${{ matrix.arch }}"
+          $pri = @("$dir/Sayd.pri", "$dir/resources.pri") | Where-Object { Test-Path $_ }
+          if (-not $pri) { Write-Error "Sayd.pri is missing from the build, so the app would crash at start."; exit 1 }
+          Write-Host "Found $pri"
+
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path out/Sayd-${{ matrix.arch }}/* -DestinationPath Sayd-Windows-${{ matrix.arch }}.zip
