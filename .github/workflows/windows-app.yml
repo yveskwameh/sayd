@@ -1,0 +1,182 @@
+# Builds the Windows app (windows/Sayd.Windows) on GitHub's own Windows machines, for x64 and ARM64 PCs.
+#
+# Every push to the windows branch: a test build. Under the run's Artifacts you get Sayd-Setup-x64 and Sayd-Setup-arm64
+# (the installer, which also sets up updates) and the portable zip. Nothing reaches anyone else.
+#
+# Publishing an update to everyone is done by hand: GitHub > Actions > "Windows app" > Run workflow, tick "Publish",
+# and fill in what's new. Installed copies find it within four hours (or at their next start), download it quietly,
+# and install it when they restart. Tick "Important" to show it more clearly; fill in "Minimum" only when older
+# versions must stop dictating (a broken build, or a server change they can't handle).
+#
+# Publishing needs three repository secrets for Cloudflare R2 (bucket sayd-downloads, served at download.getsayd.xyz):
+# R2_ENDPOINT (https://<account id>.r2.cloudflarestorage.com), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+name: Windows app
+
+on:
+  push:
+    branches: [windows]
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-app.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this build to everyone as an update"
+        type: boolean
+        default: false
+      notes:
+        description: "What's new, one or two short lines (shown on the update card)"
+        type: string
+        default: ""
+      important:
+        description: "Important update: shown in the pill and highlighted"
+        type: boolean
+        default: false
+      minimum:
+        description: "Oldest version that may still dictate, like 0.3.20 (leave empty almost always)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [x64, arm64]
+    env:
+      VERSION: 0.3.${{ github.run_number }}
+      CHANNEL: win-${{ matrix.arch }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true' }}
+      BUCKET: sayd-downloads
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      R2: ${{ secrets.R2_ENDPOINT }}
+      # What was typed in Run workflow, passed as plain values (never pasted into the scripts).
+      NOTES: ${{ github.event.inputs.notes }}
+      IMPORTANT: ${{ github.event.inputs.important }}
+      MINIMUM: ${{ github.event.inputs.minimum }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet publish windows/Sayd.Windows/Sayd.Windows.csproj `
+            -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} `
+            --self-contained true -p:Version=$env:VERSION `
+            -o out/Sayd-${{ matrix.arch }}
+
+      - name: Check the app has its screens
+        shell: pwsh
+        run: |
+          # Without Sayd.pri (or resources.pri) the main window can't load and the app closes at start.
+          $dir = "out/Sayd-${{ matrix.arch }}"
+          $pri = @("$dir/Sayd.pri", "$dir/resources.pri") | Where-Object { Test-Path $_ }
+          if (-not $pri) { Write-Error "Sayd.pri is missing from the build, so the app would crash at start."; exit 1 }
+          Write-Host "Found $pri"
+
+      - name: Install the packaging tool (vpk, same version as the Velopack package in the app)
+        shell: pwsh
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Get the last published release (so the update only carries what changed)
+        if: env.PUBLISH == 'true'
+        shell: pwsh
+        run: |
+          if (-not $env:R2 -or -not $env:AWS_ACCESS_KEY_ID) { Write-Error "The R2 secrets aren't set yet (R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)."; exit 1 }
+          New-Item -ItemType Directory -Force releases | Out-Null
+          $feed = "releases.$env:CHANNEL.json"
+          aws s3 cp "s3://$env:BUCKET/windows/$feed" "releases/$feed" --endpoint-url $env:R2 2>$null
+          if (Test-Path "releases/$feed") {
+            $last = (Get-Content "releases/$feed" -Raw | ConvertFrom-Json).Assets |
+              Where-Object { $_.Type -eq "Full" } | Sort-Object { [version]($_.Version -replace '[-+].*$','') } | Select-Object -Last 1
+            if ($last) { aws s3 cp "s3://$env:BUCKET/windows/$($last.FileName)" "releases/$($last.FileName)" --endpoint-url $env:R2 }
+            Write-Host "Last release: $($last.Version)"
+          } else { Write-Host "First release on this channel." }
+
+      - name: Package (Setup.exe, portable zip, update files)
+        shell: pwsh
+        run: |
+          $notes = $env:NOTES
+          if (-not $notes) { $notes = "Fixes and improvements." }
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          vpk pack --packId SaydApp --packTitle Sayd --packAuthors "Yves Kwameh" `
+            --packVersion $env:VERSION --packDir out/Sayd-${{ matrix.arch }} --mainExe Sayd.exe `
+            --icon windows/Sayd.Windows/Assets/Sayd.ico --channel $env:CHANNEL --runtime win-${{ matrix.arch }} `
+            --releaseNotes notes.md --outputDir releases
+          Get-ChildItem releases | Format-Table Name, Length
+
+      - name: Publish to download.getsayd.xyz
+        if: env.PUBLISH == 'true'
+        shell: pwsh
+        run: |
+          aws s3 sync releases "s3://$env:BUCKET/windows" --endpoint-url $env:R2 --exclude "*.json"
+          # The feed last, so nobody is told about files that aren't there yet.
+          aws s3 cp "releases/releases.$env:CHANNEL.json" "s3://$env:BUCKET/windows/releases.$env:CHANNEL.json" --endpoint-url $env:R2 --cache-control "no-cache"
+          Get-ChildItem releases -Filter "assets.*.json" | ForEach-Object { aws s3 cp $_.FullName "s3://$env:BUCKET/windows/$($_.Name)" --endpoint-url $env:R2 --cache-control "no-cache" }
+          # A link that never changes, for the website's download button.
+          $setup = Get-ChildItem releases -Filter "*Setup.exe" | Select-Object -First 1
+          aws s3 cp $setup.FullName "s3://$env:BUCKET/windows/Sayd-Setup-${{ matrix.arch }}.exe" --endpoint-url $env:R2 --cache-control "no-cache"
+
+      - name: Remove old releases (stays well inside R2's free 10 GB)
+        if: env.PUBLISH == 'true'
+        shell: pwsh
+        run: |
+          # Keeps the newest 3 full packages and the newest 10 partial (delta) updates for this channel; deletes the rest.
+          $keys = (aws s3api list-objects-v2 --bucket $env:BUCKET --prefix "windows/" --endpoint-url $env:R2 --query "Contents[].Key" --output json | ConvertFrom-Json)
+          function ver($k) { if ($k -match '-(\d+\.\d+\.\d+)-') { [version]$Matches[1] } else { [version]"0.0.0" } }
+          $mine = $keys | Where-Object { $_ -like "*-$env:CHANNEL-*" -or $_ -match "-$($env:CHANNEL -replace '^win-','')-" }
+          $full = $mine | Where-Object { $_ -like "*-full.nupkg" } | Sort-Object { ver $_ } -Descending
+          $delta = $mine | Where-Object { $_ -like "*-delta.nupkg" } | Sort-Object { ver $_ } -Descending
+          $old = @($full | Select-Object -Skip 3) + @($delta | Select-Object -Skip 10)
+          foreach ($k in $old) { if ($k) { Write-Host "Removing $k"; aws s3 rm "s3://$env:BUCKET/$k" --endpoint-url $env:R2 } }
+          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 3).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 10).Count) delta packages."
+
+      - name: Publish update.json (important and minimum versions)
+        if: env.PUBLISH == 'true' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          # An important release stays important for everyone older than it, even after later normal releases.
+          $info = [ordered]@{ latest = $env:VERSION; important = ""; minimum = "" }
+          aws s3 cp "s3://$env:BUCKET/windows/update.json" old.json --endpoint-url $env:R2 2>$null
+          if (Test-Path old.json) { $old = Get-Content old.json -Raw | ConvertFrom-Json; $info.important = "$($old.important)"; $info.minimum = "$($old.minimum)" }
+          if ($env:IMPORTANT -eq "true") { $info.important = $env:VERSION }
+          if ($env:MINIMUM -match '^\d+\.\d+\.\d+$') { $info.minimum = $env:MINIMUM }
+          elseif ($env:MINIMUM) { Write-Error "Minimum must look like 0.3.20"; exit 1 }
+          $info | ConvertTo-Json | Set-Content update.json -Encoding utf8
+          Get-Content update.json
+          aws s3 cp update.json "s3://$env:BUCKET/windows/update.json" --endpoint-url $env:R2 --cache-control "no-cache" --content-type "application/json"
+
+      - name: Keep the installer for testing
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force upload | Out-Null
+          Get-ChildItem releases -Filter "*Setup.exe" | Copy-Item -Destination "upload/Sayd-Setup-${{ matrix.arch }}.exe"
+          Get-ChildItem releases -Filter "*Portable.zip" | Copy-Item -Destination "upload/Sayd-Portable-${{ matrix.arch }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sayd-Setup-${{ matrix.arch }}
+          path: upload/Sayd-Setup-${{ matrix.arch }}.exe
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sayd-Portable-${{ matrix.arch }}
+          path: upload/Sayd-Portable-${{ matrix.arch }}.zip
+          retention-days: 30
+          if-no-files-found: warn
