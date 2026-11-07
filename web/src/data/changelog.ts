@@ -3,6 +3,18 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '7 November 2026',
+    title: 'Sayd for Windows',
+    items: [
+      { tag: 'new', text: 'Sayd now runs on Windows 10 and 11, on regular PCs and Arm PCs like the Surface Pro X. Download it from getsayd.xyz/download.' },
+      { tag: 'new', text: 'Hold Right Alt and talk in any app. Pick any key or combination as your talk key on a drawn PC keyboard.' },
+      { tag: 'new', text: 'The same account and plan as on the Mac: sign in with Google or an email code, and your Pro or founding membership comes with you.' },
+      { tag: 'new', text: 'Private mode on your PC: speech turns into text on your computer, with nothing sent anywhere.' },
+      { tag: 'new', text: 'Writing styles for each app, Pidgin to English, your Dictionary, history and weekly progress.' },
+      { tag: 'new', text: 'Sayd for Windows updates itself: new versions download quietly and install when Sayd restarts.' },
+    ],
+  },
+  {
     date: '5 November 2026',
     title: 'Plans, payments and your own talk key',
     items: [
