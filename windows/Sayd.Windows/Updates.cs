@@ -137,7 +137,8 @@ internal static class Updates
     {
         try
         {
-            var json = await http.GetStringAsync($"{Feed}/update.json?t={DateTime.UtcNow.Ticks}");
+            // No cache-busting: Cloudflare's cache answers this (refreshed every 5 minutes), so scripts can't run up R2 reads.
+            var json = await http.GetStringAsync($"{Feed}/update.json");
             using var doc = JsonDocument.Parse(json);
             string? read(string key) => doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
             return new Flags(read("important"), read("minimum"));

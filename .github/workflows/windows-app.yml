@@ -131,6 +131,20 @@ jobs:
           $setup = Get-ChildItem releases -Filter "*Setup.exe" | Select-Object -First 1
           aws s3 cp $setup.FullName "s3://$env:BUCKET/windows/Sayd-Setup-${{ matrix.arch }}.exe" --endpoint-url $env:R2 --cache-control "no-cache"
 
+      - name: Remove old releases (stays well inside R2's free 10 GB)
+        if: env.PUBLISH == 'true'
+        shell: pwsh
+        run: |
+          # Keeps the newest 3 full packages and the newest 10 partial (delta) updates for this channel; deletes the rest.
+          $keys = (aws s3api list-objects-v2 --bucket $env:BUCKET --prefix "windows/" --endpoint-url $env:R2 --query "Contents[].Key" --output json | ConvertFrom-Json)
+          function ver($k) { if ($k -match '-(\d+\.\d+\.\d+)-') { [version]$Matches[1] } else { [version]"0.0.0" } }
+          $mine = $keys | Where-Object { $_ -like "*-$env:CHANNEL-*" -or $_ -match "-$($env:CHANNEL -replace '^win-','')-" }
+          $full = $mine | Where-Object { $_ -like "*-full.nupkg" } | Sort-Object { ver $_ } -Descending
+          $delta = $mine | Where-Object { $_ -like "*-delta.nupkg" } | Sort-Object { ver $_ } -Descending
+          $old = @($full | Select-Object -Skip 3) + @($delta | Select-Object -Skip 10)
+          foreach ($k in $old) { if ($k) { Write-Host "Removing $k"; aws s3 rm "s3://$env:BUCKET/$k" --endpoint-url $env:R2 } }
+          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 3).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 10).Count) delta packages."
+
       - name: Publish update.json (important and minimum versions)
         if: env.PUBLISH == 'true' && matrix.arch == 'x64'
         shell: pwsh
