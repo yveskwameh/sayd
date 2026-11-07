@@ -201,7 +201,7 @@ export async function trimAlerts(env: Env): Promise<void> {
 
 // MARK: Plan events (for the digest) and refund alerts, from the Polar webhook
 
-export async function notePlanEvent(env: Env, kind: "pro_started" | "founder" | "cancelled" | "ended" | "refund", cents?: number | null) {
+export async function notePlanEvent(env: Env, kind: "pro_started" | "founder" | "cancelled" | "ended" | "refund" | "pass", cents?: number | null) {
   await env.DB.prepare("INSERT INTO plan_events (kind, cents, created_at) VALUES (?, ?, ?)").bind(kind, cents ?? null, now()).run().catch(() => null);
 }
 

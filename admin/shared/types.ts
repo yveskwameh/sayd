@@ -42,7 +42,7 @@ export type UserRow = {
   email: string
   method: 'google' | 'email' | string
   plan: Plan
-  billing: 'monthly' | 'yearly' | null
+  billing: 'monthly' | 'yearly' | 'pass' | null // 'pass': Pro paid once, until endsAt
   founderSeat: number | null
   createdAt: number
   renewsAt: number | null

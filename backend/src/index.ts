@@ -16,6 +16,7 @@ import { applyPriceMoves, PriceError, pricingOverview, publicPrices, setPrice, t
 import { countRequest, notePlanEvent, raise, runChecks, sendDigestIfDue, trimAlerts } from "./alerts";
 import { addEvents, readBatch, trimEvents } from "./events";
 import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./useradmin";
+import { endExpiredPasses, sendPassReminders } from "./passes";
 import { dollars } from "./util";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
@@ -143,11 +144,11 @@ async function account(env: Env, user: User) {
 
 // MARK: Billing (Polar)
 
-/** Starts a purchase: { plan: "monthly" | "yearly" | "founder" }. Returns { url } to open in the browser. */
+/** Starts a purchase: { plan: "monthly" | "yearly" | "founder" | "pass3" | "pass12" }. Returns { url } to open in the browser. */
 app.post("/v1/billing/checkout", requireUser, async (c) => {
   const { plan } = await c.req.json<{ plan?: string }>().catch(() => ({ plan: undefined }));
-  if (plan !== "monthly" && plan !== "yearly" && plan !== "founder") {
-    return c.json({ error: "bad_request", message: "Pick monthly, yearly or founder." }, 400);
+  if (plan !== "monthly" && plan !== "yearly" && plan !== "founder" && plan !== "pass3" && plan !== "pass12") {
+    return c.json({ error: "bad_request", message: "Pick monthly, yearly, founder, pass3 or pass12." }, 400);
   }
   const url = await startCheckout(c.env, c.get("user"), plan);
   return c.json({ url });
@@ -396,9 +397,10 @@ async function notePlanChange(env: Env, before: User, outcome: string) {
   const after = await loadUser(env, before.id);
   if (!after) return;
   if (outcome === "founder" && before.plan !== "founder") await notePlanEvent(env, "founder");
-  else if (outcome === "pro" && before.plan !== "pro" && after.plan === "pro") await notePlanEvent(env, "pro_started");
+  else if (outcome === "pro" && after.plan === "pro" && (before.plan !== "pro" || (before.billing === "pass" && after.billing !== "pass"))) await notePlanEvent(env, "pro_started");
   else if (outcome === "pro" && !before.ends_at && after.ends_at) await notePlanEvent(env, "cancelled");
   else if (outcome === "free" && before.plan === "pro" && after.plan === "free") await notePlanEvent(env, "ended");
+  else if (outcome === "pass") await notePlanEvent(env, "pass", after.price_cents ?? 0);
 }
 
 export default {
@@ -409,12 +411,15 @@ export default {
     // Daily (03:17 UTC): everything below, and the checks too.
     ctx.waitUntil(checkBudget(env));
     ctx.waitUntil(runChecks(env));
+    // Pro passes that ran out end within 15 minutes of their end time.
+    ctx.waitUntil(endExpiredPasses(env));
     if (event.cron !== DAILY_CRON) return;
     ctx.waitUntil(endExpiredComps(env));
     ctx.waitUntil(trimAlerts(env));
     ctx.waitUntil(trimEvents(env));
     ctx.waitUntil(cleanUp(env));
     ctx.waitUntil(sendRenewalReminders(env));
+    ctx.waitUntil(sendPassReminders(env));
     // People told about a new Pro price 30 days ago move to it from their next renewal.
     ctx.waitUntil(applyPriceMoves(env));
     // Founders matched to Polar's paid orders, so founders without a payment stop counting.

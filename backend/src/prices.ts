@@ -17,6 +17,8 @@ export type Prices = Record<PriceKey, number>;
 /** The prices before the table existed, used if it can't be read. */
 export const DEFAULT_PRICES: Prices = { pro_monthly: 600, pro_yearly: 5400, founder: 7900 };
 export const NOTICE_DAYS = 30;
+/** Pro passes, paid once (7 Nov 2026). */
+export const PASS_PRICES = { pass3: 1800, pass12: 5400 };
 const DAY = 86_400;
 
 export async function getPrices(env: Env): Promise<Prices> {
@@ -33,7 +35,8 @@ export async function getPrices(env: Env): Promise<Prices> {
 /** What the website and the app read. Amounts in US cents. */
 export async function publicPrices(env: Env) {
   const p = await getPrices(env);
-  return { currency: "usd", proMonthly: p.pro_monthly, proYearly: p.pro_yearly, founder: p.founder };
+  // Pro passes are paid once and not yet editable in the admin dashboard; they match the Polar products (SETUP.md).
+  return { currency: "usd", proMonthly: p.pro_monthly, proYearly: p.pro_yearly, founder: p.founder, pass3: PASS_PRICES.pass3, pass12: PASS_PRICES.pass12 };
 }
 
 const productFor = (env: Env, key: PriceKey) =>

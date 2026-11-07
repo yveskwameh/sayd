@@ -9,6 +9,7 @@
 import { AuthError } from "./auth";
 import { COUNTED_FOUNDER } from "./founders";
 import type { Env, User } from "./env";
+import { daysLeft, grantPass, monthsFor, passProduct, passRunning, refundPass, type PassKind } from "./passes";
 import { now, safeEqual } from "./util";
 
 export const FOUNDING_SEATS = 500;
@@ -59,17 +60,25 @@ export async function foundersTaken(env: Env): Promise<number> {
   return row?.n ?? 0;
 }
 
-export type CheckoutKind = "monthly" | "yearly" | "founder";
+export type CheckoutKind = "monthly" | "yearly" | "founder" | PassKind;
 
 /** Starts a purchase and returns Polar's checkout address to open in the browser. */
 export async function startCheckout(env: Env, user: User, kind: CheckoutKind): Promise<string> {
-  const product = { monthly: env.POLAR_PRODUCT_MONTHLY, yearly: env.POLAR_PRODUCT_YEARLY, founder: env.POLAR_PRODUCT_FOUNDER }[kind];
-  if (!product) throw new AuthError(503, "billing_not_set_up", "Upgrading opens soon.");
+  const isPass = kind === "pass3" || kind === "pass12";
+  const product = isPass
+    ? passProduct(env, kind)
+    : { monthly: env.POLAR_PRODUCT_MONTHLY, yearly: env.POLAR_PRODUCT_YEARLY, founder: env.POLAR_PRODUCT_FOUNDER }[kind];
+  if (!product) throw new AuthError(503, "billing_not_set_up", isPass ? "Pro passes open soon." : "Upgrading opens soon.");
   if (user.plan === "founder") throw new AuthError(409, "already_pro", "You're a founding member, so Pro is yours for life.");
-  if (kind !== "founder" && user.plan === "pro") throw new AuthError(409, "already_pro", "You're already on Pro.");
+  const onPass = passRunning(user);
+  // Pro from a running plan (not a pass) can't buy Pro again; a pass can be extended with another pass.
+  if (kind !== "founder" && user.plan === "pro" && !onPass) throw new AuthError(409, "already_pro", "You're already on Pro.");
+  if (isPass && onPass && daysLeft(user) > 400) throw new AuthError(409, "pass_too_long", "Your pass already runs for more than a year. Buy another one closer to the end.");
   if (kind === "founder" && (await foundersTaken(env)) >= FOUNDING_SEATS) {
     throw new AuthError(409, "sold_out", "All 500 founding member places are taken.");
   }
+  // Starting a plan while a pass runs: a free trial until the pass ends, so the first charge waits (Yves, 7 Nov 2026).
+  const trialDays = !isPass && kind !== "founder" && onPass ? Math.min(daysLeft(user), 1000) : 0;
 
   const site = env.SITE_URL || "https://getsayd.xyz";
   const checkout = await polar<{ url: string }>(env, "POST", "/v1/checkouts/", {
@@ -81,6 +90,7 @@ export async function startCheckout(env: Env, user: User, kind: CheckoutKind): P
     metadata: { user_id: user.id },
     success_url: `${site}/checkout/success?checkout_id={CHECKOUT_ID}`,
     return_url: `${site}/pricing`,
+    ...(trialDays > 0 ? { allow_trial: true, trial_interval: "day", trial_interval_count: trialDays } : { allow_trial: false }),
   });
   return checkout!.url;
 }
@@ -194,6 +204,16 @@ export async function handlePolar(env: Env, event: PolarEvent, userId: string | 
        price_cents = COALESCE(?2, price_cents), founder_order_id = ?3 WHERE id = ?1`
     ).bind(userId, typeof d.net_amount === "number" ? d.net_amount : null, d.id).run();
     return "founder";
+  }
+
+  // Pro passes: months added once per paid order, taken back on a full refund.
+  const passMonths = monthsFor(env, d.product_id);
+  if (passMonths && (event.type === "order.paid" || event.type === "order.refunded")) {
+    const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first<User>();
+    if (!user) return "ignored: no user";
+    if (event.type === "order.paid") return grantPass(env, user, String(d.id), passMonths, typeof d.net_amount === "number" ? d.net_amount : null);
+    if (d.status === "refunded") return refundPass(env, user, String(d.id));
+    return "ignored: partial refund";
   }
 
   // A refunded founding purchase gives the place back (Refunds policy). Pro refunds end through the subscription events.

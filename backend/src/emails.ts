@@ -196,9 +196,27 @@ export function welcomeEmail(env: Env, name: string): Email {
 }
 
 /** Sent when a Pro subscription starts (monthly or yearly). Polar sends the receipt itself. */
-export function proStartedEmail(env: Env, name: string, billing: "monthly" | "yearly", renewsAt: number, cents: number): Email {
+export function proStartedEmail(env: Env, name: string, billing: "monthly" | "yearly", renewsAt: number, cents: number, afterPass = false): Email {
   const f = first(name);
   const price = `${dollars(cents)} ${billing === "yearly" ? "a year" : "a month"}`;
+  if (afterPass) {
+    // Started while a pass was running: a free trial until the pass ends, so nothing is charged until then.
+    const line = `Your plan takes over when your pass ends on ${date(renewsAt)}. The first payment of ${price.replace(" a ", " for the ").replace("for the month", "for the first month").replace("for the year", "for the first year")} is taken then, and nothing before.`;
+    return {
+      subject: "Your Sayd Pro plan is set",
+      html: layout(env, {
+        title: "Your Sayd Pro plan is set",
+        preheader: `Pro carries on after your pass, from ${date(renewsAt)}.`,
+        fillers: [["uh", -7, 6], ["like", 5, 8], ["so", -4, 6]],
+        art: blocks(["Pro", "carries", "on"], { size: 22 }),
+        heading: `Pro carries on, ${f}`,
+        body: `${line}<br><br>You can change or cancel any time in Plan and account.`,
+        button: { label: "Open Sayd", url: openUrl(env) },
+        note: GUARANTEE,
+      }),
+      text: plain([`Pro carries on, ${f}.`, "", line, "", "You can change or cancel any time in Plan and account.", "", GUARANTEE]),
+    };
+  }
   return {
     subject: "You're on Sayd Pro",
     html: layout(env, {
@@ -212,6 +230,50 @@ export function proStartedEmail(env: Env, name: string, billing: "monthly" | "ye
       note: GUARANTEE,
     }),
     text: plain([`Thanks for going Pro, ${f}.`, "", "Unlimited cloud words, Polish, Structure, your own styles, your week in brief and the fastest models are all on now.", "", `${price}, renews on ${date(renewsAt)}. You can change or cancel any time in Plan and account.`, "", GUARANTEE]),
+  };
+}
+
+/** Sent when a Pro pass is paid: a new pass, or more months on one already running. Polar sends the receipt itself. */
+export function passStartedEmail(env: Env, name: string, months: number, endsAt: number, extended: boolean): Email {
+  const f = first(name);
+  const length = months === 12 ? "12 months" : `${months} months`;
+  const body = extended
+    ? `${months} more months of Pro are on your pass. It now runs until ${date(endsAt)}.`
+    : `Unlimited cloud words, Polish, Structure, your own styles, your week in brief and the fastest models are all on now, until ${date(endsAt)}.`;
+  const after = "Nothing renews and you won't be charged again. A week before it ends, I'll send you a reminder.";
+  return {
+    subject: extended ? "More time on your Sayd Pro pass" : `You're on Sayd Pro until ${date(endsAt)}`,
+    html: layout(env, {
+      title: extended ? "More time on your Pro pass" : "Your Sayd Pro pass",
+      preheader: `Pro until ${date(endsAt)}. Nothing renews.`,
+      fillers: [["uh", -7, 6], ["so", 5, 8], ["like", -4, 6]],
+      art: blocks([length.split(" ")[0], "months", "of", "Pro"], { size: 22 }),
+      heading: extended ? `More Pro for you, ${f}` : `Thanks for getting Pro, ${f}`,
+      body: `${body}<br><br>${after}`,
+      button: { label: "Open Sayd", url: openUrl(env) },
+      note: GUARANTEE,
+    }),
+    text: plain([extended ? `More Pro for you, ${f}.` : `Thanks for getting Pro, ${f}.`, "", body, "", after, "", GUARANTEE]),
+  };
+}
+
+/** Sent 7 days before a Pro pass ends (once per end date). */
+export function passEndingEmail(env: Env, name: string, endsAt: number): Email {
+  const f = first(name);
+  const line = `Hi ${f}, your Sayd Pro pass ends on ${date(endsAt)}. After that you're back on Free, with private dictation and 4,000 cloud words a week.`;
+  const keep = "To keep Pro, open Plan and account in Sayd. You can add another pass, or start a monthly or yearly plan that only charges once your pass ends.";
+  return {
+    subject: "Your Sayd Pro pass ends in 7 days",
+    html: layout(env, {
+      title: "Your Sayd Pro pass ends soon",
+      preheader: `Pro until ${date(endsAt)}.`,
+      fillers: [["er", -6, 6], ["so", 6, 8], ["anyway", -3, 6]],
+      art: blocks(["7", "days"], { size: 22 }),
+      heading: "Your pass ends soon",
+      body: `${line}<br><br>${keep}`,
+      button: { label: "Keep Pro", url: openUrl(env) },
+    }),
+    text: plain([line, "", keep]),
   };
 }
 

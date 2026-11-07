@@ -48,6 +48,14 @@ function planFields(u: UserDetail) {
         <Field label="Income">None, comped</Field>
       </>
     )
+  if (u.plan === 'pro' && u.billing === 'pass')
+    return (
+      <>
+        <Field label="Plan">Pro pass, paid once</Field>
+        <Field label="Pass ends">{u.endsAt ? dayYear(u.endsAt) : 'Not known yet'}</Field>
+        <Field label="Last pass paid">{money(u.priceCents ?? 0)}</Field>
+      </>
+    )
   if (u.plan === 'pro') {
     const price = u.priceCents ?? 0
     return (
@@ -213,8 +221,8 @@ export function UserPage() {
             {u?.isTest && <TestPill />}
             {u?.comped && <span className="pill comp" title="Pro given for free from the dashboard">Comped</span>}
             {u?.suspended && <span className="pill bad" title="Cloud paused from the dashboard">Suspended</span>}
-            {u?.billing && <span className="pill free">{u.billing === 'yearly' ? 'Yearly' : 'Monthly'}</span>}
-            {u?.endsAt && <span className="pill lim">Cancelling</span>}
+            {u?.billing && <span className="pill free">{u.billing === 'yearly' ? 'Yearly' : u.billing === 'pass' ? 'Pass' : 'Monthly'}</span>}
+            {u?.endsAt && u.billing !== 'pass' && <span className="pill lim">Cancelling</span>}
             {u && <span className="pill free">{METHOD[u.method] ?? u.method} sign-in</span>}
             <button className={`email-copy${sk}`} onClick={copy} title="Copy email">
               {u?.email ?? 'loading@example.com'}

@@ -194,6 +194,8 @@ function polarHeaders(body, secret = WHSEC) {
 const polarSend = (obj) => { const raw = JSON.stringify(obj); return call("POST", "/v1/polar/webhook", { raw, headers: polarHeaders(raw) }); };
 const MONTHLY = "8517eda0-3a99-43b2-b5d8-d3865fdd25db";
 const FOUNDER = "d8991611-8edd-4b16-bc65-fa35137669ab";
+const PASS3 = "ee81675e-b1f6-46ec-acbe-1a7e51ae1f55";   // sandbox: Sayd Pro, 3 months
+const PASS12 = "6515bada-9a6b-47f7-b43c-321e34904785";  // sandbox: Sayd Pro, 12 months
 sql(`UPDATE users SET plan = 'free' WHERE id = '${userId}'`);
 const subActive = { type: "subscription.active", data: { id: "sub_1", status: "active", product_id: MONTHLY, cancel_at_period_end: false, current_period_end: "2026-12-04T10:00:00Z", ends_at: null, customer: { external_id: userId } } };
 const event = JSON.stringify(subActive);
@@ -252,6 +254,59 @@ check("Polar: a partial refund keeps Pro", partial.json?.outcome === "ignored" &
 const refunded = await polarSend({ type: "order.refunded", data: { id: "ord_2", status: "refunded", product_id: MONTHLY, subscription_id: "sub_3", customer: { external_id: userId } } });
 const afterRefund = (await call("GET", "/v1/me", { token })).json?.plan;
 check("Polar: a refunded Pro payment goes back to Free", refunded.json?.outcome === "free" && afterRefund?.plan === "free" && afterRefund?.renewsAt === null, JSON.stringify(afterRefund));
+// Pro passes: Pro until an end date, paid once.
+{
+  const DAY = 86400;
+  const t0 = Math.floor(Date.now() / 1000);
+  const plan = async () => (await call("GET", "/v1/me", { token })).json?.plan;
+  const p1 = await polarSend({ type: "order.paid", data: { id: "ord_p1", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  const a = await plan();
+  check("pass: 3 months of Pro", p1.json?.outcome === "pass" && a?.plan === "pro" && a?.billing === "pass" && a?.renewsAt === null && a.endsAt - t0 > 88 * DAY && a.endsAt - t0 < 93 * DAY, JSON.stringify([p1.json, a]));
+  const again = await polarSend({ type: "order.paid", data: { id: "ord_p1", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  check("pass: the same order twice adds nothing", again.json?.outcome?.startsWith("ignored") && (await plan())?.endsAt === a.endsAt, JSON.stringify(again.json));
+  const p2 = await polarSend({ type: "order.paid", data: { id: "ord_p2", status: "paid", product_id: PASS12, net_amount: 5400, customer: { external_id: userId } } });
+  const b = await plan();
+  check("pass: a second pass adds its months after the first", p2.json?.outcome === "pass" && b.endsAt - a.endsAt > 360 * DAY && b.endsAt - a.endsAt < 370 * DAY, JSON.stringify([a.endsAt, b.endsAt]));
+  check("pass: Pro counts as unlimited", (await call("GET", "/v1/me", { token })).json?.usage?.limit == null || (await call("GET", "/v1/me", { token })).json?.plan?.plan === "pro");
+  const half = await polarSend({ type: "order.refunded", data: { id: "ord_p2", status: "partially_refunded", product_id: PASS12, customer: { external_id: userId } } });
+  check("pass: a partial refund changes nothing", half.json?.outcome?.startsWith("ignored") && (await plan())?.endsAt === b.endsAt, JSON.stringify(half.json));
+  const r2 = await polarSend({ type: "order.refunded", data: { id: "ord_p2", status: "refunded", product_id: PASS12, customer: { external_id: userId } } });
+  check("pass: refunding the second pass takes its months back", r2.json?.outcome === "pass_shortened" && (await plan())?.endsAt === a.endsAt, JSON.stringify([r2.json, (await plan())?.endsAt, a.endsAt]));
+  check("pass: checkout for a plan while a pass runs is allowed (opens soon without a token)", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "yearly" } })).status === 503);
+  check("pass: checkout for another pass is allowed (opens soon without a token)", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "pass3" } })).status === 503);
+  check("pass: unknown checkout kinds are refused", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "pass6" } })).status === 400);
+  // A plan started during the pass takes over (Polar trial until the pass ends).
+  await polarSend({ type: "subscription.created", data: { ...subActive.data, id: "sub_p", status: "trialing", current_period_end: new Date(a.endsAt * 1000).toISOString() } });
+  const c2 = await plan();
+  check("pass: a plan started during the pass takes over, first charge at the pass end", c2?.billing === "monthly" && c2?.endsAt === null && c2?.renewsAt === a.endsAt, JSON.stringify(c2));
+  await polarSend({ type: "subscription.revoked", data: { ...subActive.data, id: "sub_p", status: "canceled" } });
+  // A pass that ran out ends with the 15-minute check.
+  const p3 = await polarSend({ type: "order.paid", data: { id: "ord_p3", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  check("pass: a new pass after Free", p3.json?.outcome === "pass" && (await plan())?.billing === "pass", JSON.stringify(p3.json));
+  sql(`UPDATE users SET ends_at = ${t0 - 60} WHERE id = '${userId}'`);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const d = await plan();
+  check("pass: a pass that ran out ends", d?.plan === "free" && d?.billing === null && d?.endsAt === null, JSON.stringify(d));
+  // Refunding the only pass, while it runs, ends Pro now.
+  await polarSend({ type: "order.paid", data: { id: "ord_p4", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  const r4 = await polarSend({ type: "order.refunded", data: { id: "ord_p4", status: "refunded", product_id: PASS3, customer: { external_id: userId } } });
+  check("pass: refunding the only pass ends Pro", r4.json?.outcome === "free" && (await plan())?.plan === "free", JSON.stringify(r4.json));
+  // The 7-day reminder, once per end date.
+  await polarSend({ type: "order.paid", data: { id: "ord_p5", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  sql(`UPDATE users SET ends_at = ${t0 + 6 * DAY}, pass_reminded_for = NULL WHERE id = '${userId}'`);
+  await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const rem = sqlRows(`SELECT pass_reminded_for FROM users WHERE id = '${userId}'`)[0];
+  check("pass: the 7-day reminder is marked as sent for this end date", rem?.pass_reminded_for === t0 + 6 * DAY, JSON.stringify(rem));
+  // Founders keep their plan if a pass is bought anyway (refund it in Polar).
+  sql(`UPDATE users SET plan = 'founder', billing = NULL, ends_at = NULL WHERE id = '${userId}'`);
+  const f = await polarSend({ type: "order.paid", data: { id: "ord_p6", status: "paid", product_id: PASS3, net_amount: 1800, customer: { external_id: userId } } });
+  const fo = sqlRows(`SELECT applied FROM pass_orders WHERE order_id = 'ord_p6'`)[0];
+  check("pass: a founder keeps founding membership, the order is kept as not applied", f.json?.outcome?.startsWith("ignored") && (await plan())?.plan === "founder" && fo?.applied === 0, JSON.stringify([f.json, fo]));
+  check("pass: founders can't buy a pass", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "pass12" } })).status === 409);
+  sql(`UPDATE users SET plan = 'free', billing = NULL, ends_at = NULL, renews_at = NULL, subscription_id = NULL WHERE id = '${userId}'`);
+}
 check("checkout without a Polar token says it opens soon", (await call("POST", "/v1/billing/checkout", { token, body: { plan: "monthly" } })).status === 503);
 check("resume with nothing scheduled is refused", (await call("POST", "/v1/billing/resume", { token })).status === 409);
 

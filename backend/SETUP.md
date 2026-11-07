@@ -104,6 +104,20 @@ Test it: in Sayd, Plan and account > **Upgrade to Pro**. Pay with the test card 
 
 Going live later: in the live account (polar.sh) make the access token and webhook the same way, swap the three product ids for the live ones, update the two GitHub secrets, and set `POLAR_ENV = "live"`.
 
+## Pro passes (Pro paid once, 7 Nov 2026)
+
+A pass gives Pro for 3 or 12 months for one payment. Nothing renews. Buying another pass adds its months after the current end date, and starting Pro Monthly or Yearly during a pass gives a free trial until the pass ends, so the first charge waits. A pass that runs out ends within 15 minutes, with the "Pro ended" email; a reminder goes 7 days before. A full refund in Polar takes that pass's months back.
+
+To switch them on:
+
+1. Polar (live) > **Products** > **New product**, twice:
+   - **Sayd Pro, 3 months**: one-time purchase, fixed price **$18**, description "Pro for 3 months, paid once. Nothing renews."
+   - **Sayd Pro, 12 months**: one-time purchase, fixed price **$54**, description "Pro for 12 months, paid once. Nothing renews."
+2. Copy each product's id (the product's page, the menu, Copy ID) into `POLAR_PRODUCT_PASS3` and `POLAR_PRODUCT_PASS12` in wrangler.toml.
+3. Push `app`. Nothing else changes: the webhook already sends order events.
+
+Until both ids are filled in, the app's pass buttons say "Pro passes open soon".
+
 ## Prices (admin dashboard, Pricing screen)
 
 Prices live in the `prices` table (migration 0008). The admin dashboard's Pricing screen changes one through the private `AdminRPC.setPrice`: the new price goes on the Polar product first (the old price is archived, so new checkouts charge the new amount), then into `prices`. The Mac app and the website read `GET /v1/prices` (amounts in US cents). The emails use it straight away.

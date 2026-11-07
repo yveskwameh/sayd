@@ -58,3 +58,7 @@ POLAR_ENV = "live"
 POLAR_PRODUCT_MONTHLY = "34964468-96b7-400d-b220-7722b416d196"   # Sayd Pro Monthly, $6 a month
 POLAR_PRODUCT_YEARLY = "24b00352-665d-4a8e-9a93-fff2a0aa91e9"    # Sayd Pro Yearly, $54 a year
 POLAR_PRODUCT_FOUNDER = "8740c614-3e02-49eb-8274-a0235b4a4e79"   # Sayd Founding Member, $79 once
+# Pro passes, paid once (7 Nov 2026). Empty until Yves creates them on live Polar: the app then says "Pro passes open soon".
+# Sandbox ids: 3 months ee81675e-b1f6-46ec-acbe-1a7e51ae1f55, 12 months 6515bada-9a6b-47f7-b43c-321e34904785.
+POLAR_PRODUCT_PASS3 = ""    # Sayd Pro, 3 months, $18 once
+POLAR_PRODUCT_PASS12 = ""   # Sayd Pro, 12 months, $54 once

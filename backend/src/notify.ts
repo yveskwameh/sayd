@@ -3,7 +3,7 @@
 // Every send here is best effort: a failed email never breaks a sign-in, a payment or the daily job.
 
 import { needsName } from "./auth";
-import { type Email, founderEmail, priceChangeEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
+import { type Email, founderEmail, passEndingEmail, passStartedEmail, priceChangeEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
 import type { Env, User } from "./env";
 import { foundersTaken } from "./polar";
 import { getPrices } from "./prices";
@@ -38,11 +38,19 @@ export async function afterPlanChange(env: Env, before: User, outcome: string): 
   if (outcome === "founder" && before.plan !== "founder") {
     const prices = await getPrices(env);
     await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env)), prices.founder));
-  } else if (outcome === "pro" && before.plan === "free" && after.plan === "pro" && after.renews_at) {
+  } else if (outcome === "pass" && after.plan === "pro" && after.billing === "pass" && after.ends_at) {
+    // A new pass, or more months on one already running.
+    const extended = before.plan === "pro" && before.billing === "pass";
+    const row = await env.DB.prepare("SELECT months FROM pass_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").bind(after.id).first<{ months: number }>();
+    await sendEmail(env, after.email, passStartedEmail(env, after.name, row?.months ?? 3, after.ends_at, extended));
+  } else if (outcome === "pro" && after.plan === "pro" && after.renews_at && (before.plan === "free" || (before.plan === "pro" && before.billing === "pass" && after.billing !== "pass"))) {
+    // Pro started (a pass that turns into a plan has a free trial until the pass ends, so renews_at is the first charge).
     const yearly = after.billing === "yearly";
     const cents = after.price_cents ?? (await getPrices(env))[yearly ? "pro_yearly" : "pro_monthly"];
-    await sendEmail(env, after.email, proStartedEmail(env, after.name, yearly ? "yearly" : "monthly", after.renews_at, cents));
+    const afterPass = before.plan === "pro" && before.billing === "pass";
+    await sendEmail(env, after.email, proStartedEmail(env, after.name, yearly ? "yearly" : "monthly", after.renews_at, cents, afterPass));
   } else if (outcome === "free" && before.plan === "pro" && after.plan === "free") {
+    // Includes a refunded pass. A pass that simply runs out gets this email from endExpiredPasses.
     await sendEmail(env, after.email, proEndedEmail(env, after.name));
   }
 }
@@ -78,6 +86,8 @@ export async function sendTestEmails(env: Env, admin: User): Promise<number> {
     signInEmail(env, "482913", 10),
     welcomeEmail(env, name),
     proStartedEmail(env, name, "yearly", renews, p.pro_yearly),
+    passStartedEmail(env, name, 3, now() + 92 * 86_400, false),
+    passEndingEmail(env, name, now() + 7 * 86_400),
     founderEmail(env, name, 12, p.founder),
     renewalSoonEmail(env, name, now() + 7 * 86_400, p.pro_yearly),
     proEndedEmail(env, name),

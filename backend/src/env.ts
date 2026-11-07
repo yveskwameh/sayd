@@ -37,6 +37,8 @@ export type Env = {
   POLAR_PRODUCT_MONTHLY?: string;    // Polar product ids (Sayd Pro Monthly, Pro Yearly, Founding Member)
   POLAR_PRODUCT_YEARLY?: string;
   POLAR_PRODUCT_FOUNDER?: string;
+  POLAR_PRODUCT_PASS3?: string;      // Pro passes, paid once: 3 months and 12 months (empty until the products exist on Polar)
+  POLAR_PRODUCT_PASS12?: string;
   POLAR_ENV?: string;                // "sandbox" (test payments) or "live"
   DEV_RETURN_CODES?: string;         // "1" only in local testing: email codes come back in the reply
   GOOGLE_CERTS_URL?: string;         // local testing only; defaults to Google's real keys
@@ -48,9 +50,10 @@ export type User = {
   name: string;
   method: "google" | "email";
   plan: "free" | "pro" | "founder";
-  billing: "monthly" | "yearly" | null;
+  billing: "monthly" | "yearly" | "pass" | null;   // "pass": Pro paid once, until ends_at
   renews_at: number | null;
-  ends_at?: number | null;           // cancelled Pro: when it stops (end of the paid period)
+  ends_at?: number | null;           // cancelled Pro or a pass: when it stops (end of the paid period)
+  pass_reminded_for?: number | null; // the pass end date the "ends in 7 days" email was sent for
   welcomed_at?: number | null;       // when the welcome email went out
   renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;
