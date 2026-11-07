@@ -3,7 +3,8 @@ import type { App } from './env'
 import { isLocal } from './auth'
 import { payingSql, testCol } from './revenue'
 import { nowSec } from './time'
-import { LAUNCH_PRICES, type PriceChangeResult, type PriceKey, type Pricing } from '../shared/types'
+import { LAUNCH_PRICES, type PlacesChangeResult, type PriceChangeResult, type PriceKey, type Pricing } from '../shared/types'
+import { foundingPlaces } from './places'
 
 // Pricing screen. Reading comes straight from D1; a change goes through the backend's AdminRPC.setPrice,
 // because only the backend holds the Polar key. The backend then emails people already paying and moves
@@ -60,7 +61,50 @@ export async function getPricing(c: Context<App>): Promise<Pricing> {
       .prepare("SELECT value FROM settings WHERE key = 'web_deploy_hook'")
       .first<{ value: string }>()
       .then((r) => ({ set: !!r, ending: r ? r.value.slice(-4) : null }), () => ({ set: false, ending: null })),
+    places: await foundingPlaces(db),
+    placesUpdated: await db
+      .prepare("SELECT updated_at, updated_by FROM settings WHERE key = 'founding_places'")
+      .first<{ updated_at: number; updated_by: string | null }>()
+      .then((r) => (r ? { at: r.updated_at, by: r.updated_by } : null), () => null),
   }
+}
+
+/**
+ * Owners change how many founding places there are (Yves, 7 Nov 2026). The backend checks it (never below the places
+ * taken) and rebuilds the website; the apps, the sold-out check and the founder email read it from the server.
+ */
+export async function changePlaces(c: Context<App>) {
+  const body = await c.req.json<{ places?: number }>().catch(() => ({}) as { places?: number })
+  const places = Number(body.places)
+  if (!Number.isInteger(places) || places < 1 || places > 10_000) return c.json({ error: 'bad_request', message: 'Use a whole number between 1 and 10,000.' }, 400)
+  const me = c.get('me')
+
+  let result: PlacesChangeResult | { error: string }
+  if (sample(c)) {
+    result = await samplePlaces(c, places, me.email)
+  } else if (c.env.ADMIN_RPC?.setFoundingPlaces) {
+    result = await c.env.ADMIN_RPC.setFoundingPlaces(places, me.email)
+  } else {
+    return c.json({ error: 'not_set_up', message: isLocal(c) ? 'Founding places change only on the live dashboard.' : 'The backend link (ADMIN_RPC) is missing, or the backend is older than the dashboard. Push app so both deploy.' }, 503)
+  }
+  if ('error' in result) return c.json({ error: 'refused', message: result.error }, 409)
+  await c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(me.email, 'founding.places', 'founder', JSON.stringify({ from: result.fromPlaces, to: result.places, taken: result.taken }), nowSec())
+    .run()
+  return c.json(result)
+}
+
+/** Localhost screenshots only: saves the setting the way the backend would. */
+async function samplePlaces(c: Context<App>, places: number, by: string): Promise<PlacesChangeResult | { error: string }> {
+  const p = await getPricing(c)
+  if (places < p.founders) return { error: `${p.founders} places are already taken, so there must be at least ${p.founders}.` }
+  if (places === p.places) return { error: `There are already ${p.places} places.` }
+  await c.env.DB.prepare(
+    "INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('founding_places', ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+  )
+    .bind(String(places), nowSec(), by)
+    .run()
+  return { fromPlaces: p.places, places, taken: p.founders, websiteRebuilding: true }
 }
 
 export async function changePrice(c: Context<App>) {

@@ -4,7 +4,7 @@ import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, s
 import { getTeam, invite, remove, resend, setAccess } from './team'
 import { checkFounders, emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
-import { changePrice, getPricing } from './pricing'
+import { changePlaces, changePrice, getPricing } from './pricing'
 import { addCode, getCodes, turnOffCode } from './codes'
 import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
 import { getUser, listUsers, runUserAction, setTestAccount } from './users'
@@ -59,6 +59,7 @@ api.get('/emails', need('emails'), async (c) => c.json(await emails(c)))
 // Pricing: anyone with Money can look; only owners change a price.
 api.get('/pricing', need('money'), async (c) => c.json(await getPricing(c)))
 api.post('/pricing', ownerOnly, changePrice)
+api.post('/pricing/places', ownerOnly, changePlaces)
 api.get('/codes', need('money'), async (c) => c.json(await getCodes(c)))
 api.post('/codes', ownerOnly, addCode)
 api.post('/codes/:id/off', ownerOnly, turnOffCode)

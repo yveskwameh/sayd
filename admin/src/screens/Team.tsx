@@ -33,6 +33,7 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'alerts.device_added': (t) => `turned on notifications on ${t}`,
   'alerts.device_removed': (t) => `turned off notifications on ${t}`,
   'founders.checked': () => 'checked founders against Polar',
+  'founding.places': () => 'changed the number of founding places',
   'price.changed': (t) => `changed the ${t === 'founder' ? 'founding member' : t === 'pro_yearly' ? 'Pro yearly' : 'Pro monthly'} price`,
 }
 

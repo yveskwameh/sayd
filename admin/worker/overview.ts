@@ -1,8 +1,9 @@
 import type { Env } from './env'
 import { payingSql, revenue, testCol } from './revenue'
-import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, type Capacity, type Overview } from '../shared/types'
+import { FREE_WEEKLY_WORDS, type Capacity, type Overview } from '../shared/types'
 import { DAY, dayStart, isoWeek, nowSec, weekStart } from './time'
 import { checkServices } from './services'
+import { foundingPlaces } from './places'
 
 type Num = { n: number }
 
@@ -74,7 +75,7 @@ export async function getOverview(env: Env, name: string, tz: number, local = fa
       proYearly,
       cancelling,
     },
-    founders: { taken: founders, places: FOUNDING_PLACES, revenueCents: rev.foundersCents },
+    founders: { taken: founders, places: await foundingPlaces(env.DB), revenueCents: rev.foundersCents },
     limit: { hit: limit?.n ?? 0, free },
     active: { week: active?.n ?? 0, lastSeenByDay },
     cloudWords: { week: words?.n ?? 0 },

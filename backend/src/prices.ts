@@ -8,6 +8,7 @@ import { priceChangeEmail, sendBatch } from "./emails";
 import type { Env } from "./env";
 import { polar } from "./polar";
 import { now } from "./util";
+import { foundingPlaces as placesForPrices } from "./founding";
 export { dollars } from "./util";
 
 export type PriceKey = "pro_monthly" | "pro_yearly" | "founder";
@@ -34,9 +35,9 @@ export async function getPrices(env: Env): Promise<Prices> {
 
 /** What the website and the app read. Amounts in US cents. */
 export async function publicPrices(env: Env) {
-  const p = await getPrices(env);
+  const [p, foundingPlaces] = await Promise.all([getPrices(env), placesForPrices(env)]);
   // Pro passes are paid once and not yet editable in the admin dashboard; they match the Polar products (SETUP.md).
-  return { currency: "usd", proMonthly: p.pro_monthly, proYearly: p.pro_yearly, founder: p.founder, pass3: PASS_PRICES.pass3, pass12: PASS_PRICES.pass12 };
+  return { currency: "usd", proMonthly: p.pro_monthly, proYearly: p.pro_yearly, founder: p.founder, foundingPlaces, pass3: PASS_PRICES.pass3, pass12: PASS_PRICES.pass12 };
 }
 
 const productFor = (env: Env, key: PriceKey) =>
@@ -138,10 +139,15 @@ export async function setPrice(env: Env, key: PriceKey, cents: number, by: strin
   if (people.length) waitUntil(sendNotices(env, change!.id, key, cents, rise, movesAt));
   // The website builds its prices in, so it rebuilds now (Cloudflare Workers Builds deploy hook, about 2 minutes).
   // The link comes from the Worker secret WEB_DEPLOY_HOOK, or from the dashboard (settings.web_deploy_hook).
-  const hook = env.WEB_DEPLOY_HOOK || (await deployHook(env));
-  const websiteRebuilding = !!hook;
-  if (hook) waitUntil(rebuildWebsite(hook));
+  const websiteRebuilding = await rebuildWebsiteNow(env, waitUntil);
   return { key, fromCents: from, toCents: cents, subscribers: people.length, movesAt: key === "founder" ? null : movesAt, websiteRebuilding };
+}
+
+/** Starts a website rebuild if a deploy hook is saved. Returns whether one started. */
+export async function rebuildWebsiteNow(env: Env, waitUntil: (p: Promise<unknown>) => void): Promise<boolean> {
+  const hook = env.WEB_DEPLOY_HOOK || (await deployHook(env));
+  if (hook) waitUntil(rebuildWebsite(hook));
+  return !!hook;
 }
 
 async function deployHook(env: Env): Promise<string | null> {

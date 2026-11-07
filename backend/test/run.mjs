@@ -372,6 +372,38 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("daily job skips price moves for people who stopped paying", row && row.done_at > 0, JSON.stringify(row));
 }
 
+// Founding places: a number the owner changes in the dashboard (Yves, 7 Nov 2026)
+{
+  const set = (places) => call("POST", "/__dev/founding-places", { body: { places } });
+  sql(`DELETE FROM settings WHERE key = 'founding_places'`);
+  const signUp = async (e) => {
+    const st = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    return (await call("POST", "/v1/auth/email/verify", { body: { email: e, code: st.json?.devCode } })).json?.token;
+  };
+  // One paid founder, so there is always at least one place taken.
+  const fe = `founding.one+${Date.now()}@example.com`;
+  await signUp(fe);
+  sql(`UPDATE users SET plan = 'founder', is_test = 0, founder_order_id = 'ord_places' WHERE email = '${fe}'`);
+  const taken = (await call("GET", "/v1/founding")).json?.taken ?? 0;
+  check("founding places: 500 until changed", (await call("GET", "/v1/founding")).json?.total === 500 && (await call("GET", "/v1/prices")).json?.foundingPlaces === 500);
+  const r = await set(taken + 7);
+  check("founding places: the owner can change the number", r.json?.places === taken + 7 && r.json?.fromPlaces === 500, JSON.stringify(r.json));
+  check("founding places: /v1/founding and /v1/prices show the new number",
+    (await call("GET", "/v1/founding")).json?.total === taken + 7 && (await call("GET", "/v1/prices")).json?.foundingPlaces === taken + 7);
+  const saved = sqlRows(`SELECT value, updated_by FROM settings WHERE key = 'founding_places'`)[0];
+  check("founding places: saved with who changed it", saved?.value === String(taken + 7) && saved?.updated_by === "test", JSON.stringify(saved));
+  check("founding places: the same number again is refused", typeof (await set(taken + 7)).json?.error === "string");
+  for (const bad of [0, -3, 2.5, 10_001]) check(`founding places: ${bad} is refused`, typeof (await set(bad)).json?.error === "string");
+  check("founding places: never below the places taken", taken >= 1 && /already taken/.test((await set(taken - 1)).json?.error ?? ""), `taken ${taken}`);
+  // Sold out: a buyer can't start a founding checkout once every place is taken.
+  check("founding places: can be set to exactly the places taken", (await set(taken)).json?.places === taken);
+  const co = await call("POST", "/v1/billing/checkout", { token: await signUp(`founding.full+${Date.now()}@example.com`), body: { plan: "founder" } });
+  check("founding places: sold out when every place is taken, with the right number", co.status === 409 && co.json?.error === "sold_out" && co.json?.message?.includes(`All ${taken} founding`), JSON.stringify(co.json));
+  sql(`DELETE FROM settings WHERE key = 'founding_places'`);
+  sql(`UPDATE users SET plan = 'free', founder_order_id = NULL WHERE email = '${fe}'`);
+  check("founding places: back to 500 when the setting is removed", (await call("GET", "/v1/founding")).json?.total === 500);
+}
+
 // Phase 2: account actions from the dashboard, suspension, free Pro, alerts and the digest
 {
   const act = (id, body) => call("POST", `/__dev/user-action/${id}`, { body });

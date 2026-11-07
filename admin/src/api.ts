@@ -1,4 +1,4 @@
-import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode } from '../shared/types'
+import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -65,6 +65,7 @@ export const api = {
   removeService: (id: number) => send<{ ok: boolean }>('DELETE', `/finance/services/${id}`),
   saveSetting: (key: 'groq_plan' | 'web_deploy_hook' | 'ai_budget_cents' | 'ai_budget_basis', value: string) => send<{ ok: boolean }>('POST', '/finance/settings', { key, value }),
   setPrice: (key: PriceKey, cents: number) => send<PriceChangeResult>('POST', '/pricing', { key, cents }),
+  setFoundingPlaces: (places: number) => send<PlacesChangeResult>('POST', '/pricing/places', { places }),
   money: (days: number) => get<Money>('/money', { days: String(days), tzName: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   founders: () => get<Founders>('/founders'),
   infrastructure: () => get<Infrastructure>('/infrastructure'),

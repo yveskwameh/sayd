@@ -2,8 +2,9 @@ import type { Context } from 'hono'
 import type { App } from './env'
 import { FOUNDER_PAID, payingSql, priceCol, revenue, testCol } from './revenue'
 import { listCost, type Usage as Usage4Cost } from '../shared/costs'
-import { FOUNDING_PLACES, FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AppUsage, type Count, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
+import { FREE_WEEKLY_WORDS, LAUNCH_PRICES, type AiDay, type AppUsage, type Count, type AiRoute, type Emails, type Founders, type Infrastructure, type Money, type PlanPerson, type ProviderLimit, type Usage } from '../shared/types'
 import { checkServices } from './services'
+import { foundingPlaces } from './places'
 import { isLocal } from './auth'
 import { isoWeek, lastWeeks, nowSec } from './time'
 import { sampleEmails, samplePolar } from './samples'
@@ -83,7 +84,7 @@ export async function founders(c: Context<App>): Promise<Founders> {
     checkedAt: checked ? Number(checked.value) : null,
     canCheck: c.get('me').role === 'owner',
     taken,
-    places: FOUNDING_PLACES,
+    places: await foundingPlaces(c.env.DB),
     revenueCents: c.get('me').access.includes('money') ? rev.foundersCents : null,
     founders: rows.results.map((r) => ({ id: r.id, seat: r.seat, name: r.name, email: r.email, joinedAt: r.joined, words: r.words, lastSeen: r.seen, isTest: !!r.test, noPayment: !r.test && !r.paid })),
   }

@@ -6,12 +6,14 @@
 // - Pro members manage or cancel their subscription in Polar's customer portal (/v1/billing/portal).
 // POLAR_ENV is "sandbox" (test cards, no real money) until Polar approves Sayd, then "live".
 
+import { foundingPlaces } from "./founding";
 import { AuthError } from "./auth";
 import { COUNTED_FOUNDER } from "./founders";
 import type { Env, User } from "./env";
 import { daysLeft, grantPass, monthsFor, passProduct, passRunning, refundPass, type PassKind } from "./passes";
 import { now, safeEqual } from "./util";
 
+/** The launch number of founding places. The live number is a setting the owner changes (founding.ts). */
 export const FOUNDING_SEATS = 500;
 
 // Every request and webhook uses this API version, so Polar's future changes don't surprise us.
@@ -55,7 +57,7 @@ export async function cancelSubscriptionNow(env: Env, subscriptionId: string): P
 }
 
 export async function foundersTaken(env: Env): Promise<number> {
-  // Test accounts and founders without a paid Polar order don't take one of the 500 places (Yves, 6 Nov 2026).
+  // Test accounts and founders without a paid Polar order don't take a founding place (Yves, 6 Nov 2026).
   const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${COUNTED_FOUNDER}`).first<{ n: number }>();
   return row?.n ?? 0;
 }
@@ -74,8 +76,9 @@ export async function startCheckout(env: Env, user: User, kind: CheckoutKind): P
   // Pro from a running plan (not a pass) can't buy Pro again; a pass can be extended with another pass.
   if (kind !== "founder" && user.plan === "pro" && !onPass) throw new AuthError(409, "already_pro", "You're already on Pro.");
   if (isPass && onPass && daysLeft(user) > 400) throw new AuthError(409, "pass_too_long", "Your pass already runs for more than a year. Buy another one closer to the end.");
-  if (kind === "founder" && (await foundersTaken(env)) >= FOUNDING_SEATS) {
-    throw new AuthError(409, "sold_out", "All 500 founding member places are taken.");
+  if (kind === "founder") {
+    const places = await foundingPlaces(env);
+    if ((await foundersTaken(env)) >= places) throw new AuthError(409, "sold_out", `All ${places.toLocaleString("en-US")} founding member places are taken.`);
   }
   // Starting a plan while a pass runs: a free trial until the pass ends, so the first charge waits (Yves, 7 Nov 2026).
   const trialDays = !isPass && kind !== "founder" && onPass ? Math.min(daysLeft(user), 1000) : 0;

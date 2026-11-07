@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
-import { FOUNDING_SEATS, foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
+import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countWords, overLimit, usageFor } from "./usage";
 import { countWords as wordsIn } from "./util";
@@ -19,6 +19,7 @@ import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./u
 import { endExpiredPasses, sendPassReminders } from "./passes";
 import { CodeError, createCode, endCode, listCodes, type NewCode } from "./codes";
 import { dollars } from "./util";
+import { FoundingError, foundingPlaces, setFoundingPlaces } from "./founding";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -103,7 +104,7 @@ app.delete("/v1/me", requireUser, async (c) => {
   return c.json({ deleted: true });
 });
 
-app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: FOUNDING_SEATS }));
+app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: await foundingPlaces(c.env) }));
 
 // Anonymous app usage data: the day's counts from one Mac, without a sign-in (events.ts). Nothing identifies the
 // Mac or the person, and the IP address isn't stored. Sent only while "Share anonymous usage data" is on.
@@ -263,6 +264,18 @@ app.post("/__dev/user-action/:id", async (c) => {
   return c.json(await userAction(c.env, c.req.param("id"), await c.req.json<UserAction>()));
 });
 
+// Local testing only: the dashboard's founding places change over HTTP, for the same reason.
+app.post("/__dev/founding-places", async (c) => {
+  if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
+  const { places } = await c.req.json<{ places: number }>();
+  try {
+    return c.json(await setFoundingPlaces(c.env, places, "test", (p) => c.executionCtx.waitUntil(p)));
+  } catch (e) {
+    if (e instanceof FoundingError) return c.json({ error: e.message });
+    throw e;
+  }
+});
+
 // MARK: Payments
 
 app.post("/v1/polar/webhook", async (c) => {
@@ -401,6 +414,15 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
       return { ok: true as const };
     } catch (e) {
       if (e instanceof CodeError) return { error: e.message };
+      throw e;
+    }
+  }
+  /** Changes how many founding places there are. Returns { error } for a number that isn't allowed. */
+  async setFoundingPlaces(places: number, by: string) {
+    try {
+      return await setFoundingPlaces(this.env, places, by, (p) => this.ctx.waitUntil(p));
+    } catch (e) {
+      if (e instanceof FoundingError) return { error: e.message };
       throw e;
     }
   }

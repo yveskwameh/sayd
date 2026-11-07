@@ -71,7 +71,7 @@ final class Account: ObservableObject {
     @Published private(set) var serverRenewsAt: Date?
     /// Pro was cancelled but runs until the end of the paid period: the day it stops (from Polar).
     @Published private(set) var serverEndsAt: Date?
-    /// Founding members: their place, 1 to 500 (from the server).
+    /// Founding members: their place, from 1 up to the number of founding places (from the server).
     @Published private(set) var founderSeat: Int?
     /// Pro: what this person pays each period, in cents (an earlier price stays until they're moved to a new one).
     @Published private(set) var paidCents: Int?

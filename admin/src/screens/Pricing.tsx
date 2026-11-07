@@ -4,7 +4,7 @@ import { api } from '../api'
 import { FinanceTabs } from '../shell'
 import { Icon } from '../ui/icons'
 import { dayYear, money, n, plural } from '../ui/format'
-import { PRICE_NAMES, type PriceChangeResult, type PriceKey, type Pricing } from '../../shared/types'
+import { PRICE_NAMES, type PlacesChangeResult, type PriceChangeResult, type PriceKey, type Pricing } from '../../shared/types'
 
 // One place for every price. A change goes to Polar first, then the website, the Mac app and the emails
 // read it within a minute. People already paying get an email and move after the notice period.
@@ -74,7 +74,7 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
   const pending = p.pending.filter((x) => x.key === k)
   const updated = p.updated[k]
   const yl = k === 'pro_yearly' ? yearlyLine(editing && cents ? cents : p.prices.pro_yearly, p.prices.pro_monthly) : null
-  const people = k === 'founder' ? `${n(p.founders)} of 500 places taken` : `${plural(p.payers[k], 'person pays', 'people pay')} this way`
+  const people = k === 'founder' ? `${n(p.founders)} of ${n(p.places)} places taken` : `${plural(p.payers[k], 'person pays', 'people pay')} this way`
   const hint = cents === null ? '' : cents === p.prices[k] ? "That's the price today." : cents < 100 || cents > 100_000 ? 'Use an amount between $1 and $1,000.' : ''
 
   return (
@@ -88,7 +88,7 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
         <span className="sub">{PER[k]}</span>
       </div>
       {yl && !editing && <div className={`sub${yl.warn ? ' warn-t' : ''}`}>{yl.text}</div>}
-      {k === 'founder' && !editing && <div className="sub">Pro for life, first 500 people</div>}
+      {k === 'founder' && !editing && <div className="sub">Pro for life, first {n(p.places)} people</div>}
       {pending.map((x) => (
         <div key={x.toCents} className="price-pending">
           <Icon name="clock" size={14} />
@@ -108,6 +108,8 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
           </button>
         </div>
       )}
+
+      {k === 'founder' && !editing && <FoundingPlaces p={p} />}
 
       {editing ? (
         <form
@@ -179,6 +181,119 @@ function PriceCard({ k, p }: { k: PriceKey; p: Pricing }) {
         </div>
       )}
     </section>
+  )
+}
+
+/** How many founding places there are, changed by owners (Yves, 7 Nov 2026). Never below the places already taken. */
+function FoundingPlaces({ p }: { p: Pricing }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState('')
+  const [review, setReview] = useState(false)
+  const [done, setDone] = useState<PlacesChangeResult | null>(null)
+  const t = text.replace(/[,\s]/g, '')
+  const num = /^\d{1,5}$/.test(t) ? Number(t) : null
+  const hint =
+    num === null ? (t ? 'Use a whole number.' : '')
+    : num === p.places ? "That's the number today."
+    : num < Math.max(1, p.founders) ? (p.founders ? `${n(p.founders)} ${p.founders === 1 ? 'place is' : 'places are'} taken, so use ${n(p.founders)} or more.` : 'Use 1 or more.')
+    : num > 10_000 ? 'Use 10,000 or fewer.'
+    : ''
+  const valid = num !== null && !hint
+  const save = useMutation({
+    mutationFn: () => api.setFoundingPlaces(num!),
+    onSuccess: (r) => {
+      setDone(r)
+      setEditing(false)
+      setReview(false)
+      for (const q of ['pricing', 'overview', 'founders']) qc.invalidateQueries({ queryKey: [q] })
+    },
+  })
+  const close = () => {
+    setEditing(false)
+    setReview(false)
+    save.reset()
+  }
+  const left = (x: number) => Math.max(0, x - p.founders)
+
+  return (
+    <div className="places">
+      {done && (
+        <div className="card ok-card price-done">
+          <b style={{ fontWeight: 600 }}>{n(done.places)} founding places</b>
+          <div className="sub">
+            {n(left(done.places))} left. The apps and emails use it now.{' '}
+            {done.websiteRebuilding ? 'The website is rebuilding with it, about 2 minutes.' : "The website didn't rebuild: add its rebuild link below."}
+          </div>
+          <button className="link" style={{ marginTop: 6 }} onClick={() => setDone(null)}>Done</button>
+        </div>
+      )}
+      {editing ? (
+        <form
+          className="price-edit"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid) setReview(true)
+          }}
+        >
+          {!review ? (
+            <>
+              <label className="field" style={{ marginBottom: 6 }}>
+                <span className="lbl">Number of founding places</span>
+                <input inputMode="numeric" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={String(p.places)} aria-label="Number of founding places" />
+              </label>
+              <div className={`sub${hint ? ' warn-t' : ''}`} style={{ minHeight: 18, fontSize: 12 }}>
+                {hint || (num !== null ? `${n(left(num))} would be left to buy.` : `${n(p.founders)} taken today.`)}
+              </div>
+              <div className="price-acts">
+                <button className="btn pri" disabled={!valid}>Review change</button>
+                <button type="button" className="btn" onClick={close}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="price-from">
+                <span className="sub">{n(p.places)} places</span>
+                <Icon name="next" size={14} />
+                <b>{n(num!)} places</b>
+              </div>
+              <ul className="price-effects">
+                <li>{n(p.founders)} {p.founders === 1 ? 'is' : 'are'} taken, so {n(left(num!))} {left(num!) === 1 ? 'is' : 'are'} left to buy. Checkout says sold out once all {n(num!)} are taken.</li>
+                <li>The Mac and Windows apps show it the next time their window opens, and the website once it rebuilds, in about 2 minutes.</li>
+                <li>The founding member email says "No. N of {n(num!)}". Founders who already joined keep their number.</li>
+              </ul>
+              {save.error && <div className="signin-err" style={{ marginTop: 10, marginBottom: 0 }}>{save.error.message}</div>}
+              <div className="price-acts">
+                <button type="button" className="btn pri" onClick={() => save.mutate()} disabled={save.isPending}>
+                  {save.isPending ? 'Changing…' : `Yes, change to ${n(num!)} places`}
+                </button>
+                <button type="button" className="btn" onClick={() => setReview(false)} disabled={save.isPending}>Back</button>
+              </div>
+            </>
+          )}
+        </form>
+      ) : (
+        <div className="price-foot">
+          <span className="sub" style={{ fontSize: 12 }}>
+            {n(p.places)} places, {n(left(p.places))} left.{' '}
+            {p.placesUpdated ? `Changed ${dayYear(p.placesUpdated.at)}${p.placesUpdated.by ? ` by ${p.placesUpdated.by.split('@')[0]}` : ''}` : 'Launch number'}
+          </span>
+          {p.canEdit && (
+            <button
+              className="btn"
+              onClick={() => {
+                setText('')
+                setDone(null)
+                setEditing(true)
+              }}
+            >
+              <Icon name="users" size={16} />
+              Change places
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

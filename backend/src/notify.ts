@@ -2,6 +2,7 @@
 // Polar sends receipts, invoices and failed-payment emails itself, so Sayd never does.
 // Every send here is best effort: a failed email never breaks a sign-in, a payment or the daily job.
 
+import { foundingPlaces } from "./founding";
 import { needsName } from "./auth";
 import { type Email, founderEmail, passEndingEmail, passStartedEmail, priceChangeEmail, proEndedEmail, proStartedEmail, renewalSoonEmail, sendEmail, signInEmail, welcomeEmail } from "./emails";
 import type { Env, User } from "./env";
@@ -37,7 +38,7 @@ export async function afterPlanChange(env: Env, before: User, outcome: string): 
   if (!after) return;
   if (outcome === "founder" && before.plan !== "founder") {
     const prices = await getPrices(env);
-    await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env)), prices.founder));
+    await sendEmail(env, after.email, founderEmail(env, after.name, after.founder_seat ?? Math.max(1, await foundersTaken(env)), prices.founder, await foundingPlaces(env)));
   } else if (outcome === "pass" && after.plan === "pro" && after.billing === "pass" && after.ends_at) {
     // A new pass, or more months on one already running.
     const extended = before.plan === "pro" && before.billing === "pass";
@@ -88,7 +89,7 @@ export async function sendTestEmails(env: Env, admin: User): Promise<number> {
     proStartedEmail(env, name, "yearly", renews, p.pro_yearly),
     passStartedEmail(env, name, 3, now() + 92 * 86_400, false),
     passEndingEmail(env, name, now() + 7 * 86_400),
-    founderEmail(env, name, 12, p.founder),
+    founderEmail(env, name, 12, p.founder, await foundingPlaces(env)),
     renewalSoonEmail(env, name, now() + 7 * 86_400, p.pro_yearly),
     proEndedEmail(env, name),
     priceChangeEmail(env, name, "monthly", p.pro_monthly, p.pro_monthly + 200, true, now() + 30 * 86_400),

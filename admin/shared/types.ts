@@ -6,6 +6,7 @@ export type Plan = 'free' | 'pro' | 'founder'
 // The launch prices in cents. Today's prices live in the database (Pricing screen); these are only what
 // people paid before Sayd kept each person's price (users.price_cents).
 export const LAUNCH_PRICES = { proMonthly: 600, proYearly: 5400, founder: 7900 }
+/** The launch number of founding places. The live number is the founding_places setting (Finance, Pricing). */
 export const FOUNDING_PLACES = 500
 export const FREE_WEEKLY_WORDS = 4000
 
@@ -251,7 +252,10 @@ export type Pricing = {
   canEdit: boolean // owners only
   noticeDays: number
   webHook: { set: boolean; ending: string | null } // the website's rebuild link, saved in the dashboard
+  places: number // founding places, changed by owners on the Founding member card
+  placesUpdated: { at: number; by: string | null } | null // null while it is still the launch number
 }
+export type PlacesChangeResult = { fromPlaces: number; places: number; taken: number; websiteRebuilding: boolean }
 export type PriceChangeResult = { key: PriceKey; fromCents: number; toCents: number; subscribers: number; movesAt: number | null; websiteRebuilding: boolean }
 
 // Finance: costs and profit (Yves, 6 Nov 2026). AI costs are in US dollars (they are fractions of a cent per call),

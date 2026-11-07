@@ -277,8 +277,9 @@ export function passEndingEmail(env: Env, name: string, endsAt: number): Email {
   };
 }
 
-/** Sent when someone becomes a founding member. `seat` is their number, 1 to 500. */
-export function founderEmail(env: Env, name: string, seat: number, cents: number): Email {
+/** Sent when someone becomes a founding member. `seat` is their number, `places` how many founding places there are. */
+export function founderEmail(env: Env, name: string, seat: number, cents: number, places: number): Email {
+  const of = places.toLocaleString("en-US");
   const f = first(name);
   const paid = dollars(cents);
   return {
@@ -289,11 +290,11 @@ export function founderEmail(env: Env, name: string, seat: number, cents: number
       fillers: [["um", -6, 6], ["you know", 6, 8], ["so", -4, 6]],
       art: blocks(["No.", String(seat)], { size: 26 }),
       heading: `Thank you, ${f}`,
-      body: `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.<br><br>You're one of the people who made Sayd possible. I won't forget it.`,
+      body: `You're founding member No. ${seat} of ${of}. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.<br><br>You're one of the people who made Sayd possible. I won't forget it.`,
       button: { label: "Open Sayd", url: openUrl(env) },
       note: GUARANTEE,
     }),
-    text: plain([`Thank you, ${f}.`, "", `You're founding member No. ${seat} of 500. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.`, "", "You're one of the people who made Sayd possible. I won't forget it.", "", GUARANTEE]),
+    text: plain([`Thank you, ${f}.`, "", `You're founding member No. ${seat} of ${of}. Pro is yours for life, for the one-time ${paid}, and every new Pro feature comes to you too.`, "", "You're one of the people who made Sayd possible. I won't forget it.", "", GUARANTEE]),
   };
 }
 

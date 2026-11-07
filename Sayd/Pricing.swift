@@ -5,7 +5,12 @@ import Foundation
 /// together with Polar and the website. The last prices seen are kept on this Mac, so the app shows them
 /// straight away and offline; the launch prices below are used only until the server has answered once.
 enum Pricing {
-    static let foundingPlaces = 500
+    /// How many founding places there are. Changed in the admin dashboard (Finance, Pricing), so it comes from the server too.
+    static var foundingPlaces: Int {
+        let v = defaults.integer(forKey: "pricing.foundingPlaces")
+        return v > 0 ? v : launchFoundingPlaces
+    }
+    private static let launchFoundingPlaces = 500
     static let freeCloudWords = 4_000
     static let guaranteeDays = 30
 
@@ -25,18 +30,20 @@ enum Pricing {
         return v >= 100 ? v : nil
     }
 
-    private struct Reply: Decodable { let proMonthly: Int; let proYearly: Int; let founder: Int; let pass3: Int?; let pass12: Int? }
+    private struct Reply: Decodable { let proMonthly: Int; let proYearly: Int; let founder: Int; let pass3: Int?; let pass12: Int?; let foundingPlaces: Int? }
 
     /// Asks the server for today's prices and keeps them. Returns true when something changed.
     @discardableResult
     static func refresh() async -> Bool {
         guard let reply: Reply = try? await SaydAPI.send("/v1/prices", method: "GET", timeout: 10) else { return false }
         let changed = reply.proMonthly != proMonthlyCents || reply.proYearly != proYearlyCents || reply.founder != foundingCents
+            || (reply.foundingPlaces.map { $0 > 0 && $0 != foundingPlaces } ?? false)
         defaults.set(reply.proMonthly, forKey: "pricing.proMonthly")
         defaults.set(reply.proYearly, forKey: "pricing.proYearly")
         defaults.set(reply.founder, forKey: "pricing.founder")
         if let p = reply.pass3 { defaults.set(p, forKey: "pricing.pass3") }
         if let p = reply.pass12 { defaults.set(p, forKey: "pricing.pass12") }
+        if let n = reply.foundingPlaces, n > 0 { defaults.set(n, forKey: "pricing.foundingPlaces") }
         return changed
     }
 
@@ -60,5 +67,6 @@ enum Pricing {
     static var monthlyText: String { "\(monthlyPrice) a month" }          // "$6 a month"
     static var yearlyText: String { "\(yearlyPrice) a year" }             // "$54 a year"
     static var freeCloudWordsText: String { freeCloudWords.formatted(.number.grouping(.automatic)) } // "4,000"
+    static var foundingPlacesText: String { foundingPlaces.formatted(.number.grouping(.automatic)) } // "500"
     static var guaranteeText: String { "\(guaranteeDays)-day money-back guarantee" }
 }

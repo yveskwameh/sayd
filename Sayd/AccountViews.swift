@@ -950,7 +950,7 @@ struct PlanAccountPane: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Founding member").font(.geist(13, .semibold))
-                    Text("Pro for life for a one-time \(Pricing.foundingPrice). Only the first \(Pricing.foundingPlaces) people.")
+                    Text("Pro for life for a one-time \(Pricing.foundingPrice). Only the first \(Pricing.foundingPlacesText) people.")
                         .font(.geist(12.5))
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
