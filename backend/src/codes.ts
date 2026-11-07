@@ -3,7 +3,7 @@
 // - student: 30% off Pro for the first 12 months, one use. Handed out by hand to people who write from a school address.
 // - creator: 20% off the first Pro payment, one use per person, any number of people. The creator earns 20% of what
 //   Sayd receives from payments made with their code (paid by hand each month), so the list shows what each one is owed.
-// - test: 100% off one purchase, one use, for Yves's test accounts.
+// - test: 100% off one purchase (any plan or pass), one use, for Yves's test accounts.
 // Codes never apply to products other than Pro (and Founding for test codes), so new products are never discounted by accident.
 // The token needs discounts read and write (SETUP.md).
 
@@ -162,7 +162,7 @@ export async function createCode(env: Env, input: NewCode, by: string): Promise<
       metadata: { kind: "student", made_by: by, ...(input.name ? { note: input.name.slice(0, 200) } : {}) },
     };
   } else {
-    const all = [...pro, env.POLAR_PRODUCT_FOUNDER].filter(Boolean) as string[];
+    const all = [...pro, env.POLAR_PRODUCT_FOUNDER, env.POLAR_PRODUCT_PASS3, env.POLAR_PRODUCT_PASS12].filter(Boolean) as string[];
     const code = (input.code ?? `TEST${randomPart(6)}`).toUpperCase();
     if (!CODE_RE.test(code)) throw new CodeError("Codes can only use letters and numbers, 3 to 40 of them.");
     body = {
