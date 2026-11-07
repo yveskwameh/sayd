@@ -384,3 +384,42 @@ tbody.static tr:hover { background: none }
 /* Usage, In the app: cards flow into up to three columns (no gaps under short cards), one on phones */
 .app-grid { columns: 3 300px; column-gap: 14px }
 .app-grid > .card { break-inside: avoid; margin-bottom: 14px; display: block }
+
+/* Finance > Codes (7 Nov 2026) */
+.mono { font-family: 'Geist Mono', ui-monospace, monospace; letter-spacing: .02em }
+.code-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-size: 13px; font-weight: 600; color: var(--ink); max-width: 100% }
+.code-chip .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.code-chip:hover { background: var(--soft) }
+.code-copy { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 6px; color: var(--muted); font-size: 11px; font-weight: 600 }
+.code-chip.big { height: 40px; padding: 0 8px 0 14px; font-size: 16px; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text) }
+.code-chip.big .code-copy { color: var(--accent-text) }
+.make-form .field input { height: 40px; font-size: 14px }
+.make-form.compact { display: flex; flex-direction: column; align-items: flex-start }
+.make-form.compact .field { width: 100%; max-width: 360px }
+.made { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px }
+.codes-tbl td, .codes-tbl th { padding-left: 16px; padding-right: 16px }
+.codes-tbl tbody tr { cursor: default }
+.codes-tbl .c-act { text-align: right; width: 1%; white-space: nowrap !important }
+tr.dim td, .code-tile.dim { opacity: .55 }
+.off-confirm { display: inline-flex; align-items: center; gap: 10px }
+.btn.sm { padding: 6px 12px; font-size: 12.5px }
+.show-xs { display: none }
+.kpi-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px }
+.kpi-row .card { display: flex; flex-direction: column; gap: 4px }
+.make-inline { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+.code-cloud { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px }
+.code-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 12px }
+@media (max-width: 900px) {
+  .kpi-row { grid-template-columns: 1fr }
+  .codes-tbl .hide-s { display: none }
+}
+@media (max-width: 600px) {
+  .codes-tbl td, .codes-tbl th { padding-left: 8px; padding-right: 8px }
+  .codes-tbl .hide-xs { display: none }
+  .codes-tbl td { white-space: normal }
+  .codes-tbl .code-chip { font-size: 12px; padding-left: 8px }
+}
+@media (max-width: 420px) {
+  .codes-tbl .hide-xxs { display: none }
+  .codes-tbl .show-xs { display: block }
+}

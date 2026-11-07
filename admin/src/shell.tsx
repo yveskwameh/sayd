@@ -218,13 +218,14 @@ export function Soon({ title, what }: { title: string; what: string }) {
   )
 }
 
-/** Revenue, Costs and profit, and Pricing: the three tabs of Finance. */
+/** Revenue, Costs and profit, Pricing and Codes: the tabs of Finance. */
 export function FinanceTabs() {
   return (
     <div className="chips fin-tabs" role="tablist" aria-label="Finance">
       <Link to="/money" activeOptions={{ exact: true, includeSearch: false }} className="chip" activeProps={{ className: 'chip on' }}>Revenue</Link>
       <Link to="/money/costs" activeOptions={{ includeSearch: false }} className="chip" activeProps={{ className: 'chip on' }}>Costs and profit</Link>
       <Link to="/money/pricing" className="chip" activeProps={{ className: 'chip on' }}>Pricing</Link>
+      <Link to="/money/codes" className="chip" activeProps={{ className: 'chip on' }}>Codes</Link>
     </div>
   )
 }

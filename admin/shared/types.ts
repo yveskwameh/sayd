@@ -288,3 +288,28 @@ export type Finance = {
   budget: { cents: number | null; basis: 'paid' | 'actual'; spent: number; projected: number; alerted: number | null } // spent and projected in dollars
 }
 export type PeopleSort = 'cost' | 'profit'
+
+// Discount codes (Finance > Codes, 7 Nov 2026). Made on Polar through the backend; amounts in cents.
+export type CodeKind = 'student' | 'creator' | 'test' | 'other'
+export type CodeRow = {
+  id: string
+  code: string | null
+  name: string
+  kind: CodeKind
+  creator: string | null
+  percent: number
+  duration: 'once' | 'forever' | 'repeating'
+  months: number | null
+  maxUses: number | null
+  perPerson: number | null
+  used: number
+  endsAt: number | null
+  startsAt: number | null
+  createdAt: number
+  products: string[]
+  off: boolean // ended or used up
+  commissionPct: number | null
+  sales: { thisMonth: number; lastMonth: number; total: number; orders: number } | null // creator codes, after discounts and refunds, before tax
+}
+export type Codes = { codes: CodeRow[]; canEdit: boolean; error?: string }
+export type NewCode = { kind: 'student' | 'creator' | 'test'; name?: string; code?: string; endsAt?: number | null }

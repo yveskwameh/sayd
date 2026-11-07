@@ -118,6 +118,10 @@ To switch them on:
 
 Until both ids are filled in, the app's pass buttons say "Pro passes open soon".
 
+## Discount codes (admin dashboard, Finance > Codes)
+
+The Codes screen makes student, creator and test codes on Polar and lists every code with how often it was used. It needs two more scopes on the backend's Polar token: **discounts read** and **discounts write**. In Polar (live): **Settings** > **Developers**, open the Sayd backend token and add both scopes if Polar allows editing; otherwise make a new token with the scopes from "Payments with Polar" plus these two, replace the GitHub secret `POLAR_ACCESS_TOKEN`, push `app`, then delete the old token.
+
 ## Prices (admin dashboard, Pricing screen)
 
 Prices live in the `prices` table (migration 0008). The admin dashboard's Pricing screen changes one through the private `AdminRPC.setPrice`: the new price goes on the Polar product first (the old price is archived, so new checkouts charge the new amount), then into `prices`. The Mac app and the website read `GET /v1/prices` (amounts in US cents). The emails use it straight away.

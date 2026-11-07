@@ -1,4 +1,4 @@
-import type { FounderCheck, Me, Money, PriceChangeResult, SentEmail } from '../shared/types'
+import type { CodeRow, FounderCheck, Me, Money, NewCode, PriceChangeResult, SentEmail } from '../shared/types'
 
 export type Env = {
   DB: D1Database
@@ -16,6 +16,9 @@ export type Env = {
     alertsTo(): Promise<string | null>
     testAlert(what: 'alert' | 'digest'): Promise<boolean>
     healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean>
+    codes(): Promise<{ codes: CodeRow[] } | { error: string }>
+    createCode(input: NewCode, by: string): Promise<{ code: CodeRow } | { error: string }>
+    endCode(id: string): Promise<{ ok: true } | { error: string }>
   }
   ADMIN_EMAILS: string // the owners: full access, sign in with an email code
   BACKEND_URL: string

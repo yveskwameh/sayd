@@ -17,6 +17,7 @@ import { countRequest, notePlanEvent, raise, runChecks, sendDigestIfDue, trimAle
 import { addEvents, readBatch, trimEvents } from "./events";
 import { deleteAccount, endExpiredComps, userAction, type UserAction } from "./useradmin";
 import { endExpiredPasses, sendPassReminders } from "./passes";
+import { CodeError, createCode, endCode, listCodes, type NewCode } from "./codes";
 import { dollars } from "./util";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
@@ -375,6 +376,33 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
   /** The dashboard's health check found the backend down or back up (push is sent by the dashboard itself). */
   async healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean> {
     return raise(this.env, "health", { title: down ? "Sayd's server isn't answering" : "Sayd's server is back", lines: [detail], url: "https://admin.getsayd.xyz/infrastructure", tag: down ? "Down" : "Back up" }, { every: 0, dedupe: String(Date.now()), pushedElsewhere: pushed });
+  }
+  /** Discount codes for the Codes screen, or { error } saying why Polar refused. */
+  async codes() {
+    try {
+      return { codes: await listCodes(this.env) };
+    } catch (e) {
+      const status = (e as { polarStatus?: number }).polarStatus;
+      if (status === 401 || status === 403) return { error: "The server's Polar token can't read discounts yet. Add discounts read and write to it (backend SETUP.md)." };
+      return { error: "Polar didn't answer. Try again in a moment." };
+    }
+  }
+  async createCode(input: NewCode, by: string) {
+    try {
+      return { code: await createCode(this.env, input, by) };
+    } catch (e) {
+      if (e instanceof CodeError) return { error: e.message };
+      throw e;
+    }
+  }
+  async endCode(id: string) {
+    try {
+      await endCode(this.env, id);
+      return { ok: true as const };
+    } catch (e) {
+      if (e instanceof CodeError) return { error: e.message };
+      throw e;
+    }
   }
   async setPrice(key: string, cents: number, by: string) {
     try {

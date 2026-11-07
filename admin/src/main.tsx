@@ -6,6 +6,7 @@ import { useMe } from './me'
 import { Guard, homeFor, More, Shell } from './shell'
 import { MoneyPage } from './screens/Money'
 import { PricingPage } from './screens/Pricing'
+import { CodesPage } from './screens/Codes'
 import { CostsPage, type CostsSearch } from './screens/Costs'
 import { UsagePage } from './screens/Usage'
 import { InfrastructurePage } from './screens/Infrastructure'
@@ -48,6 +49,11 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/money', component: () => <Guard section="money"><MoneyPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/money/pricing', component: () => <Guard section="money"><PricingPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/pricing', component: () => <Navigate to="/money/pricing" replace /> }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/money/codes',
+    component: () => <Guard section="money"><CodesPage /></Guard>,
+  }),
   createRoute({
     getParentRoute: () => root,
     path: '/money/costs',
