@@ -29,7 +29,8 @@ final class Account: ObservableObject {
         }
     }
 
-    enum Billing: String, Codable { case monthly, yearly }
+    /// "pass": Pro paid once, until serverEndsAt (3 or 12 months, nothing renews).
+    enum Billing: String, Codable { case monthly, yearly, pass }
 
     struct User: Codable, Equatable {
         var name: String
@@ -123,7 +124,17 @@ final class Account: ObservableObject {
         isPro || mode == .instant || mode == .pidgin
     }
 
+    /// Pro from a pass that's still running: paid once, ends on serverEndsAt.
+    var onPass: Bool { plan == .pro && billing == .pass }
+
+    /// Whole days left on a pass, rounded up.
+    var passDaysLeft: Int {
+        guard onPass, let ends = serverEndsAt else { return 0 }
+        return max(0, Int((ends.timeIntervalSinceNow / 86_400).rounded(.up)))
+    }
+
     var renewsOn: Date? {
+        if billing == .pass { return nil } // a pass never renews
         if serverEndsAt != nil { return nil } // cancelled: it won't renew
         if let serverRenewsAt { return serverRenewsAt }
         guard isPro, plan != .founder, let proSince else { return nil }
@@ -297,7 +308,8 @@ final class Account: ObservableObject {
     /// Posted when the plan goes up after a checkout. The object is true for a founding member.
     static let upgraded = Notification.Name("SaydUpgraded")
 
-    enum Purchase: String { case monthly, yearly, founder }
+    /// pass3 and pass12: Pro for 3 or 12 months, paid once. Monthly or yearly during a pass starts when the pass ends.
+    enum Purchase: String { case monthly, yearly, founder, pass3, pass12 }
 
     /// Opens Polar's checkout in the default browser. Sayd refreshes the plan when you come back.
     func openCheckout(_ purchase: Purchase) async throws {
@@ -330,11 +342,13 @@ final class Account: ObservableObject {
     func refreshAfterPayment() {
         guard waitingForPayment || Date().timeIntervalSince(lastRefresh) > 300 else { return }
         let before = plan
+        let beforeBilling = billing, beforeEnds = serverEndsAt
         Task {
             for attempt in 0..<(waitingForPayment ? 5 : 1) {
                 if attempt > 0 { try? await Task.sleep(for: .seconds(3)) }
                 await refresh()
-                if plan != before { break }
+                // A plan change, or more time on a pass, or a plan taking over from a pass.
+                if plan != before || billing != beforeBilling || serverEndsAt != beforeEnds { break }
             }
             waitingForPayment = false
             // Just paid: show the welcome in the window (it stays until closed).
@@ -368,11 +382,19 @@ final class Account: ObservableObject {
 
     // MARK: Plan (the server sets it from Polar's webhook; test mode switches it by hand)
 
+    /// Test mode only: a Pro pass that ends in `days` days, on this Mac only.
+    func testPass(days: Int) {
+        setPlan(.pro, billing: .pass)
+        serverEndsAt = Date().addingTimeInterval(Double(days) * 86_400)
+        serverRenewsAt = nil
+    }
+
     func setPlan(_ newPlan: Plan, billing newBilling: Billing? = nil) {
         if newPlan != .free && plan == .free { proSince = Date() }
         if newPlan == .free { proSince = nil }
         plan = newPlan
         if let newBilling { billing = newBilling }
+        else if billing == .pass { billing = .monthly; serverEndsAt = nil }
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         defaults.set(proSince, forKey: "account.proSince")

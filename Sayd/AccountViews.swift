@@ -603,6 +603,7 @@ struct PlanAccountPane: View {
     @State private var editingName = false
     @State private var paying: Account.Purchase?
     @State private var resuming = false
+    @State private var choosingPlan = false
     @State private var draftName = ""
     @State private var savingName = false
     @State private var nameError: String?
@@ -617,6 +618,7 @@ struct PlanAccountPane: View {
             } else {
                 freePlanCard
                 upgradeCard
+                passCard
                 foundingCard
             }
         }
@@ -884,6 +886,61 @@ struct PlanAccountPane: View {
         .buttonStyle(.pointer)
     }
 
+    /// Pro paid once, for people who'd rather not subscribe (Yves picked option B, 7 Nov 2026).
+    private var passCard: some View {
+        card {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    passIcon
+                    passText
+                    Spacer(minLength: 12)
+                    passButtons
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 14) { passIcon; passText }
+                    passButtons
+                }
+            }
+        }
+    }
+
+    private var passIcon: some View {
+        HugeIcon("hi-calendar", size: 20)
+            .foregroundStyle(Palette.accentText)
+            .frame(width: 40, height: 40)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft))
+    }
+
+    private var passText: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Rather not subscribe?").font(.geist(13, .semibold))
+            Text("Get Pro for 3 or 12 months, paid once. Nothing renews.")
+                .font(.geist(12.5))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var passButtons: some View {
+        HStack(spacing: 8) {
+            passButton(.pass3, "3 months, \(Pricing.pass3Price)")
+            passButton(.pass12, "12 months, \(Pricing.pass12Price)")
+        }
+    }
+
+    private func passButton(_ purchase: Account.Purchase, _ label: String, primary: Bool = false) -> some View {
+        Button {
+            pay(purchase)
+        } label: {
+            HStack(spacing: 6) {
+                if paying == purchase { Spinner(color: primary ? Palette.onAccent : Palette.muted) }
+                Text(label)
+            }
+        }
+        .buttonStyle(SmallPayButton(green: primary))
+        .disabled(paying != nil)
+    }
+
     private var foundingCard: some View {
         card {
             HStack(spacing: 14) {
@@ -924,7 +981,7 @@ struct PlanAccountPane: View {
                     ProBadge(large: true)
                     yourPlanTag
                     Spacer()
-                    if account.plan != .founder {
+                    if account.plan != .founder && !account.onPass {
                         Button {
                             Task {
                                 do { try await account.openBillingPortal() }
@@ -938,7 +995,9 @@ struct PlanAccountPane: View {
                 }
                 Text(proSubline).font(.geist(12)).foregroundStyle(Palette.muted).padding(.top, 4)
 
-                if account.plan != .founder, let ends = account.serverEndsAt {
+                if account.onPass, let ends = account.serverEndsAt {
+                    passNotice(ends)
+                } else if account.plan != .founder, let ends = account.serverEndsAt {
                     endingNotice(ends)
                 }
 
@@ -967,6 +1026,7 @@ struct PlanAccountPane: View {
 
     private var proSubline: String {
         if account.plan == .founder { return "Founding member · Pro for life" }
+        if account.onPass, let ends = account.serverEndsAt { return "Pro pass, paid once · Until \(ends.longDate)" }
         // What they actually pay: someone who joined before a price change keeps their price until moved.
         let paid = account.paidCents.map { "\(Pricing.dollars(cents: $0)) \(account.billing == .yearly ? "a year" : "a month")" }
         let price = paid ?? (account.billing == .yearly ? Pricing.yearlyText : Pricing.monthlyText)
@@ -1013,6 +1073,85 @@ struct PlanAccountPane: View {
         .padding(.top, 14)
     }
 
+    /// A running pass (Yves picked P1, 7 Nov 2026): days left, then more time or a plan that starts when the pass ends.
+    private func passNotice(_ ends: Date) -> some View {
+        let days = account.passDaysLeft
+        let total = max(Double(days), passLengthDays(ends))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(days == 1 ? "1 day left on your pass" : "\(days) days left on your pass").font(.geist(13, .semibold))
+                Spacer(minLength: 8)
+                Text("Ends \(ends.formatted(.dateTime.day().month(.abbreviated).year()))")
+                    .font(.geist(12.5))
+                    .foregroundStyle(Palette.muted)
+            }
+            WordTrack(fraction: total > 0 ? Double(days) / total : 0, color: Palette.accent)
+                .padding(.top, 10)
+            Text("Nothing renews. To keep Pro after it ends, add more time or start a plan. A plan's first payment waits until your pass ends.")
+                .font(.geist(12.5))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { passActions }
+                VStack(alignment: .leading, spacing: 8) { passActions }
+            }
+            .padding(.top, 12)
+            if choosingPlan {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        billingSwitch
+                        Text(billing == .monthly ? "\(Pricing.monthlyText) from \(ends.longDate)" : "\(Pricing.yearlyText) from \(ends.longDate)")
+                            .font(.geist(12.5))
+                            .foregroundStyle(Palette.muted)
+                            .contentTransition(.numericText())
+                    }
+                    Button {
+                        pay(billing == .yearly ? .yearly : .monthly)
+                    } label: {
+                        HStack(spacing: 6) {
+                            if paying == .monthly || paying == .yearly { Spinner(color: Palette.onAccent) }
+                            Text("Continue Pro from \(ends.formatted(.dateTime.day().month(.wide)))")
+                        }
+                    }
+                    .buttonStyle(BigButton(kind: .green))
+                    .disabled(paying != nil)
+                    Text("Nothing is charged until then, and you can cancel before.")
+                        .font(.geist(11.5))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.top, 14)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentSoft.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line))
+        .padding(.top, 14)
+        .animation(.snappy(duration: 0.25), value: choosingPlan)
+    }
+
+    @ViewBuilder private var passActions: some View {
+        passButton(.pass3, "Add 3 months, \(Pricing.pass3Price)", primary: true)
+        passButton(.pass12, "Add 12 months, \(Pricing.pass12Price)")
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { choosingPlan.toggle() }
+        } label: {
+            Text(choosingPlan ? "Close" : "Start a plan")
+        }
+        .buttonStyle(SecondaryButton())
+    }
+
+    /// How long the running pass is in total, in days, so the bar shows the share left (3 or 12 months, or more when stacked).
+    private func passLengthDays(_ ends: Date) -> Double {
+        let left = ends.timeIntervalSinceNow / 86_400
+        for months in [3, 6, 12, 15, 24] {
+            let length = Double(months) * 30.44
+            if left <= length { return length }
+        }
+        return left
+    }
+
     private var thanksCard: some View {
         card {
             HStack(spacing: 14) {
@@ -1033,6 +1172,24 @@ struct PlanAccountPane: View {
 
 }
 
+/// The pass buttons: the same size as SecondaryButton, green when it's the main action.
+private struct SmallPayButton: ButtonStyle {
+    var green = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.geist(13, .semibold))
+            .foregroundStyle(green ? Palette.onAccent : Palette.ink)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background {
+                if green { RoundedRectangle(cornerRadius: 10).fill(Palette.accent) }
+                else { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line) }
+            }
+            .contentShape(Rectangle())
+            .modifier(Springy(pressed: configuration.isPressed, lift: true))
+    }
+}
+
 /// Test mode controls, for development. Shown in Settings, Developer.
 struct AccountTestMode: View {
     @ObservedObject var account = Account.shared
@@ -1046,6 +1203,13 @@ struct AccountTestMode: View {
                                     (value: Account.Plan.founder, label: "Founding", icon: String?.none)],
                           selection: Binding(get: { account.plan }, set: { account.setPlan($0) }))
                     .fixedSize()
+            }
+            SettingRow(icon: "hi-calendar", title: "Pro pass",
+                       sub: account.onPass ? "On a test pass, \(account.passDaysLeft) days left." : "Try Plan and account while a pass is running.") {
+                HStack(spacing: 8) {
+                    Button("60 days left") { account.testPass(days: 60) }.buttonStyle(SecondaryButton())
+                    Button("5 days left") { account.testPass(days: 5) }.buttonStyle(SecondaryButton())
+                }
             }
             SettingRow(icon: "hi-cloud", title: "Cloud words this week",
                        sub: "\(account.cloudWords.grouped) used. Use them up to see the limit sheet and private mode.",
