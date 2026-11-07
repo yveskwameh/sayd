@@ -1145,8 +1145,9 @@ struct PlanAccountPane: View {
     /// How long the running pass is in total, in days, so the bar shows the share left (3 or 12 months, or more when stacked).
     private func passLengthDays(_ ends: Date) -> Double {
         let left = ends.timeIntervalSinceNow / 86_400
+        // 31 days a month, so a pass bought today (92 days for 3 months) still counts as a 3-month pass.
         for months in [3, 6, 12, 15, 24] {
-            let length = Double(months) * 30.44
+            let length = Double(months) * 31
             if left <= length { return length }
         }
         return left
