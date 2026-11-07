@@ -60,6 +60,6 @@ export const OFFER = {
   ],
   pro: `Pro is ${price.monthly} a month, or ${price.yearly} a year (${price.yearlyPerMonth} a month, ${price.yearlySavingPct}% off): unlimited cloud words, Polish and Structure styles, and AI summaries.`,
   founding: `Founding members pay ${price.founding} once and keep Pro. Only ${price.places} places.`,
-  guarantee: `${price.guarantee} on Pro and Founding. Not happy, get every cent back.`,
+  guarantee: `${price.guarantee} on Pro, Pro passes and Founding. Not happy, get every cent back.`,
   anchor: 'Wispr Flow Pro is $144 every year.',
 };

@@ -43,6 +43,8 @@ export const app = {
     { '@type': 'Offer', name: 'Pro, monthly', price: String(PRICING.proMonthly), priceCurrency: 'USD' },
     { '@type': 'Offer', name: 'Pro, yearly', price: String(PRICING.proYearly), priceCurrency: 'USD' },
     { '@type': 'Offer', name: 'Founding member', price: String(PRICING.foundingOnce), priceCurrency: 'USD' },
+    { '@type': 'Offer', name: 'Pro pass, 3 months', price: String(PRICING.pass3), priceCurrency: 'USD' },
+    { '@type': 'Offer', name: 'Pro pass, 12 months', price: String(PRICING.pass12), priceCurrency: 'USD' },
   ],
 };
 

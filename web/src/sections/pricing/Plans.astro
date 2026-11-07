@@ -3,6 +3,8 @@
 // a Monthly / Yearly switch, plan cards, then a full comparison below). Animation: the cards rise in, and switching
 // to yearly rolls Pro's price from $6 to $4.50 while "billed $54 a year" sets in. Every price comes from pricing.ts.
 import { price } from '../../data/pricing';
+// Pro passes (Yves picked C, 7 Nov 2026): two pass cards under the plans, for people who'd rather not subscribe.
+const passes = [{ m: 3, a: price.pass3, pm: price.pass3PerMonth }, { m: 12, a: price.pass12, pm: price.pass12PerMonth }];
 const shield = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4 5v4.5c0 3.7 2.6 6.6 6 8 3.4-1.4 6-4.3 6-8V5l-6-2.5Z"/><path d="m7.3 10 1.9 1.9 3.6-3.8"/></svg>';
 const plans = [
   {
@@ -62,7 +64,19 @@ const plans = [
       ))}
     </div>
 
-    <p class="guarantee"><span set:html={shield} />{price.guarantee} on Pro and Founding. Payments are handled by our secure online reseller.</p>
+    <div class="pass-row">
+        <p class="pr-head"><b>Rather not subscribe?</b> Pay once for a set time. Nothing renews.</p>
+        <div class="pass-cards">
+          {passes.map((x, k) => (
+            <article class="pcard" style={`--k:${k + 3}`}>
+              <div><h2>Pro for {x.m} months</h2><p class="blurb">Everything in Pro. {x.pm} a month, paid once.</p></div>
+              <div class="pc-right"><span class="amt sm">{x.a}</span><a class="go go-founding sm" href="/download">Get {x.m} months</a></div>
+            </article>
+          ))}
+        </div>
+      </div>
+
+    <p class="guarantee"><span set:html={shield} />{price.guarantee} on Pro, Pro passes and Founding. Payments are handled by our secure online reseller.</p>
   </div>
 </section>
 
@@ -115,18 +129,33 @@ const plans = [
   li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
   li i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--accent-soft); position: relative; }
   li i::after { content: ''; position: absolute; left: 6px; top: 4px; width: 4px; height: 7px; border: solid var(--accent-text); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+  .on .pass-row { animation: rise .7s var(--ease) both; animation-delay: 330ms; }
+  /* Pro passes: two cards under the plans */
+  .pass-row { margin-top: 28px; opacity: 0; transform: translateY(18px); }
+  .pr-head { margin: 0 0 14px; text-align: center; font-size: 15px; color: var(--muted); }
+  .pr-head b { color: var(--ink); font-weight: 600; }
+  .pass-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pcard { display: flex; align-items: center; justify-content: space-between; gap: 18px; border-radius: 24px; padding: 22px 26px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .pcard .blurb { margin-top: 6px; }
+  .pc-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
+  .amt.sm { font-size: 40px; }
+  .go.sm { height: 40px; margin: 0; padding: 0 18px; font-size: 14px; }
   .guarantee { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 28px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
   .guarantee :global(svg) { color: var(--accent-text); flex: none; }
 
   @media (max-width: 960px) {
     .cards { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
+    .pass-cards { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
   }
   @media (max-width: 420px) {
     .bill button { padding: 0 12px; }
+    .pcard { padding: 20px; }
+    .pcard { flex-direction: column; align-items: flex-start; }
+    .pc-right { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
     .card { padding: 22px 20px; }
     .guarantee { align-items: flex-start; text-align: left; }
   }
-  @media (prefers-reduced-motion: reduce) { .card { opacity: 1; transform: none; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .card, .pass-row { opacity: 1; transform: none; animation: none !important; } }
 </style>
 
 <script>
@@ -136,9 +165,10 @@ const plans = [
     const amt = root.querySelector<HTMLElement>('[data-pro]')!;
     const sub = root.querySelector<HTMLElement>('[data-pro-sub]')!;
     const btns = [...root.querySelectorAll<HTMLButtonElement>('[data-bill]')];
-    const set = (yearly: boolean) => {
+    const set = (mode: string) => {
+      const yearly = mode === 'yearly';
       root.classList.toggle('yearly', yearly);
-      btns.forEach((b) => b.setAttribute('aria-checked', String((b.dataset.bill === 'yearly') === yearly)));
+      btns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.bill === mode)));
       amt.classList.remove('in'); amt.classList.add('out');
       setTimeout(() => {
         amt.textContent = yearly ? price.yearlyPerMonth : price.monthly;
@@ -147,6 +177,6 @@ const plans = [
         sub.classList.remove('set'); void sub.offsetWidth; sub.classList.add('set');
       }, 220);
     };
-    btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.bill === 'yearly')));
+    btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.bill!)));
   });
 </script>
