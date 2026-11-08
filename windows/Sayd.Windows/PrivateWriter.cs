@@ -30,6 +30,11 @@ internal static class PrivateWriter
     public static bool IsReady => Status == State.Ready;
     /// What the model wrote last, before any clean-up (for the build check and the crash file).
     public static string LastRaw { get; private set; } = "";
+    /// Timings of the last polish, for the build check: loading, reading the prompt (until the first word), writing.
+    public static string LastTimings { get; private set; } = "";
+    /// How long reading the instructions and the dictation may take before the first word. The build check raises it
+    /// to measure how slow a machine really is.
+    public static TimeSpan FirstWordLimit { get; set; } = TimeSpan.FromSeconds(30);
 
     /// Download progress or a state change. Raised on any thread.
     public static event Action? Changed;
@@ -100,14 +105,19 @@ internal static class PrivateWriter
         await one.WaitAsync();
         try
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double loaded = 0;
             if (weights == null)
             {
                 // Loading takes a few seconds the first time and doesn't count toward the time limit.
                 // Threads: leave one core for the app you're typing into. Context: instructions plus a long dictation.
                 parameters = new ModelParams(ModelPath) { ContextSize = 4096, GpuLayerCount = 0, Threads = Math.Max(1, Environment.ProcessorCount - 1) };
                 weights = await LLamaWeights.LoadFromFileAsync(parameters);
+                loaded = clock.Elapsed.TotalSeconds;
             }
-            using var cancel = new CancellationTokenSource(timeout);
+            // Two limits: reading the prompt until the first word (slow on the processor, longer prompt = longer wait),
+            // then writing the answer.
+            using var cancel = new CancellationTokenSource(FirstWordLimit);
             var executor = new StatelessExecutor(weights, parameters!);
             var settings = new InferenceParams
             {
@@ -116,8 +126,26 @@ internal static class PrivateWriter
                 SamplingPipeline = new DefaultSamplingPipeline { Temperature = 0 },
             };
             var output = new StringBuilder();
-            await foreach (var piece in executor.InferAsync(Chat(instructions, prompt), settings, cancel.Token)) output.Append(piece);
+            var started = clock.Elapsed.TotalSeconds;
+            double first = -1;
+            int pieces = 0;
+            try
+            {
+                await foreach (var piece in executor.InferAsync(Chat(instructions, prompt), settings, cancel.Token))
+                {
+                    if (first < 0) { first = clock.Elapsed.TotalSeconds - started; cancel.CancelAfter(timeout); }
+                    pieces++;
+                    output.Append(piece);
+                }
+            }
+            catch (OperationCanceledException) { }
+            var writing = first < 0 ? 0 : clock.Elapsed.TotalSeconds - started - first;
             LastRaw = output.ToString();
+            LastTimings = $"{Environment.ProcessorCount} threads, load {loaded:0.0} s, prompt about {(Chat(instructions, prompt).Length / 4)} tokens, "
+                        + (first < 0 ? $"no first word within {FirstWordLimit.TotalSeconds:0} s"
+                                     : $"first word after {first:0.0} s, {pieces} pieces in {writing:0.0} s ({(writing > 0 ? pieces / writing : 0):0.0} a second)");
+            // Out of time: never paste half an answer, Writer falls back to Instant.
+            if (cancel.IsCancellationRequested) throw new TimeoutException("Private writing took too long: " + LastTimings);
             return Clean(LastRaw);
         }
         finally

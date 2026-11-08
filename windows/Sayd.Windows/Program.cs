@@ -44,6 +44,8 @@ public static class Program
         try
         {
             const string said = "abeg tell the team say the launch go shift to Monday, we still dey wait for legal";
+            // Measure how slow this machine really is: up to 3 minutes for the first word.
+            PrivateWriter.FirstWordLimit = TimeSpan.FromMinutes(3);
             var text = System.Threading.Tasks.Task.Run(() =>
                 Writer.Rewrite(said, "pidgin", StyleTuning.Standard("pidgin"), onDevice: true)).GetAwaiter().GetResult();
             // The same text back means the model's answer was dropped (empty, or far too long): that's a failure too.
@@ -53,6 +55,7 @@ public static class Program
         }
         catch (Exception e) { line = $"failed after {watch.Elapsed.TotalSeconds:0.0} s: {e.GetType().Name}: {e.Message}"; }
         var raw = PrivateWriter.LastRaw.Replace("\r", "").Replace("\n", " \u23CE ");
+        line += $"\ntimings: {PrivateWriter.LastTimings}";
         line += $"\nraw ({PrivateWriter.LastRaw.Length} characters): {(raw.Length > 1500 ? raw[..1500] + "..." : raw)}";
         try { System.IO.File.WriteAllText(output, line); } catch { }
     }
