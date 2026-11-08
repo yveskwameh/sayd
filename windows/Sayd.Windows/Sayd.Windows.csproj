@@ -49,6 +49,10 @@
     <!-- Private mode: Whisper on this PC (whisper.cpp). The runtime package carries the native library for x64 and ARM64. -->
     <PackageReference Include="Whisper.net" Version="1.*" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.*" />
+    <!-- Private writing: Qwen on this PC through llama.cpp, processor only (PrivateWriter.cs). 0.27 added Qwen3.5 and
+         Windows on Arm; the backend version must match LLamaSharp's. -->
+    <PackageReference Include="LLamaSharp" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />

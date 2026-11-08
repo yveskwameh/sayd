@@ -47,6 +47,12 @@
         <uap5:Extension Category="windows.startupTask">
           <uap5:StartupTask TaskId="SaydStartup" Enabled="false" DisplayName="Sayd" />
         </uap5:Extension>
+        <!-- sayd:// links: the checkout's Back to Sayd and the email buttons bring Sayd forward (Links.cs). -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="sayd">
+            <uap:DisplayName>Sayd</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

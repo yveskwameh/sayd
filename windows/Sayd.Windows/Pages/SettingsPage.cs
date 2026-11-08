@@ -40,8 +40,8 @@ internal sealed class SettingsPage : UserControl
         this.overlay = overlay;
         this.pane = pane ?? "general";
         Content = root;
-        Loaded += (_, _) => { Build(); Account.Changed += AccountChanged; PrivateSpeech.Changed += SpeechChanged; };
-        Unloaded += (_, _) => { Account.Changed -= AccountChanged; PrivateSpeech.Changed -= SpeechChanged; };
+        Loaded += (_, _) => { Build(); Account.Changed += AccountChanged; PrivateSpeech.Changed += SpeechChanged; PrivateWriter.Changed += SpeechChanged; };
+        Unloaded += (_, _) => { Account.Changed -= AccountChanged; PrivateSpeech.Changed -= SpeechChanged; PrivateWriter.Changed -= SpeechChanged; };
         Ui.RebuildOnTheme(this, Build);
     }
 
@@ -311,8 +311,8 @@ internal sealed class SettingsPage : UserControl
                          i => { s.WritingMode = modes[i]; Save(); ShowPane(false); }) { HorizontalAlignment = HorizontalAlignment.Left },
             Ui.Text(Writer.Summary(s.WritingMode), 12, "regular", Br("Muted"), wrap: true));
         if (!Account.Allows(s.WritingMode)) defaultBody.Children.Add(ProNote(s.WritingMode));
-        else if (Writer.UsesAI(s.WritingMode) && !s.CloudEnabled)
-            defaultBody.Children.Add(Ui.Text("Private writes with Instant on Windows for now. Choose Fast in AI and privacy to use this style.", 12, "regular", Br("WarnText"), wrap: true));
+        else if (Writer.UsesAI(s.WritingMode) && !s.CloudEnabled && !PrivateWriter.IsReady)
+            defaultBody.Children.Add(Ui.Text($"Private writes with Instant until the writing model is on this PC. Download it ({PrivateWriter.DownloadSize}) in AI and privacy, or choose Fast there.", 12, "regular", Br("WarnText"), wrap: true));
         defaultBody.Padding = new Thickness(16);
         col.Children.Add(Group(this, "Default style", defaultBody));
 
@@ -520,7 +520,7 @@ internal sealed class SettingsPage : UserControl
             result.Children.Clear();
             try
             {
-                var text = await Writer.Rewrite(TextCleaner.Clean(sample.Text), editing, tuning);
+                var text = await Writer.Rewrite(TextCleaner.Clean(sample.Text), editing, tuning, onDevice: !Settings.Current.CloudEnabled && PrivateWriter.IsReady);
                 var box = new Border { Padding = new Thickness(14), CornerRadius = new CornerRadius(12), Background = Ui.Alpha("AccentSoft", this, 0.5),
                                        Child = new TextBlock { Text = text, FontFamily = Ui.Font("Geist"), FontSize = 15, LineHeight = 22, TextWrapping = TextWrapping.Wrap, Foreground = Br("Ink"), IsTextSelectionEnabled = true } };
                 result.Children.Add(new TextBlock { Style = Ui.Style("SectionLabel"), Text = $"{Writer.Title(editing).ToUpperInvariant()} WRITES" });
@@ -580,6 +580,23 @@ internal sealed class SettingsPage : UserControl
             bar.Margin = new Thickness(16, 0, 16, 14);
             modelRows.Add(bar);
         }
+        // On this PC: the private writing model (Polish, Structure and Pidgin to English without the cloud).
+        var writing = PrivateWriter.Status;
+        UIElement writeAction = writing switch
+        {
+            PrivateWriter.State.Ready => Secondary("Remove", () => { PrivateWriter.Remove(); ShowPane(false); }),
+            PrivateWriter.State.Downloading => Secondary("Cancel", PrivateWriter.CancelDownload),
+            _ => Primary("Download", () => _ = PrivateWriter.Download()),
+        };
+        // The speech row now always has a line under it, because the writing row follows.
+        modelRows[0] = Row(this, "hi-download", "Private speech model", PrivateSpeech.StatusLine, action, divider: true);
+        modelRows.Add(Row(this, "hi-sparkles", "Private writing model", PrivateWriter.StatusLine, writeAction, divider: writing == PrivateWriter.State.Downloading));
+        if (writing == PrivateWriter.State.Downloading)
+        {
+            var wbar = Widgets.Bar(PrivateWriter.Progress, this, height: 6);
+            wbar.Margin = new Thickness(16, 0, 16, 14);
+            modelRows.Add(wbar);
+        }
         col.Children.Add(Group(this, "On this PC", modelRows.ToArray()));
 
         int[] keep = { 0, 30, 365, -1 };
@@ -621,7 +638,7 @@ internal sealed class SettingsPage : UserControl
         var s = Settings.Current;
         bool on = s.CloudEnabled == cloud;
         string status = cloud ? (SaydApi.Token != null ? "Fastest models, about a second" : "Not connected on this PC yet")
-                              : "Writes with Instant on Windows for now";
+                              : (PrivateWriter.IsReady ? "On this PC, a few seconds" : "Download the writing model below");
         var top = new Grid();
         top.Children.Add(new Border
         {

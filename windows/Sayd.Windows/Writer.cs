@@ -117,8 +117,9 @@ internal static class Writer
         return "\nThe speaker uses these names and words. When a word in the text sounds like one of them and the context fits, use this exact spelling: " + string.Join("; ", items) + ".";
     }
 
-    /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout.
-    public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null)
+    /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout,
+    /// or with Qwen on this PC (PrivateWriter) when onDevice is true: Private mode, or Free with the week's cloud words used up.
+    public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null, bool onDevice = false)
     {
         // Your own style settings are part of Pro.
         tuning ??= Account.IsPro ? StyleTuning.Load(mode) : StyleTuning.Standard(mode);
@@ -126,8 +127,21 @@ internal static class Writer
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words > 1200) throw new InvalidOperationException("Too long to polish");
         string prompt = TaskReminder(mode) + tuning.PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
-        var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
-        var result = await SaydApi.Chat(Instructions(mode), prompt, words * 2 + 150, timeout);
+        string result;
+        if (onDevice)
+        {
+            // The processor is slower than the cloud, so it gets more time (the Mac gives its bigger Qwen more time too).
+            var local = TimeSpan.FromSeconds(Math.Min(45.0, 12.0 + words * 0.12));
+            result = await PrivateWriter.Respond(Instructions(mode), prompt, words * 2 + 150, local);
+            // A small model sometimes answers the text instead of rewriting it: keep what was said when the result
+            // is far longer than the dictation or empty.
+            if (result.Length > text.Length * 3 + 200) result = "";
+        }
+        else
+        {
+            var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
+            result = await SaydApi.Chat(Instructions(mode), prompt, words * 2 + 150, timeout);
+        }
         result = result.Trim();
         return result.Length == 0 ? text : tuning.Finish(result);
     }

@@ -55,6 +55,11 @@ public partial class App : Application
     {
         CloseOldCopy();
         queue = DispatcherQueue.GetForCurrentThread();
+        // sayd:// links from the checkout and the email buttons (Links.cs).
+        Links.Listen(link => queue.TryEnqueue(() => HandleLink(link)));
+#if !SAYD_STORE
+        Links.RegisterScheme();
+#endif
         // Sayd keeps running from the tray when its window closes, like the menu bar app on the Mac.
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         Ducker.End(); // in case Sayd quit while the music was lowered
@@ -85,7 +90,17 @@ public partial class App : Application
 
         // Started by Windows at sign-in: stay in the tray unless "Open this window when Sayd starts" is on.
         bool background = Environment.GetCommandLineArgs().Any(a => a == "--background") || StartedAtLogin();
-        if (!background || Settings.Current.OpenWindowAtLaunch) OpenWindow();
+        if (Links.Pending is string link) HandleLink(link);
+        else if (!background || Settings.Current.OpenWindowAtLaunch) OpenWindow();
+    }
+
+    /// A sayd:// link: sayd://upgraded (the checkout's Back to Sayd) brings Sayd forward and re-checks the plan until the
+    /// payment shows; sayd://open (every email button) brings it forward and refreshes the account.
+    public void HandleLink(string link)
+    {
+        BringToFront();
+        if (link.Contains("upgraded", StringComparison.OrdinalIgnoreCase)) Account.RefreshAfterPayment();
+        else _ = Account.Refresh();
     }
 
     /// light, dark or system, for every Sayd window (Settings, Appearance).
@@ -595,14 +610,20 @@ public partial class App : Application
             else raw = await SaydApi.Transcribe(wav);
             if (raw.Length == 0) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
 
-            // Instant: Sayd's own cleanup rules. AI styles: the cloud writer (Fast), unless you chose Private.
+            // Instant: Sayd's own cleanup rules. AI styles: the cloud writer (Fast), or Qwen on this PC when you chose
+            // Private or the week's cloud words are used up (and the writing model is downloaded); otherwise Instant.
             var text = TextCleaner.Clean(raw);
             string? engine = null;
-            if (Writer.UsesAI(style) && Settings.Current.CloudEnabled && Account.CanUseCloud)
+            bool cloudWriter = Settings.Current.CloudEnabled && Account.CanUseCloud;
+            if (Writer.UsesAI(style) && (cloudWriter || PrivateWriter.IsReady))
             {
                 Polishing = true;
                 Changed?.Invoke();
-                try { text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style))); engine = "Sayd cloud"; }
+                try
+                {
+                    text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style, onDevice: !cloudWriter)));
+                    engine = cloudWriter ? "Sayd cloud" : "This PC";
+                }
                 catch (Exception e) { Log(e); style = "instant"; } // the Mac pastes the instant version when the AI fails
             }
             else style = "instant";

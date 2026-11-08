@@ -97,6 +97,64 @@ jobs:
           if (-not $pri) { Write-Error "Sayd.pri is missing from the build, so the app would crash at start."; exit 1 }
           Write-Host "Found $pri"
 
+      # Memory targets (Windows plan, round 3): under 50 MB with only the tray icon, under 150 MB with the window open,
+      # measured as private memory (Task Manager's Memory column). GitHub's Windows machine starts the built app twice and
+      # writes both numbers to the run's summary page. It reports, it never fails the build.
+      - name: Measure memory (tray only, and with the window open)
+        if: matrix.arch == 'x64'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "out/Sayd-x64/Sayd.exe").Path
+          $lines = @("### Memory, Sayd $env:VERSION (x64, 30 seconds after start)", "", "| Started | Private memory | Working set | Target |", "|---|---|---|---|")
+          foreach ($run in @(@{ Label = "Tray only (--background)"; Args = @("--background"); Target = 50 }, @{ Label = "Window open"; Args = @(); Target = 150 })) {
+            $p = if ($run.Args.Count) { Start-Process -FilePath $exe -ArgumentList $run.Args -PassThru } else { Start-Process -FilePath $exe -PassThru }
+            Start-Sleep -Seconds 30
+            $p.Refresh()
+            if ($p.HasExited) {
+              $lines += "| $($run.Label) | closed at start (exit $($p.ExitCode)) | | $($run.Target) MB |"
+            } else {
+              $private = [math]::Round($p.PrivateMemorySize64 / 1MB)
+              $set = [math]::Round($p.WorkingSet64 / 1MB)
+              $verdict = if ($private -le $run.Target) { "under $($run.Target) MB" } else { "over $($run.Target) MB" }
+              $lines += "| $($run.Label) | $private MB | $set MB | $verdict |"
+              Stop-Process -Id $p.Id -Force
+            }
+            Get-Process -Name Sayd -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+          }
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $crash = Join-Path $env:LOCALAPPDATA "Sayd\last-crash.txt"
+          if (Test-Path $crash) { Write-Host "last-crash.txt:"; Get-Content $crash | Select-Object -Last 40 }
+
+      # Private writing (PrivateWriter.cs): the real Qwen model on this machine's processor rewrites one Pidgin sentence,
+      # with no window, and the result goes to the run's summary. The 1.3 GB model is kept in GitHub's cache between runs.
+      - name: Cache the private writing model
+        if: matrix.arch == 'x64'
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/Sayd/models/Qwen3.5-2B-Q4_K_M.gguf
+          key: sayd-qwen35-2b-q4km
+
+      - name: Check private writing on this PC
+        if: matrix.arch == 'x64'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $models = Join-Path $env:LOCALAPPDATA "Sayd\models"
+          New-Item -ItemType Directory -Force $models | Out-Null
+          $model = Join-Path $models "Qwen3.5-2B-Q4_K_M.gguf"
+          if (-not (Test-Path $model)) { curl.exe -sSL -o $model "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf" }
+          $out = Join-Path $pwd "private-writing.txt"
+          $p = Start-Process -FilePath (Resolve-Path "out/Sayd-x64/Sayd.exe").Path -ArgumentList @("--check-private-writing", $out) -PassThru
+          if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; "failed: no answer after 4 minutes" | Out-File $out }
+          $result = if (Test-Path $out) { Get-Content $out -Raw } else { "failed: Sayd closed without a result (exit $($p.ExitCode))" }
+          Write-Host $result
+          @("### Private writing on this PC (Qwen3.5 2B, processor only)", "", "Said: abeg tell the team say the launch go shift to Monday, we still dey wait for legal", "", "Result: $result") |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($result -notlike "ok*") { exit 1 }
+
       - name: Install the packaging tool (vpk, same version as the Velopack package in the app)
         shell: pwsh
         run: dotnet tool install -g vpk --version 1.2.161
