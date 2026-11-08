@@ -28,6 +28,8 @@ internal sealed class Settings
     /// Where the pill appears: bottom, top or cursor.
     public string PillSpot { get; set; } = "bottom";
     public bool ShowPill { get; set; } = true;
+    /// Anonymous crash reports to Sentry (CrashReports.cs). On by default, like the Mac.
+    public bool ShareCrashReports { get; set; } = true;
     public bool WeeklyRecap { get; set; } = true;
     public string RecapHiddenWeek { get; set; } = "";
     /// While you talk: lower, mute, pause or nothing. Only when using speakers (headphones barely reach the mic).

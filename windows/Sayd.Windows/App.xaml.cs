@@ -35,9 +35,11 @@ public partial class App : Application
         InitializeComponent();
         // Test builds: any crash is written to the shared project folder (Z:\windows\last-crash.txt), so it can be read from the Mac.
         // A mistake in drawing something is written down and Sayd keeps running, instead of closing on you mid-dictation.
-        UnhandledException += (_, e) => { Log(e.Exception); e.Handled = true; };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
-        TaskScheduler.UnobservedTaskException += (_, e) => Log(e.Exception);
+        // Real crashes also go to Sayd as anonymous crash reports while that switch is on (CrashReports.cs).
+        UnhandledException += (_, e) => { Log(e.Exception); CrashReports.Capture(e.Exception); e.Handled = true; };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log(e.ExceptionObject as Exception); CrashReports.Capture(e.ExceptionObject as Exception); };
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log(e.Exception); CrashReports.Capture(e.Exception); };
+        CrashReports.Update();
     }
 
     public static void Log(Exception? e)

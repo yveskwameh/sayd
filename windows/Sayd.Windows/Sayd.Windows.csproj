@@ -32,6 +32,7 @@
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.*" />
     <!-- Updates: Setup.exe, background downloads of only what changed, install on restart. Keep in step with vpk in the workflow. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Sentry" Version="6.12.1" />
     <!-- Private mode: Whisper on this PC (whisper.cpp). The runtime package carries the native library for x64 and ARM64. -->
     <PackageReference Include="Whisper.net" Version="1.*" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.*" />

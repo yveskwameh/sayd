@@ -592,6 +592,9 @@ internal sealed class SettingsPage : UserControl
             Row(this, "hi-history", "Keep history for", "Stored only on this PC",
                 Segmented(new[] { "Off", "30 days", "1 year", "Always" }, Array.IndexOf(keep, s.HistoryKeepDays), i => SetKeep(keep[i]))),
             Row(this, "hi-trash", "Clear history", $"{count} dictations on this PC", clear, divider: false)));
+        col.Children.Add(Group(this, "Helping Sayd get better",
+            Row(this, "hi-alert", "Share anonymous crash reports", "If Sayd crashes, where in Sayd's code it happened is sent to us. Nothing about you, your PC or your words.",
+                Switch(s.ShareCrashReports, v => { s.ShareCrashReports = v; Save(); CrashReports.Update(); }), divider: false)));
 
         var privacy = new Grid { ColumnSpacing = 8, Margin = new Thickness(4, 0, 0, 0) };
         privacy.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
