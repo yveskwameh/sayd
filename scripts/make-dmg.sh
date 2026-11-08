@@ -14,8 +14,9 @@
 #
 # Crash report symbols: if the Sentry token is saved in your Keychain, this also sends the
 # app's symbol files (dSYMs) to Sentry, so crashes show real function names and lines.
-# Save the token once with (it asks you to paste it, nothing shows on screen):
-#   security add-generic-password -a "$USER" -s sayd-sentry-token -w
+# Copy the token from Sentry, then save it once with (reads the clipboard, then clears it;
+# don't type or paste it at a hidden prompt, which stops at 128 characters and cuts the token):
+#   security add-generic-password -U -a "$USER" -s sayd-sentry-token -w "$(pbpaste)"; pbcopy < /dev/null
 # And install the uploader once with:
 #   brew install getsentry/tools/sentry-cli
 # SKIP_SYMBOLS=1 skips this step.
