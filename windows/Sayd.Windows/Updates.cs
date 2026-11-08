@@ -56,6 +56,11 @@ internal static class Updates
     public static void Start(DispatcherQueue q)
     {
         queue = q;
+#if SAYD_STORE
+        // The Microsoft Store build: the Store installs updates itself, so Sayd doesn't check.
+        Set(State.NotInstalled);
+        return;
+#endif
         try { manager = new UpdateManager(Feed); }
         catch (Exception e) { App.Log(e); }
         timer = q.CreateTimer();
@@ -118,7 +123,11 @@ internal static class Updates
         State.Ready => $"Sayd {NewVersion} is ready. Restart to update",
         State.UpToDate => "Sayd is up to date",
         State.Failed => "Couldn't check for updates. Try again later",
+#if SAYD_STORE
+        State.NotInstalled => "Sayd updates through the Microsoft Store",
+#else
         State.NotInstalled => "Updates work in the installed app (from Setup.exe)",
+#endif
         _ => "Sayd checks for updates by itself",
     };
 

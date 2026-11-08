@@ -8,6 +8,10 @@
 # and install it when they restart. Tick "Important" to show it more clearly; fill in "Minimum" only when older
 # versions must stop dictating (a broken build, or a server change they can't handle).
 #
+# Microsoft Store: Run workflow with "Store" ticked also builds the Store package for each PC type (Sayd-Store-x64 and
+# Sayd-Store-arm64 under the run's Artifacts, each a .msixupload). Upload both in Partner Center (Sayd, Packages) in one
+# submission; the Store signs them and updates Store installs itself. Independent of "Publish".
+#
 # Publishing needs three repository secrets for Cloudflare R2 (bucket sayd-downloads, served at download.getsayd.xyz):
 # R2_ENDPOINT (https://<account id>.r2.cloudflarestorage.com), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
 name: Windows app
@@ -36,6 +40,10 @@ on:
         description: "Oldest version that may still dictate, like 0.3.20 (leave empty almost always)"
         type: string
         default: ""
+      store:
+        description: "Also build the Microsoft Store package (.msixupload) to upload in Partner Center"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,6 +59,7 @@ jobs:
       VERSION: 0.3.${{ github.run_number }}
       CHANNEL: win-${{ matrix.arch }}
       PUBLISH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true' }}
+      STORE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.store == 'true' }}
       BUCKET: sayd-downloads
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -187,3 +196,32 @@ jobs:
           path: upload/Sayd-Portable-${{ matrix.arch }}.zip
           retention-days: 30
           if-no-files-found: warn
+
+      # Microsoft Store package: the same app built as MSIX (SaydStore=true in the project), unsigned, because the Store
+      # signs it. The version is 0.3.<build>.0 (the Store needs the last part to be 0).
+      - uses: microsoft/setup-msbuild@v2
+        if: env.STORE == 'true'
+
+      - name: Build the Microsoft Store package
+        if: env.STORE == 'true'
+        shell: pwsh
+        run: |
+          $manifest = "windows/Sayd.Windows/Package.appxmanifest"
+          (Get-Content $manifest -Raw) -replace 'Version="0\.3\.0\.0"', "Version=`"$env:VERSION.0`"" | Set-Content $manifest -Encoding utf8
+          Select-String -Path $manifest -Pattern 'Version="'
+          msbuild windows/Sayd.Windows/Sayd.Windows.csproj /restore /t:Build /m `
+            /p:Configuration=Release /p:Platform=${{ matrix.arch }} /p:RuntimeIdentifier=win-${{ matrix.arch }} `
+            /p:SaydStore=true /p:Version=$env:VERSION /p:AppxPackageDir="$pwd/store/"
+          $files = Get-ChildItem store -Recurse -Include *.msixupload, *.msix
+          if (-not $files) { Write-Error "No Store package was made."; exit 1 }
+          $files | Format-Table FullName, Length
+          New-Item -ItemType Directory -Force store-upload | Out-Null
+          $files | Where-Object Extension -eq ".msixupload" | Copy-Item -Destination "store-upload/Sayd-Store-${{ matrix.arch }}-$env:VERSION.msixupload"
+
+      - uses: actions/upload-artifact@v4
+        if: env.STORE == 'true'
+        with:
+          name: Sayd-Store-${{ matrix.arch }}
+          path: store-upload/*.msixupload
+          retention-days: 30
+          if-no-files-found: error

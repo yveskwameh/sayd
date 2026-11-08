@@ -10,7 +10,8 @@
     <Platforms>ARM64;x64</Platforms>
     <RuntimeIdentifiers>win-arm64;win-x64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
-    <!-- Unpackaged while we build; the Store's MSIX package comes later. -->
+    <!-- The website's Setup.exe build is unpackaged. The Microsoft Store build (-p:SaydStore=true) is an MSIX package
+         described by Package.appxmanifest; see the Store build group below. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <!-- Makes Sayd.pri (the compiled index of the app's screens) in command-line builds too, like GitHub's.
@@ -24,6 +25,18 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <!-- Microsoft Store build: an MSIX package the Store signs and updates. No Velopack at start, open at login through the
+       package's StartupTask, updates through the Store (SAYD_STORE in the code). Built by the workflow's Store step. -->
+  <PropertyGroup Condition="'$(SaydStore)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <DefineConstants>$(DefineConstants);SAYD_STORE</DefineConstants>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <UapAppxPackageBuildMode>StoreUpload</UapAppxPackageBuildMode>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.*" />
@@ -43,5 +56,6 @@
     <Content Include="Assets\Icons\*.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Sites\*.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Brand\*.svg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Store\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

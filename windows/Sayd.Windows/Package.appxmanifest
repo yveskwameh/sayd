@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package (MSIX). Used only by the Store build (msbuild -p:SaydStore=true); the website's Setup.exe
+  build ignores this file. Identity values come from Partner Center (Sayd, Store ID 9N8JV882W7RB, reserved 8 Nov 2026);
+  they must match exactly or the Store refuses the upload. The workflow sets Version to 0.3.<build>.0.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop rescap">
+
+  <Identity
+    Name="YvesKwameh.Sayd"
+    Publisher="CN=00C05169-F08D-417F-B974-C9E1C1CCBD31"
+    Version="0.3.0.0" />
+
+  <Properties>
+    <DisplayName>Sayd</DisplayName>
+    <PublisherDisplayName>Yves Kwameh</PublisherDisplayName>
+    <Logo>Assets\Store\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Sayd" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="Sayd"
+        Description="AI dictation for Windows. Hold your talk key, speak, and Sayd types the words you meant."
+        BackgroundColor="#13301F"
+        Square150x150Logo="Assets\Store\Square150x150Logo.png"
+        Square44x44Logo="Assets\Store\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Store\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\Store\SplashScreen.png" BackgroundColor="#13301F" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Open at login (Settings, General): Sayd starts quietly in the tray. Off until the person turns it on. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="SaydStartup" Enabled="false" DisplayName="Sayd" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <Capability Name="internetClient" />
+    <!-- The loopback address Google sign-in returns to. -->
+    <Capability Name="privateNetworkClientServer" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

@@ -13,10 +13,13 @@ public static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+#if !SAYD_STORE
+        // The Microsoft Store build installs and updates through the Store, so it has no Velopack.
         VelopackApp.Build()
             // Uninstalling also removes "Open at login", so Windows doesn't try to start a Sayd that's gone.
             .OnBeforeUninstallFastCallback(_ => App.LaunchAtLogin = false)
             .Run();
+#endif
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(p =>

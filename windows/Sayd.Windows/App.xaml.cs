@@ -84,7 +84,7 @@ public partial class App : Application
         _ = Account.Refresh();
 
         // Started by Windows at sign-in: stay in the tray unless "Open this window when Sayd starts" is on.
-        bool background = Environment.GetCommandLineArgs().Any(a => a == "--background");
+        bool background = Environment.GetCommandLineArgs().Any(a => a == "--background") || StartedAtLogin();
         if (!background || Settings.Current.OpenWindowAtLaunch) OpenWindow();
     }
 
@@ -98,6 +98,37 @@ public partial class App : Application
         Settings.Current.Save();
         ThemeChanged?.Invoke();
     }
+
+#if SAYD_STORE
+    /// Open at login in the Microsoft Store build: the package's StartupTask (Package.appxmanifest, TaskId SaydStartup),
+    /// because a Store app's own registry writes don't reach Windows' Run list.
+    public static bool LaunchAtLogin
+    {
+        get
+        {
+            try { return Windows.ApplicationModel.StartupTask.GetAsync("SaydStartup").AsTask().GetAwaiter().GetResult().State is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy; }
+            catch { return false; }
+        }
+        set
+        {
+            try
+            {
+                var task = Windows.ApplicationModel.StartupTask.GetAsync("SaydStartup").AsTask().GetAwaiter().GetResult();
+                if (value) task.RequestEnableAsync().AsTask().GetAwaiter().GetResult();
+                else task.Disable();
+            }
+            catch (Exception e) { Log(e); }
+        }
+    }
+
+    /// True when Windows started the Store build at sign-in (its StartupTask passes no --background).
+    private static bool StartedAtLogin()
+    {
+        try { return Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask; }
+        catch { return false; }
+    }
+#else
+    private static bool StartedAtLogin() => false;
 
     /// Open at login: Windows starts Sayd quietly when you sign in (HKCU Run).
     public static bool LaunchAtLogin
@@ -118,6 +149,7 @@ public partial class App : Application
             catch (Exception e) { Log(e); }
         }
     }
+#endif
 
     // MARK: Pages, sheets and celebrations in the window
 
