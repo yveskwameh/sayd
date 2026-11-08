@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AudioDucker.shared.recoverAfterCrash()
         Telemetry.shared.start()
         state.start()
+        Updates.shared.start()
         watchWindows()
         DockIcon.update()
         Task { await Account.shared.refresh() }
@@ -162,6 +163,7 @@ struct MenuBarLabel: View {
 /// The menu bar panel: status and today's goal, style switcher, the last dictation, and shortcuts into the app.
 struct MenuPanel: View {
     @ObservedObject var state: AppState
+    @ObservedObject private var updates = Updates.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -192,6 +194,8 @@ struct MenuPanel: View {
                     .help("Day streak")
             }
             .padding(10)
+
+            if updates.cardVisible { UpdateCard(compact: true) }
 
             // Writing style
             HStack(spacing: 4) {

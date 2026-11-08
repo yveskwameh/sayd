@@ -26,6 +26,7 @@ struct SettingsScreen: View {
     @State private var deletingAccount = false
     @State private var versionTaps = 0
     @State private var lastVersionTap = Date.distantPast
+    @ObservedObject private var updates = Updates.shared
 
     enum Pane: String, CaseIterable, Identifiable {
         case general, appearance, shortcuts, microphone, styles, ai, account, developer
@@ -807,7 +808,16 @@ struct SettingsScreen: View {
                 .task { await accountState.refresh() }
 
             SettingsGroup {
-                SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version)") { EmptyView() }
+                SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version). \(updates.statusLine)") {
+                    switch updates.now {
+                    case .ready:
+                        Button("Restart to update") { updates.restart() }.buttonStyle(PrimaryButton())
+                    case .checking, .downloading, .notInstalled:
+                        EmptyView()
+                    default:
+                        Button("Check for updates") { updates.check(manual: true) }.buttonStyle(SecondaryButton())
+                    }
+                }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: tapVersion)
                 SettingRow(icon: "hi-mail", title: "Send feedback", sub: "Tell us what to fix or add", divider: false) {

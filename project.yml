@@ -21,6 +21,8 @@ packages:
     from: 1.3.0
   Sentry:
     path: Vendor/SentryMac   # local copy of sentry-cocoa 9.33.0, macOS only (see its Package.swift)
+  Sparkle:
+    path: Vendor/Sparkle     # local copy of Sparkle 2.10.1 (see its Package.swift)
 targets:
   Sayd:
     type: application
@@ -38,6 +40,8 @@ targets:
         product: Tokenizers
       - package: Sentry
         product: Sentry
+      - package: Sparkle
+        product: Sparkle
     info:
       path: Sayd/Info.plist
       properties:
@@ -56,6 +60,14 @@ targets:
               - sayd
         NSMicrophoneUsageDescription: "Sayd listens while you hold the hotkey so it can turn your speech into text."
         NSSpeechRecognitionUsageDescription: "Sayd turns your speech into text on your Mac."
+        # Updates (Sparkle, Sayd/Updates.swift): checks every 4 hours, downloads quietly, Restart to update.
+        # SUPublicEDKey: the public key printed by Vendor/Sparkle/bin/generate_keys (empty = updates off).
+        SUFeedURL: https://download.getsayd.xyz/mac/appcast.xml
+        SUPublicEDKey: ""
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
+        SUAllowsAutomaticUpdates: true
+        SUScheduledCheckInterval: 14400
     entitlements:
       path: Sayd/Sayd.entitlements
       properties:

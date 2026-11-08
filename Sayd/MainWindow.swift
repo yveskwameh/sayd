@@ -30,6 +30,7 @@ struct MainWindow: View {
 
     @AppStorage("setupDone") private var setupDone = false
     @ObservedObject private var account = Account.shared
+    @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         Group {
@@ -122,6 +123,11 @@ struct MainWindow: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: account.limitSheetShowing)
+        .overlay {
+            // Too old to work with the server: can't be closed until the update is installed.
+            if updates.required { UpdateRequiredSheet().transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.18), value: updates.required)
         .onAppear {
             account.refreshWeek()
             state.showNextCelebration()

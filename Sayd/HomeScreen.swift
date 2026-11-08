@@ -7,9 +7,12 @@ struct HomeScreen: View {
     let go: (MainWindow.Page) -> Void
     @AppStorage("recapHiddenWeek") private var recapHiddenWeek = ""
     @AppStorage("weeklyRecap") private var weeklyRecap = true
+    @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         VStack(spacing: 28) {
+            // An update waiting to be installed comes first.
+            if updates.cardVisible { UpdateCard().rise(0) }
             hero.rise(0)
             HStack(alignment: .top, spacing: 12) {
                 recent.frame(maxWidth: .infinity, maxHeight: .infinity).rise(0.08)

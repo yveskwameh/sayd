@@ -34,6 +34,8 @@ enum PillNotice: Equatable {
     case celebrate(String, icon: String)
     /// This week's cloud words just ran out: private mode until Monday.
     case limitReached
+    /// An important update is ready, or this version is too old to dictate (Updates.swift).
+    case update
 }
 
 /// The last few loudness readings from the mic, newest last. Drives the waveforms.
@@ -226,7 +228,7 @@ final class AppState: ObservableObject {
         if handsFree && phase == .listening { return true }
         switch notice {
         case .some(.pasted(_, _, let copied)): return !copied
-        case .some(.nothingHeard), .some(.limitReached): return true
+        case .some(.nothingHeard), .some(.limitReached), .some(.update): return true
         default: return false
         }
     }
@@ -507,6 +509,11 @@ final class AppState: ObservableObject {
 
     func start() {
         overlay.attach(state: self)
+        // An important update finished downloading: the pill says so for a few seconds, with Restart.
+        Updates.shared.onImportantReady = { [weak self] in
+            guard let self, self.phase == .idle else { return }
+            self.showNotice(.update, seconds: 8)
+        }
         hotkey.key = pushKey
         pruneHistory()
         CelebrationCheck.seed(Stats(history: history, goal: dailyGoal))
@@ -659,6 +666,13 @@ final class AppState: ObservableObject {
         guard phase == .idle || isError else { return }
         noticeID += 1
         notice = nil
+        // Too old to work with Sayd's server: the window shows Update Sayd to keep dictating.
+        if Updates.shared.required {
+            showNotice(.update, seconds: 6)
+            openMainWindow?()
+            NSApp.activate()
+            return
+        }
         guard micGranted else {
             show(error: "Allow microphone access in the Sayd menu")
             return

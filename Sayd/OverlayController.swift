@@ -155,6 +155,7 @@ struct OverlayView: View {
             case .some(.nothingHeard): return "nothing"
             case .some(.celebrate(let text, _)): return "celebrate-\(text)"
             case .some(.limitReached): return "limit"
+            case .some(.update): return "update"
             case .none: return "idle"
             }
         case .listening: return state.handsFree ? "handsfree" : "listening"
@@ -267,6 +268,16 @@ struct OverlayView: View {
             HugeIcon(icon, size: 18).foregroundStyle(Palette.gold)
             Text(text).font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             HugeIcon("hi-sparkles", size: 15).foregroundStyle(Palette.gold)
+        case .update:
+            HugeIcon("hi-download", size: 18).foregroundStyle(Palette.accentText)
+            if Updates.shared.now == .ready {
+                Text(Updates.shared.required ? "Update to keep dictating" : "Important update ready")
+                    .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                PillAction(label: "Restart", icon: "hi-refresh") { Updates.shared.restart() }
+            } else {
+                Text("Update Sayd to keep dictating").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                Text("Getting it now").font(.geist(12)).foregroundStyle(Palette.muted).lineLimit(1)
+            }
         case .limitReached:
             HugeIcon("hi-laptop", size: 18).foregroundStyle(Palette.accentText)
             Text("Private mode until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
