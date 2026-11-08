@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Sentry;
+using Sentry.Protocol;
 
 namespace Sayd;
 
