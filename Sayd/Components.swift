@@ -211,6 +211,14 @@ struct PointerButtonStyle: ButtonStyle {
     }
 }
 
+/// How far things move. Yves asked for a little subtler on 6 Nov 2026 (Windows first), and for the Mac
+/// to match on 8 Nov 2026. Before: press 0.94 at 85%, lift 1.03, card 1.012, shadows 14% and 10%, rise 22 pt.
+/// Windows keeps the same numbers in Controls/Motion.cs (Motion.Subtle).
+enum Motion {
+    static let press: CGFloat = 0.965, pressOpacity = 0.9, lift: CGFloat = 1.015, liftShadow = 0.08
+    static let card: CGFloat = 1.006, cardShadow = 0.06, rise: CGFloat = 14
+}
+
 /// Press and hover feel for every button: it squeezes when pressed and springs back.
 /// Buttons with `lift` also rise a little with a shadow when the pointer is over them.
 struct Springy: ViewModifier {
@@ -220,9 +228,9 @@ struct Springy: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(pressed ? 0.94 : (lift && hovering ? 1.03 : 1))
-            .shadow(color: .black.opacity(lift && hovering ? 0.14 : 0), radius: 10, y: 5)
-            .opacity(pressed ? 0.85 : 1)
+            .scaleEffect(pressed ? Motion.press : (lift && hovering ? Motion.lift : 1))
+            .shadow(color: .black.opacity(lift && hovering ? Motion.liftShadow : 0), radius: 10, y: 5)
+            .opacity(pressed ? Motion.pressOpacity : 1)
             .animation(.spring(duration: 0.3, bounce: 0.45), value: pressed)
             .animation(.spring(duration: 0.3, bounce: 0.35), value: hovering)
             .onHover { hovering = $0 }
@@ -235,8 +243,8 @@ struct HoverLift: ViewModifier {
     @State private var hovering = false
     func body(content: Content) -> some View {
         content
-            .scaleEffect(hovering ? 1.012 : 1)
-            .shadow(color: .black.opacity(hovering ? 0.10 : 0), radius: 18, y: 10)
+            .scaleEffect(hovering ? Motion.card : 1)
+            .shadow(color: .black.opacity(hovering ? Motion.cardShadow : 0), radius: 18, y: 10)
             .animation(.spring(duration: 0.35, bounce: 0.3), value: hovering)
             .onHover { hovering = $0 }
     }
@@ -249,7 +257,7 @@ struct Rise: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 22)
+            .offset(y: shown ? 0 : Motion.rise)
             .scaleEffect(shown ? 1 : 0.97)
             .onAppear {
                 withAnimation(.spring(duration: 0.55, bounce: 0.28).delay(delay)) { shown = true }
