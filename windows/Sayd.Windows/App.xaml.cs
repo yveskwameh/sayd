@@ -557,6 +557,8 @@ public partial class App : Application
         SetPhase(Phase.Listening);
         SetStatus("Listening...");
         ShowPill();
+        // Private writing: get Qwen ready while you talk, so the polish only has your words left to read.
+        if (!(Settings.Current.CloudEnabled && Account.CanUseCloud) && PrivateWriter.IsReady) Writer.Warm(StyleFor(TargetApp));
         return true;
     }
 

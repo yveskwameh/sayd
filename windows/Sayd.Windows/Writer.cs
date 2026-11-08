@@ -117,6 +117,12 @@ internal static class Writer
         return "\nThe speaker uses these names and words. When a word in the text sounds like one of them and the context fits, use this exact spelling: " + string.Join("; ", items) + ".";
     }
 
+    /// Private writing: loads Qwen and reads this style's instructions while you talk (PrivateWriter.Warm).
+    public static void Warm(string mode)
+    {
+        if (UsesAI(mode)) PrivateWriter.Warm(Instructions(mode));
+    }
+
     /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout,
     /// or with Qwen on this PC (PrivateWriter) when onDevice is true: Private mode, or Free with the week's cloud words used up.
     public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null, bool onDevice = false)

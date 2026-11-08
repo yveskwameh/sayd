@@ -5,7 +5,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LLama;
+using LLama.Batched;
 using LLama.Common;
+using LLama.Native;
 using LLama.Sampling;
 
 namespace Sayd;
@@ -41,7 +43,12 @@ internal static class PrivateWriter
 
     private static CancellationTokenSource? download;
     private static LLamaWeights? weights;
-    private static ModelParams? parameters;
+    private static BatchedExecutor? executor;
+    // The instructions, already read: Qwen's memory right after reading them, saved once per writing style and copied
+    // back for every polish, so a polish only reads your dictation. Reading about 500 tokens of instructions takes up to
+    // half a minute on a slow two-core processor.
+    private static string? readInstructions;
+    private static Conversation.State? afterInstructions;
     private static readonly SemaphoreSlim one = new(1, 1); // one polish at a time
     private static Timer? unload;
 
@@ -97,51 +104,109 @@ internal static class PrivateWriter
         Changed?.Invoke();
     }
 
+    /// Loads the model and reads the instructions while you're still talking, so the polish after it only reads what you
+    /// said. Called when a dictation starts in Private mode. Does nothing when it's all ready already.
+    public static void Warm(string instructions)
+    {
+        if (!IsReady) return;
+        _ = Task.Run(async () =>
+        {
+            if (!await one.WaitAsync(0)) return; // a polish is running and keeps everything loaded
+            try { await Prepare(instructions); }
+            catch (Exception e) { App.Log(e); }
+            finally { ScheduleUnload(); one.Release(); }
+        });
+    }
+
+    /// The model in memory and the instructions read. Returns the seconds each took (0 when it was ready already).
+    private static async Task<(double load, double instructions)> Prepare(string instructions)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double load = 0;
+        if (weights == null || executor == null)
+        {
+            // Every core: you aren't typing while Sayd writes, and reading the text is the slow part on a processor.
+            // Context: instructions plus a long dictation and its rewrite. One conversation at a time.
+            var cores = Math.Max(1, Environment.ProcessorCount);
+            var parameters = new ModelParams(ModelPath) { ContextSize = 4096, GpuLayerCount = 0, Threads = cores, BatchThreads = cores, SeqMax = 1 };
+            weights = await LLamaWeights.LoadFromFileAsync(parameters);
+            executor = new BatchedExecutor(weights, parameters);
+            load = clock.Elapsed.TotalSeconds;
+        }
+        if (readInstructions == instructions && afterInstructions != null) return (load, 0);
+        afterInstructions?.Dispose();
+        afterInstructions = null; readInstructions = null;
+        var reading = clock.Elapsed.TotalSeconds;
+        using (var system = executor.Create())
+        {
+            system.Prompt(executor.Context.Tokenize($"<|im_start|>system\n{instructions}<|im_end|>\n", true, true));
+            await InferAll(system, CancellationToken.None);
+            afterInstructions = system.Save();
+        }
+        readInstructions = instructions;
+        return (load, clock.Elapsed.TotalSeconds - reading);
+    }
+
+    /// Runs the model until everything given to the conversation is read (long text is read in several batches).
+    private static async Task InferAll(Conversation conversation, CancellationToken token)
+    {
+        while (conversation.RequiresInference)
+        {
+            token.ThrowIfCancellationRequested();
+            var result = await executor!.Infer(token);
+            if (result != DecodeResult.Ok) throw new InvalidOperationException("Private writing couldn't run: " + result);
+        }
+    }
+
     /// Rewrites with Qwen on this PC: the same instructions and prompt the cloud gets (Writer.cs). Throws on a timeout,
     /// so the dictation falls back to Instant like the Mac.
     public static async Task<string> Respond(string instructions, string prompt, int maxTokens, TimeSpan timeout)
     {
         if (!IsReady) throw new InvalidOperationException("The private writing model isn't downloaded yet.");
         await one.WaitAsync();
+        Conversation? chat = null;
         try
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            double loaded = 0;
-            if (weights == null)
-            {
-                // Loading takes a few seconds the first time and doesn't count toward the time limit.
-                // Threads: leave one core for the app you're typing into. Context: instructions plus a long dictation.
-                parameters = new ModelParams(ModelPath) { ContextSize = 4096, GpuLayerCount = 0, Threads = Math.Max(1, Environment.ProcessorCount - 1) };
-                weights = await LLamaWeights.LoadFromFileAsync(parameters);
-                loaded = clock.Elapsed.TotalSeconds;
-            }
-            // Two limits: reading the prompt until the first word (slow on the processor, longer prompt = longer wait),
-            // then writing the answer.
+            // Loading the model and reading the instructions happen once (often while you talk, see Warm) and don't
+            // count toward the time limits.
+            var (loaded, read) = await Prepare(instructions);
+            var vocab = weights!.Vocab;
+            var stops = new[] { vocab.EOS, vocab.EOT };
+
+            // Two limits: reading the dictation until the first word, then writing the answer.
             using var cancel = new CancellationTokenSource(FirstWordLimit);
-            var executor = new StatelessExecutor(weights, parameters!);
-            var settings = new InferenceParams
-            {
-                MaxTokens = maxTokens,
-                AntiPrompts = new[] { "<|im_end|>", "<|endoftext|>" },
-                SamplingPipeline = new DefaultSamplingPipeline { Temperature = 0 },
-            };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var user = executor!.Context.Tokenize($"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", false, true);
+            chat = executor.Load(afterInstructions!);
+            using var sampler = new DefaultSamplingPipeline { Temperature = 0 };
+            var decoder = new StreamingTokenDecoder(executor.Context) { DecodeSpecialTokens = true };
             var output = new StringBuilder();
-            var started = clock.Elapsed.TotalSeconds;
             double first = -1;
             int pieces = 0;
             try
             {
-                await foreach (var piece in executor.InferAsync(Chat(instructions, prompt), settings, cancel.Token))
+                chat.Prompt(user);
+                await InferAll(chat, cancel.Token);
+                first = clock.Elapsed.TotalSeconds;
+                cancel.CancelAfter(timeout);
+                while (pieces < maxTokens)
                 {
-                    if (first < 0) { first = clock.Elapsed.TotalSeconds - started; cancel.CancelAfter(timeout); }
+                    var token = sampler.Sample(executor.Context, chat.GetSampleIndex());
+                    if (Array.IndexOf(stops, token) >= 0) break;
+                    decoder.Add(token);
+                    output.Append(decoder.Read());
                     pieces++;
-                    output.Append(piece);
+                    var text = output.ToString();
+                    if (text.Contains("<|im_end|>") || text.Contains("<|endoftext|>")) break;
+                    chat.Prompt(token);
+                    await InferAll(chat, cancel.Token);
                 }
             }
             catch (OperationCanceledException) { }
-            var writing = first < 0 ? 0 : clock.Elapsed.TotalSeconds - started - first;
+            var writing = first < 0 ? 0 : clock.Elapsed.TotalSeconds - first;
             LastRaw = output.ToString();
-            LastTimings = $"{Environment.ProcessorCount} threads, load {loaded:0.0} s, prompt about {(Chat(instructions, prompt).Length / 4)} tokens, "
+            LastTimings = $"{Environment.ProcessorCount} threads, load {loaded:0.0} s, instructions {(read > 0 ? $"read in {read:0.0} s" : "already read")}, "
+                        + $"dictation {user.Length} tokens, "
                         + (first < 0 ? $"no first word within {FirstWordLimit.TotalSeconds:0} s"
                                      : $"first word after {first:0.0} s, {pieces} pieces in {writing:0.0} s ({(writing > 0 ? pieces / writing : 0):0.0} a second)");
             // Out of time: never paste half an answer, Writer falls back to Instant.
@@ -150,14 +215,11 @@ internal static class PrivateWriter
         }
         finally
         {
+            chat?.Dispose();
             ScheduleUnload();
             one.Release();
         }
     }
-
-    /// Qwen's chat format, with an empty thinking block so it answers straight away (the Mac turns thinking off too).
-    private static string Chat(string instructions, string prompt) =>
-        $"<|im_start|>system\n{instructions}<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
 
     /// Drops any <think> block and the end markers that slip through.
     private static string Clean(string text)
@@ -180,6 +242,10 @@ internal static class PrivateWriter
 
     public static void Unload()
     {
+        afterInstructions?.Dispose();
+        afterInstructions = null; readInstructions = null;
+        executor?.Dispose();
+        executor = null;
         weights?.Dispose();
         weights = null;
     }
