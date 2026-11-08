@@ -28,6 +28,8 @@ internal static class PrivateWriter
     public static double Progress { get; private set; }
     public static string? Error { get; private set; }
     public static bool IsReady => Status == State.Ready;
+    /// What the model wrote last, before any clean-up (for the build check and the crash file).
+    public static string LastRaw { get; private set; } = "";
 
     /// Download progress or a state change. Raised on any thread.
     public static event Action? Changed;
@@ -115,7 +117,8 @@ internal static class PrivateWriter
             };
             var output = new StringBuilder();
             await foreach (var piece in executor.InferAsync(Chat(instructions, prompt), settings, cancel.Token)) output.Append(piece);
-            return Clean(output.ToString());
+            LastRaw = output.ToString();
+            return Clean(LastRaw);
         }
         finally
         {

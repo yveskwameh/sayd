@@ -106,18 +106,20 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path "out/Sayd-x64/Sayd.exe").Path
-          $lines = @("### Memory, Sayd $env:VERSION (x64, 30 seconds after start)", "", "| Started | Private memory | Working set | Target |", "|---|---|---|---|")
+          $lines = @("### Memory, Sayd $env:VERSION (x64, 30 seconds after start)", "", "| Started | Window on screen | Private memory | Working set | Target |", "|---|---|---|---|---|")
           foreach ($run in @(@{ Label = "Tray only (--background)"; Args = @("--background"); Target = 50 }, @{ Label = "Window open"; Args = @(); Target = 150 })) {
             $p = if ($run.Args.Count) { Start-Process -FilePath $exe -ArgumentList $run.Args -PassThru } else { Start-Process -FilePath $exe -PassThru }
             Start-Sleep -Seconds 30
             $p.Refresh()
             if ($p.HasExited) {
-              $lines += "| $($run.Label) | closed at start (exit $($p.ExitCode)) | | $($run.Target) MB |"
+              $lines += "| $($run.Label) | | closed at start (exit $($p.ExitCode)) | | $($run.Target) MB |"
             } else {
               $private = [math]::Round($p.PrivateMemorySize64 / 1MB)
               $set = [math]::Round($p.WorkingSet64 / 1MB)
               $verdict = if ($private -le $run.Target) { "under $($run.Target) MB" } else { "over $($run.Target) MB" }
-              $lines += "| $($run.Label) | $private MB | $set MB | $verdict |"
+              # Whether Windows really drew a Sayd window (the build machine may not show windows at all).
+              $shown = if ($p.MainWindowHandle -ne [IntPtr]::Zero) { "yes ($($p.MainWindowTitle))" } else { "no" }
+              $lines += "| $($run.Label) | $shown | $private MB | $set MB | $verdict |"
               Stop-Process -Id $p.Id -Force
             }
             Get-Process -Name Sayd -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -151,7 +153,7 @@ jobs:
           if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; "failed: no answer after 4 minutes" | Out-File $out }
           $result = if (Test-Path $out) { Get-Content $out -Raw } else { "failed: Sayd closed without a result (exit $($p.ExitCode))" }
           Write-Host $result
-          @("### Private writing on this PC (Qwen3.5 2B, processor only)", "", "Said: abeg tell the team say the launch go shift to Monday, we still dey wait for legal", "", "Result: $result") |
+          @("### Private writing on this PC (Qwen3.5 2B, processor only)", "", "Said: abeg tell the team say the launch go shift to Monday, we still dey wait for legal", "", "Result:", "", '```', $result, '```') |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($result -notlike "ok*") { exit 1 }
 
