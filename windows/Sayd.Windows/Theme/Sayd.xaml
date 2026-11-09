@@ -111,6 +111,13 @@
         </Setter>
     </Style>
 
+    <!-- SoftButton: the second button inside a dialog (Cancel, Share, Copy image). Sayd's soft fill, no outline,
+         so it never reads as a plain system button next to the green one (Yves, 9 Nov 2026). -->
+    <Style x:Key="SoftButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="Background" Value="{ThemeResource Sunken}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+
     <!-- BigButton (sign-in): 48 tall, radius 12, Geist 15 semibold. Green, or white with a hairline. -->
     <Style x:Key="BigGreenButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
         <Setter Property="FontSize" Value="15"/>

@@ -328,7 +328,7 @@ internal static class Widgets
             Motion.FadeTo(dim, 0, 0.14);
             Motion.After(dim, 0.14, () => { host.Children.Remove(dim); if (run) action(); });
         }
-        var cancel = new Button { Style = Ui.Style("SecondaryButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var cancel = new Button { Style = Ui.Style("SoftButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
         Motion.SetLift(cancel, true);
         cancel.Click += (_, _) => close(false);
         var ok = new Button

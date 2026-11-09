@@ -244,7 +244,7 @@ internal static class ShareStudio
         // Copy and Save
         var copyLabel = Ui.Row(6, Ui.Icon("hi-copy", 14, Br("Ink")), Ui.Text("Copy image", 13, "semibold", Br("Ink")));
         copyLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        var copy = new Button { Style = Ui.Style("SecondaryButton"), Content = copyLabel, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var copy = new Button { Style = Ui.Style("SoftButton"), Content = copyLabel, HorizontalAlignment = HorizontalAlignment.Stretch };
         var saveLabel = Ui.Row(6, Ui.Icon("hi-download", 14, Br("OnAccent")), Ui.Text("Save image", 13, "semibold", Br("OnAccent")));
         saveLabel.HorizontalAlignment = HorizontalAlignment.Center;
         var save = new Button { Style = Ui.Style("PrimaryButton"), Content = saveLabel, HorizontalAlignment = HorizontalAlignment.Stretch };

@@ -87,7 +87,7 @@ internal sealed class PillWindow : Window
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref square, sizeof(int));
         Native.MakeSeeThrough(hwnd);
 
-        root.Loaded += (_, _) => shadow ??= new Shadow(shadowHost, 22, blur: 14, offsetY: 8);
+        // No drop shadow on the pill (Yves, 9 Nov 2026): its ring and glow set it apart.
         capsule.SizeChanged += (_, _) => { shadowHost.Width = capsule.ActualWidth; glow.Width = capsule.ActualWidth + 8; };
         clock.Tick += (_, _) => UpdateClock();
         App.Shared.Changed += () => { if (visible) SafeRefresh(); };

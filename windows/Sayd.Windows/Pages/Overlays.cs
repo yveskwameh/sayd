@@ -422,7 +422,7 @@ internal static class Overlays
         Motion.SetLift(keep, true);
         keep.Click += (_, _) => close();
         // Levels and streaks can be shared from their celebration (1ecdd9e on the Mac).
-        var share = new Button { Style = Ui.Style("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Stretch,
+        var share = new Button { Style = Ui.Style("SoftButton"), HorizontalAlignment = HorizontalAlignment.Stretch,
                                  Content = Ui.Row(6, Ui.Icon("hi-download", 14, Br("Ink")), Ui.Text("Share", 13, "semibold", Br("Ink"))) };
         ((StackPanel)share.Content).HorizontalAlignment = HorizontalAlignment.Center;
         Motion.SetLift(share, true);
@@ -560,7 +560,7 @@ internal static class Overlays
         features.Margin = new Thickness(0, 18, 0, 0);
         foreach (var (icon, text) in new[] { ("hi-cloud", "Unlimited cloud words"), ("hi-styles", "Polish, Structure and your own styles"), ("hi-note", "AI summaries of your dictations"), ("hi-flash", "Priority speed") })
             features.Children.Add(Ui.Row(12, Ui.Tile(icon, 15, 30, 9, Br("AccentSoft"), Br("AccentText")), Ui.Text(text, 13, "medium", Br("Ink"))));
-        var tryPolish = new Button { Style = Ui.Style("SecondaryButton"), Content = "Try Polish now", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var tryPolish = new Button { Style = Ui.Style("SoftButton"), Content = "Try Polish now", HorizontalAlignment = HorizontalAlignment.Stretch };
         Motion.SetLift(tryPolish, true);
         tryPolish.Click += (_, _) => Close(host, dim, then: () => { Settings.Current.WritingMode = "polish"; Settings.Current.Save(); App.Shared.Flash("Polish is your style now. Hold your talk key and try it"); done(); });
         var start = new Button { Style = Ui.Style("PrimaryButton"), Content = "Start talking", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -605,14 +605,14 @@ internal static class Overlays
         var field = new TextBox
         {
             Style = Ui.Style("SaydField"), PlaceholderText = "Your code", MaxLength = 40, Height = 46,
-            FontFamily = Ui.Font("GeistSemiBold"), FontSize = 17, CharacterSpacing = Ui.Tracking(1.5, 17), TextAlignment = TextAlignment.Center,
+            FontFamily = Ui.Font("GeistSemiBold"), FontSize = 17, CharacterSpacing = Ui.Tracking(1.5, 17),
             CharacterCasing = CharacterCasing.Upper, HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var problem = Ui.Text("", 12.5, "regular", Br("Record"), wrap: true);
         problem.TextAlignment = TextAlignment.Center; problem.HorizontalAlignment = HorizontalAlignment.Center;
         problem.Visibility = Visibility.Collapsed;
 
-        var cancel = new Button { Style = Ui.Style("SecondaryButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var cancel = new Button { Style = Ui.Style("SoftButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
         cancel.Click += (_, _) => close();
         var openLabel = Ui.Row(7, Ui.Icon("hi-gift", 15, Br("OnAccent")), Ui.Text("Use code", 13.5, "semibold", Br("OnAccent")));
         openLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -714,7 +714,7 @@ internal static class Overlays
 
         var shareLabel = Ui.Row(6, Ui.Icon("hi-download", 14, Br("Ink")), Ui.Text("Share", 13, "semibold", Br("Ink")));
         shareLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        var share = new Button { Style = Ui.Style("SecondaryButton"), Content = shareLabel, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var share = new Button { Style = Ui.Style("SoftButton"), Content = shareLabel, HorizontalAlignment = HorizontalAlignment.Stretch };
         Motion.SetLift(share, true);
         share.Click += (_, _) => Close(host, dim, 0.14, then: () => { done(); App.Shared.Share(SharePlace.Gift, gift: g); });
         var start = new Button { Style = Ui.Style("PrimaryButton"), Content = "Start talking", HorizontalAlignment = HorizontalAlignment.Stretch };
