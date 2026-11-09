@@ -299,3 +299,127 @@ internal sealed class Stats
             .OrderByDescending(t => t.Item3).Take(take).ToList();
     }
 }
+
+
+/// A dictation that didn't go through (speech to text or the internet failed), kept so it can be tried again without
+/// saying it again (FailedDictation in the Mac's Store.swift). The recording sits on this PC only, in
+/// %LOCALAPPDATA%\Sayd\Failed, and is deleted when the retry works, when you delete it, or after 24 hours.
+/// Not part of History, so it never counts in your stats.
+internal sealed class FailedDictation
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime Date { get; set; } = DateTime.Now;
+    public string? AppName { get; set; }
+    public string? Program { get; set; }
+    public string? ExePath { get; set; }
+    public string Mode { get; set; } = "instant";
+    /// What went wrong, in plain words ("No internet").
+    public string Reason { get; set; } = "";
+    public double? SpeakSeconds { get; set; }
+    /// The recording's file name in the Failed folder (the same WAV Sayd sends to be transcribed).
+    public string? AudioFile { get; set; }
+}
+
+internal static class FailedStore
+{
+    public static readonly TimeSpan Keep = TimeSpan.FromHours(24);
+    private static readonly string Base = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
+    private static string Folder => Path.Combine(Base, "Failed");
+    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    public static List<FailedDictation> Items { get; } = Load();
+
+    /// Raised whenever the list changes, on the thread that changed it.
+    public static event Action? Changed;
+
+    private static List<FailedDictation> Load()
+    {
+        try
+        {
+            var path = Path.Combine(Base, "failed.json");
+            if (File.Exists(path)) return JsonSerializer.Deserialize<List<FailedDictation>>(File.ReadAllText(path), Json) ?? new();
+        }
+        catch (Exception e) { App.Log(e); }
+        return new();
+    }
+
+    private static void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Base);
+            var path = Path.Combine(Base, "failed.json");
+            // With history switched off the list stays in memory only; its recordings are removed at the next start.
+            var list = Settings.Current.HistoryKeepDays == 0 ? new List<FailedDictation>() : Items;
+            File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(list, Json));
+            File.Move(path + ".tmp", path, true);
+        }
+        catch (Exception e) { App.Log(e); }
+        Changed?.Invoke();
+    }
+
+    public static FailedDictation? Find(Guid id) => Items.FirstOrDefault(i => i.Id == id);
+
+    public static FailedDictation? Add(byte[] wav, FailedDictation item)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var name = Guid.NewGuid().ToString("N") + ".wav";
+            File.WriteAllBytes(Path.Combine(Folder, name), wav);
+            item.AudioFile = name;
+        }
+        catch (Exception e) { App.Log(e); return null; }
+        Items.Insert(0, item);
+        Prune();
+        Save();
+        return item;
+    }
+
+    public static byte[]? Audio(FailedDictation item)
+    {
+        try { return item.AudioFile is string f && File.Exists(Path.Combine(Folder, f)) ? File.ReadAllBytes(Path.Combine(Folder, f)) : null; }
+        catch { return null; }
+    }
+
+    public static void Remove(Guid id)
+    {
+        var item = Find(id);
+        if (item == null) return;
+        DeleteFile(item.AudioFile);
+        Items.Remove(item);
+        Save();
+    }
+
+    public static void Clear()
+    {
+        foreach (var item in Items) DeleteFile(item.AudioFile);
+        Items.Clear();
+        Save();
+    }
+
+    /// Removes failed dictations older than 24 hours, and any recording that no longer belongs to one.
+    public static void Prune()
+    {
+        var cutoff = DateTime.Now - Keep;
+        bool changed = false;
+        foreach (var item in Items.Where(i => i.Date < cutoff).ToList()) { DeleteFile(item.AudioFile); Items.Remove(item); changed = true; }
+        try
+        {
+            if (Directory.Exists(Folder))
+            {
+                var kept = Items.Select(i => i.AudioFile).Where(f => f != null).ToHashSet();
+                foreach (var file in Directory.GetFiles(Folder))
+                    if (!kept.Contains(Path.GetFileName(file))) DeleteFile(Path.GetFileName(file));
+            }
+        }
+        catch (Exception e) { App.Log(e); }
+        if (changed) Save();
+    }
+
+    private static void DeleteFile(string? name)
+    {
+        if (name == null) return;
+        try { File.Delete(Path.Combine(Folder, name)); } catch { }
+    }
+}

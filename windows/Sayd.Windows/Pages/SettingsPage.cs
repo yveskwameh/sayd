@@ -603,7 +603,7 @@ internal sealed class SettingsPage : UserControl
         int count = Store.History.Count;
         var clear = Secondary("Clear", () => Widgets.Confirm(overlay, "Clear all history?",
             $"This deletes all {count} dictations from this PC. Your streak and progress start again. This can't be undone.", "Clear history",
-            () => { Store.History.Clear(); Store.SaveHistory(); ShowPane(false); }));
+            () => { Store.History.Clear(); Store.SaveHistory(); FailedStore.Clear(); ShowPane(false); }));
         clear.IsEnabled = count > 0;
         col.Children.Add(Group(this, "History",
             Row(this, "hi-history", "Keep history for", "Stored only on this PC",

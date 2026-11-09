@@ -82,6 +82,9 @@ public partial class App : Application
         Account.LimitCrossed += () => queue.TryEnqueue(() => { LimitSheetPending = true; LimitSheet?.Invoke(); });
         Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
         PruneHistory();
+        FailedStore.Prune();
+        // Testing Try again: start Sayd with --fail-next-dictation and the next dictation fails on purpose.
+        if (Environment.GetCommandLineArgs().Contains("--fail-next-dictation")) FailNextDictation = true;
         CelebrationCheck.Seed(Stats.Now);
         // Updates: checked a little after start, then every four hours; downloaded quietly, installed on restart.
         Updates.Start(queue);
@@ -409,7 +412,7 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
@@ -590,14 +593,30 @@ public partial class App : Application
         double spoke = RecordingStartedAt is DateTime t ? (DateTime.Now - t).TotalSeconds : 0;
         HandsFree = false;
         if (wav == null) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
+        await RunDictation(wav, StyleFor(TargetApp), spoke, retry: null);
+    }
+
+    /// Testing Try again (Sayd.exe --fail-next-dictation): the next dictation fails on purpose.
+    public bool FailNextDictation { get; set; }
+    /// The failed dictation the pill offers to try again (Notice.Failed).
+    public Guid? FailedShown { get; private set; }
+
+    /// Speech to text, the writing style, then paste and History. A retry (a failed dictation tried again) copies
+    /// instead of pasting unless it came from the pill with the same app still in front, and is removed once it works.
+    private async Task RunDictation(byte[] wav, string style, double spoke, FailedDictation? retry, bool pasteRetry = false)
+    {
         busy = true;
-        var style = StyleFor(TargetApp);
         Polishing = false;
         SetPhase(Phase.Working);
         SetStatus("Writing...");
         var watch = Stopwatch.StartNew();
         try
         {
+            if (FailNextDictation && retry == null)
+            {
+                FailNextDictation = false;
+                throw new InvalidOperationException("Failed on purpose for testing");
+            }
             // Speech: Whisper in the cloud, or on this PC when you chose This PC or the week's cloud words are used up.
             bool cloudOK = Account.CanUseCloud;
             bool usePrivate = Settings.Current.Speech == "private" || !cloudOK;
@@ -633,8 +652,9 @@ public partial class App : Application
             if (string.IsNullOrWhiteSpace(text)) { SetPhase(Phase.Idle); ShowNotice(Notice.NothingHeard, "", 3); return; }
             if (Practicing) { Practiced?.Invoke(raw, text); SetPhase(Phase.Idle); HidePill(); SetStatus("Practice done"); return; }
 
-            bool copy = Settings.Current.CopyOnly;
+            bool copy = Settings.Current.CopyOnly || (retry != null && !pasteRetry);
             if (copy) Paster.Copy(text); else await Paster.Paste(text);
+            if (retry != null) FailedStore.Remove(retry.Id);
             LastTranscript = text;
             lastRaw = raw;
             var before = new Stats(new List<HistoryEntry>(Store.History), Settings.Current.DailyGoal);
@@ -658,9 +678,47 @@ public partial class App : Application
         {
             Log(e);
             SetPhase(Phase.Idle);
-            ShowError(e is System.Net.Http.HttpRequestException or TaskCanceledException ? "No internet. Try again" : e.Message);
+            string reason = e is System.Net.Http.HttpRequestException or TaskCanceledException ? "No internet" : "Something went wrong";
+            if (e is InvalidOperationException && e.Message.StartsWith("Failed on purpose")) reason = "Failed on purpose for testing";
+            // Keep the recording so it can be tried again without saying it again. Under half a second isn't worth it.
+            var item = retry ?? (Practicing || wav.Length < 16_000 ? null : FailedStore.Add(wav, new FailedDictation
+            {
+                AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
+                Mode = style, Reason = reason, SpeakSeconds = spoke,
+            }));
+            if (item != null)
+            {
+                FailedShown = item.Id;
+                ShowNotice(Notice.Failed, reason, 12);
+                if (retry != null && !pasteRetry) SetStatus("It still didn't go through. Try again in a moment.");
+            }
+            else ShowError(reason == "No internet" ? "No internet. Try again" : e.Message);
         }
         finally { busy = false; Polishing = false; Changed?.Invoke(); }
+    }
+
+    /// Sends a failed dictation's recording again. From the pill it pastes into the same app if that app is still in
+    /// front; from History it copies, because Sayd's window is in front.
+    public async void Retry(Guid id, bool fromPill)
+    {
+        if (busy || CurrentPhase != Phase.Idle) return;
+        var item = FailedStore.Find(id);
+        if (item == null) return;
+        var wav = FailedStore.Audio(item);
+        if (wav == null) { FailedStore.Remove(id); ShowError("That recording is gone"); return; }
+        noticeToken++;
+        CurrentNotice = Notice.None;
+        var front = FrontApp.Current();
+        bool paste = fromPill && front != null && string.Equals(front.Program, item.Program, StringComparison.OrdinalIgnoreCase);
+        TargetApp = new FrontApp(item.AppName ?? "", item.Program ?? "", item.ExePath);
+        ShowPill();
+        await RunDictation(wav, item.Mode, item.SpeakSeconds ?? 0, item, paste);
+    }
+
+    public void DeleteFailed(Guid id)
+    {
+        FailedStore.Remove(id);
+        if (CurrentNotice == Notice.Failed && FailedShown == id) { CurrentNotice = Notice.None; HidePill(); Changed?.Invoke(); }
     }
 
     /// The pill's Undo: takes the pasted text back out.

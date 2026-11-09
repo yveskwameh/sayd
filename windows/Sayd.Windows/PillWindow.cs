@@ -213,6 +213,7 @@ internal sealed class PillWindow : Window
                 App.Notice.NothingHeard => "nothing",
                 App.Notice.Error => "error-" + app.NoticeText,
                 App.Notice.Limit => "limit",
+                App.Notice.Failed => "failed-" + app.FailedShown,
                 App.Notice.Update => "update-" + Updates.Now + Updates.Required + Updates.Progress,
                 _ => "idle",
             },
@@ -245,6 +246,7 @@ internal sealed class PillWindow : Window
                 else if (key.StartsWith("style-")) { ring = "Accent"; glowOpacity = 0.14; }
                 else if (key.StartsWith("celebrate-")) { ring = "Gold"; glowOpacity = 0.16; }
                 else if (key.StartsWith("update-")) { ring = "Accent"; glowOpacity = 0.14; }
+                else if (key.StartsWith("failed-")) { ring = "WarnText"; glowOpacity = 0.12; }
                 break;
         }
         capsule.Background = Br("Pill");
@@ -316,6 +318,13 @@ internal sealed class PillWindow : Window
                 content.Children.Add(dots);
                 content.Children.Add(Ui.Text("Didn't catch that", 13, "semibold", Br("Ink")));
                 content.Children.Add(Action("Check mic", "hi-settings", false, () => App.Shared.OpenPage("Settings", "microphone")));
+                break;
+            case var failed when failed.StartsWith("failed-"):
+                // A dictation that didn't go through: its recording is kept, so Try again sends it again.
+                content.Children.Add(Ui.Icon("hi-refresh", 18, Br("WarnText")));
+                content.Children.Add(Ui.Text("Didn't go through", 13, "semibold", Br("Ink")));
+                if (app.FailedShown is Guid failedId)
+                    content.Children.Add(Action("Try again", "hi-refresh", true, () => App.Shared.Retry(failedId, fromPill: true)));
                 break;
             case "limit":
                 content.Children.Add(Ui.Icon("hi-laptop", 18, Br("AccentText")));

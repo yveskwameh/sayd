@@ -28,8 +28,8 @@ internal sealed class HistoryPage : UserControl
     {
         this.overlayHost = overlayHost;
         Content = root;
-        Loaded += (_, _) => { Build(); Store.Changed += Refresh; };
-        Unloaded += (_, _) => Store.Changed -= Refresh;
+        Loaded += (_, _) => { FailedStore.Prune(); Build(); Store.Changed += Refresh; FailedStore.Changed += Refresh; };
+        Unloaded += (_, _) => { Store.Changed -= Refresh; FailedStore.Changed -= Refresh; };
         Ui.RebuildOnTheme(this, Build);
     }
 
@@ -132,7 +132,14 @@ internal sealed class HistoryPage : UserControl
         var list = Filtered;
         listPanel.Children.Clear();
         if (listArea.Children.Count > 1) listArea.Children.RemoveAt(1);
-        if (list.Count == 0) { listArea.Children.Add(Empty()); return; }
+        // Failed dictations come first, so they're easy to try again (hidden while searching, they have no text).
+        var failed = query.Length == 0 && appFilter == null ? FailedStore.Items.ToList() : new List<FailedDictation>();
+        if (list.Count == 0 && failed.Count == 0) { listArea.Children.Add(Empty()); return; }
+        if (failed.Count > 0)
+        {
+            listPanel.Children.Add(new TextBlock { Style = Ui.Style("SectionLabel"), Text = "DIDN'T GO THROUGH", Margin = new Thickness(10, 10, 10, 4) });
+            foreach (var item in failed) listPanel.Children.Add(FailedRow(item));
+        }
         string? last = null;
         int index = 0;
         bool rise = !risen;
@@ -185,6 +192,42 @@ internal sealed class HistoryPage : UserControl
         b.HorizontalAlignment = HorizontalAlignment.Stretch;
         b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return b;
+    }
+
+    private FrameworkElement FailedRow(FailedDictation item)
+    {
+        var grid = new Grid { ColumnSpacing = 12, Padding = new Thickness(10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(Ui.AppIcon(item.ExePath, 28, this));
+        int secs = (int)Math.Round(item.SpeakSeconds ?? 0);
+        var title = Ui.Text($"Your {secs / 60}:{secs % 60:00} recording", 13, "regular", Br("Ink"));
+        var sub = Ui.Text($"{item.Reason}. Kept on this PC for 24 hours so you can try again.", 11.5, "regular", Br("Muted"));
+        sub.TextTrimming = TextTrimming.CharacterEllipsis;
+        var texts = Ui.Column(2, title, sub);
+        Grid.SetColumn(texts, 1); grid.Children.Add(texts);
+        var time = Ui.Text(item.Date.ToString("t"), 12, "regular", Br("Muted"));
+        time.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(time, 2); grid.Children.Add(time);
+        var again = Ui.Plain(new Border
+        {
+            Height = 28, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(14), Background = Br("AccentSoft"),
+            Child = Ui.Row(5, Ui.Icon("hi-refresh", 14, Br("AccentText")), Ui.Text("Try again", 12, "semibold", Br("AccentText"))),
+        }, () => App.Shared.Retry(item.Id, fromPill: false));
+        again.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(again, 3); grid.Children.Add(again);
+        var delete = Ui.Plain(new Border { Width = 28, Height = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = Ui.Icon("hi-trash", 15, Br("Muted")) },
+            () => App.Shared.DeleteFailed(item.Id), "Delete the recording");
+        delete.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(delete, 4); grid.Children.Add(delete);
+        return new Border
+        {
+            CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = grid, Margin = new Thickness(0, 0, 0, 4),
+            Background = Ui.Alpha("WarnBg", this, 0.55), BorderBrush = Ui.Alpha("WarnText", this, 0.18),
+        };
     }
 
     private FrameworkElement Empty()
