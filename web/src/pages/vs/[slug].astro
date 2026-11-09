@@ -62,7 +62,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
             <span role="rowheader" class="nm"><i class="ic" set:html={hi(iconFor(name), 20)} />{name}</span>
             {[a, b].map((v, j) => (
               <span role="cell" class:list={['v', { me: j === 0 }]}>
-                {v === true ? <i class="mk yes" aria-label="Yes" set:html={hi('check', 30)} /> : v === false ? <i class="mk no" aria-label="No" set:html={hi('minus', 30)} /> : v}
+                {v === true ? <i class="mk yes" role="img" aria-label="Yes" set:html={hi('check', 30)} /> : v === false ? <i class="mk no" role="img" aria-label="No" set:html={hi('minus', 30)} /> : v}
               </span>
             ))}
           </div>

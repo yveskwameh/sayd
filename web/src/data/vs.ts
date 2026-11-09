@@ -20,8 +20,8 @@ export interface Rival {
 export const RIVALS: Rival[] = [
   {
     slug: 'wispr-flow', name: 'Wispr Flow', short: 'Wispr Flow',
-    title: `Sayd vs Wispr Flow: a free Wispr Flow alternative for Mac and Windows`,
-    description: `Sayd vs Wispr Flow compared: price, free plan limits, privacy and cleanup. Sayd is free with no word limit on your computer, and Pro is ${price.monthly} a month instead of $15.`,
+    title: `Sayd vs Wispr Flow: a free alternative for Mac and Windows`,
+    description: `Sayd vs Wispr Flow on price, free plan limits, privacy and cleanup. Sayd is free with no word limit, and Pro is ${price.monthly} a month instead of $15.`,
     h1: 'Sayd vs Wispr Flow',
     lede: `Both turn your voice into clean writing in any app. Sayd is free with no word limit on your computer, keeps nothing by default and costs ${price.monthly} a month for Pro. Wispr Flow runs in the cloud, works on more devices and costs $15 a month.`,
     pickSayd: [
@@ -68,8 +68,8 @@ export const RIVALS: Rival[] = [
   },
   {
     slug: 'superwhisper', name: 'Superwhisper', short: 'Superwhisper',
-    title: 'Sayd vs Superwhisper: free AI cleanup for dictation on Mac and Windows',
-    description: `Sayd vs Superwhisper compared: free plans, AI cleanup, price and privacy. Sayd cleans up your words for free on your Mac or Windows PC, and Pro is ${price.monthly} a month instead of $8.49.`,
+    title: 'Sayd vs Superwhisper: free AI dictation cleanup, Mac and Windows',
+    description: `Sayd vs Superwhisper on free plans, AI cleanup, price and privacy. Sayd cleans up your words for free, and Pro is ${price.monthly} a month instead of $8.49.`,
     h1: 'Sayd vs Superwhisper',
     lede: `Both run dictation on your Mac or Windows PC for free. The difference is what happens to your words: Sayd removes filler, fixes punctuation and writes in each app's style on the free plan. Superwhisper's AI modes are part of Pro.`,
     pickSayd: [
@@ -115,7 +115,7 @@ export const RIVALS: Rival[] = [
   {
     slug: 'apple-dictation', name: 'Apple Dictation', short: 'Apple Dictation',
     title: 'Sayd vs Apple Dictation: a better dictation app for Mac',
-    description: 'Sayd vs Apple Dictation on Mac: what built-in dictation does, what it leaves in your text, and how Sayd cleans up filler, corrections and punctuation in every app.',
+    description: 'Sayd vs Apple Dictation on Mac: what built-in dictation leaves in your text, and how Sayd cleans up filler, corrections and punctuation in every app.',
     h1: 'Sayd vs Apple Dictation',
     lede: 'Sayd is free on your computer, like Apple Dictation. Apple Dictation types what you say. Sayd writes what you meant, taking out the ums and false starts and setting your words in the right style for the app you\'re in.',
     pickSayd: [
@@ -159,8 +159,8 @@ export const RIVALS: Rival[] = [
   },
   {
     slug: 'windows-voice-typing', name: 'Windows Voice Typing', short: 'Windows Voice Typing',
-    title: 'Sayd vs Windows Voice Typing: a better way to dictate on Windows',
-    description: 'Sayd vs Windows Voice Typing (Windows key + H): what built-in voice typing does, what it leaves in your text, and how Sayd cleans up filler, corrections and punctuation in every app, free.',
+    title: 'Sayd vs Windows Voice Typing: better dictation on Windows',
+    description: 'Sayd vs Windows Voice Typing (Windows key + H): what it leaves in your text, and how Sayd cleans up filler and punctuation in every app, free.',
     h1: 'Sayd vs Windows Voice Typing',
     lede: 'Sayd is free on your PC, like Windows Voice Typing. Voice Typing types what you say. Sayd writes what you meant, taking out the ums and false starts and setting your words in the right style for the app you\'re in.',
     pickSayd: [

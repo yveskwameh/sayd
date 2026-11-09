@@ -73,7 +73,8 @@ import { MODES } from './data';
   .kept.flash { transform: scale(1.12); }
   .cloud-body { position: relative; }
   .idle { position: absolute; inset: 0 auto auto 0; margin: 0; font: 400 clamp(19px, 1.9vw, 27px)/1.3 var(--serif); color: var(--muted); transition: opacity .35s; }
-  .flow[data-mode='mac'] .n-cloud { opacity: .45; }
+  .flow[data-mode='mac'] .n-cloud { border-style: dashed; background: transparent; }
+  .flow[data-mode='mac'] .n-cloud .kept { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
   .flow[data-mode='fast'] .idle, .flow .idle.hide { opacity: 0; }
   .wire { position: relative; align-self: center; height: 0; margin: 0 10px; border-top: 2px dashed var(--line); }
   .wire i { position: absolute; top: -1px; left: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); opacity: 0; }

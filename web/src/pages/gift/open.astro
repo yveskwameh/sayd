@@ -16,22 +16,22 @@ import GiftCard from '../../sections/gift/GiftCard.astro';
       <div class="card"><GiftCard /></div>
       <a class="go" data-go href="sayd://open">Open my gift in Sayd</a>
       <p class="or">New to Sayd? <a href="/download">Download it free</a>, sign in, then come back and press Open my gift.</p>
-      <div class="code"><span>Your gift code</span><button type="button" data-copy><b data-code></b><i data-copied>Copy</i></button><small>Or type it in Sayd: Settings, Plan and account, Have a gift code?</small></div>
+      <div class="code"><span>Your gift code</span><button type="button" data-copy><b data-code></b><i data-copied>Copy</i></button><small>Or type it in Sayd: Settings, Plan and account, Have a code?</small></div>
       <p class="fine">Pro starts when you open it. Already on a pass? The months are added on.</p>
     </div>
 
     <div class="msg" data-state="opened" hidden>
-      <h1>This gift is open.</h1>
+      <h2 class="h1">This gift is open.</h2>
       <p class="lead">It’s already been added to a Sayd account. If that was you, Pro is on in Plan and account.</p>
       <a class="go ghost" href="sayd://open">Open Sayd</a>
     </div>
     <div class="msg" data-state="refunded" hidden>
-      <h1>This gift was refunded.</h1>
+      <h2 class="h1">This gift was refunded.</h2>
       <p class="lead">It can’t be opened any more. Ask whoever gave it to you if you think this is a mistake.</p>
     </div>
     <div class="msg" data-state="missing" hidden>
-      <h1>We couldn’t find that gift.</h1>
-      <p class="lead">Check the link in your email, or type the code in Sayd under Plan and account, Have a gift code?</p>
+      <h2 class="h1">We couldn’t find that gift.</h2>
+      <p class="lead">Check the link in your email, or type the code in Sayd under Plan and account, Have a code?</p>
       <p class="or">Still stuck? Write to <a href="mailto:hello@getsayd.xyz">hello@getsayd.xyz</a>.</p>
     </div>
   </div>
@@ -40,7 +40,7 @@ import GiftCard from '../../sections/gift/GiftCard.astro';
 <style>
   .o { min-height: calc(100svh - 72px); display: flex; align-items: center; padding: clamp(40px, 6vw, 88px) 0; }
   .col { width: 100%; max-width: 520px; margin: 0 auto; padding: 0 var(--gutter); text-align: center; }
-  h1 { margin: 0; font: 400 clamp(36px, 5vw, 56px)/1.02 var(--serif); letter-spacing: -0.035em; text-wrap: balance; }
+  h1, .h1 { margin: 0; font: 400 clamp(36px, 5vw, 56px)/1.02 var(--serif); letter-spacing: -0.035em; text-wrap: balance; }
   .lead { margin: 12px 0 0; font-size: 17px; color: var(--muted); text-wrap: balance; }
   .card { margin: 32px auto 0; text-align: left; animation: pop .8s var(--ease) both .1s; }
   @keyframes pop { from { opacity: 0; transform: translateY(16px) rotate(-2deg) scale(.96); } to { opacity: 1; transform: none; } }

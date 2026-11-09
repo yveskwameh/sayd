@@ -6,8 +6,9 @@ import GiftForm from '../sections/gift/GiftForm.astro';
 import GiftCard from '../sections/gift/GiftCard.astro';
 import Pay from '../sections/gift/Pay.astro';
 import { price } from '../data/pricing';
+import { app, breadcrumbs } from '../data/seo';
 ---
-<Site title="Gift Sayd Pro: give someone 3 or 12 months of AI dictation" description={`Give a Sayd Pro pass: 3 months for ${price.pass3} or 12 months for ${price.pass12}, paid once. We email it on the day you pick, or you hand it over yourself.`} ogImage="/og/pricing.png">
+<Site title="Gift Sayd Pro: give someone 3 or 12 months of AI dictation" description={`Give a Sayd Pro pass: 3 months for ${price.pass3} or 12 months for ${price.pass12}, paid once. We email it on the day you pick, or you hand it over yourself.`} ogImage="/og/pricing.png" schema={[app, breadcrumbs([{ name: 'Gift Pro', path: '/gift' }])]}>
 <section class="b" data-gift>
   <div class="wrap">
     <div class="head">
