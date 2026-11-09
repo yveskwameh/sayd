@@ -14,6 +14,20 @@ import Site from '../../layouts/Site.astro';
       <button type="button" data-copy><b data-code></b><i data-copied>Copy link</i></button>
       <small data-codenote></small>
     </div>
+    <div class="share" data-share hidden>
+      <img data-share-img width="1080" height="1350" alt="Your gift card as an image: the Sayd pattern with the card on top" />
+      <p>Save the card as an image to send them, or post it. The code on it opens the gift.</p>
+      <div class="row tight">
+        <button type="button" class="go" data-save>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+          Save the image
+        </button>
+        <button type="button" class="go ghost" data-sharebtn hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M6 12.5v5A2.5 2.5 0 0 0 8.5 20h7a2.5 2.5 0 0 0 2.5-2.5v-5"/></svg>
+          Share
+        </button>
+      </div>
+    </div>
     <p class="fine">Your receipt comes from our payment partner by email. Questions? Write to <a href="mailto:hello@getsayd.xyz">hello@getsayd.xyz</a>.</p>
     <div class="row"><a class="go" href="/gift">Give another</a><a class="go ghost" href="/">Back to Sayd</a></div>
   </div>
@@ -32,6 +46,13 @@ import Site from '../../layouts/Site.astro';
   .code b { font: 600 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
   .code i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent-text); white-space: nowrap; }
   .code small { font-size: 12.5px; color: var(--muted); }
+  .share { margin-top: 28px; display: grid; gap: 14px; justify-items: center; }
+  .share img { width: min(320px, 100%); height: auto; border-radius: 18px; box-shadow: 0 24px 60px -24px rgba(11, 17, 13, .45); animation: rise .5s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .share p { margin: 4px 0 0; max-width: 360px; font-size: 14px; color: var(--muted); text-wrap: balance; }
+  .row.tight { margin-top: 0; }
+  .go { gap: 8px; border: 0; cursor: pointer; }
+  .go:disabled { opacity: .6; cursor: default; }
   .fine { margin: 22px 0 0; font-size: 13px; color: var(--muted); }
   .fine a { color: var(--accent-text); }
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
@@ -41,11 +62,12 @@ import Site from '../../layouts/Site.astro';
 </style>
 <script>
   import { API } from '../../data/gift';
+  import { drawGiftImage, toBlob } from '../../lib/giftImage';
   const root = document.querySelector<HTMLElement>('[data-thanks]')!;
   const set = (sel: string, text: string) => root.querySelectorAll<HTMLElement>(sel).forEach((e) => (e.textContent = text));
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const day = (unix: number) => new Date(unix * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const show = (g: { status: string; months: number; delivery: string; toName: string; sendAt: number | null; code: string | null }) => {
+  const show = (g: { status: string; months: number; delivery: string; toName: string; fromName?: string; message?: string | null; sendAt: number | null; code: string | null }) => {
     const to = (g.toName || '').trim() || 'them';
     const link = g.code ? `${location.origin}/gift/open?c=${g.code}` : '';
     if (g.delivery === 'me') {
@@ -66,6 +88,31 @@ import Site from '../../layouts/Site.astro';
       root.querySelector<HTMLElement>('[data-codebox]')!.hidden = false;
       root.querySelector('[data-copy]')?.addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(link); set('[data-copied]', 'Copied'); setTimeout(() => set('[data-copied]', 'Copy link'), 1600); } catch { /* clipboard blocked */ }
+      });
+      shareCard(g);
+    }
+  };
+  // The gift as an image to save or share, drawn here in the browser.
+  const shareCard = async (g: Parameters<typeof show>[0]) => {
+    const box = root.querySelector<HTMLElement>('[data-share]')!;
+    let blob: Blob;
+    try {
+      const cv = await drawGiftImage({ to: g.toName, from: g.fromName ?? '', months: g.months, message: g.message ?? '', code: g.code });
+      blob = await toBlob(cv);
+    } catch { return; }
+    const name = `sayd-gift${g.toName.trim() ? '-for-' + g.toName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : ''}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    root.querySelector<HTMLImageElement>('[data-share-img]')!.src = url;
+    box.hidden = false;
+    root.querySelector('[data-save]')!.addEventListener('click', () => {
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    });
+    const sb = root.querySelector<HTMLButtonElement>('[data-sharebtn]')!;
+    if (navigator.canShare?.({ files: [file] })) {
+      sb.hidden = false;
+      sb.addEventListener('click', async () => {
+        try { await navigator.share({ files: [file], title: 'A Sayd gift', text: `A gift for you: ${g.months} months of Sayd Pro. Open it at getsayd.xyz/gift/open` }); } catch { /* closed the share sheet */ }
       });
     }
   };
