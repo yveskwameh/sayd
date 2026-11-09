@@ -241,7 +241,7 @@ struct ProgressScreen: View {
                         Rectangle()
                             .fill(Palette.line)
                             .frame(height: 2)
-                            .offset(y: -22 - chart * CGFloat(state.dailyGoal) / CGFloat(top))
+                            .offset(y: -21 - (chart - 2) * CGFloat(state.dailyGoal) / CGFloat(top)) // stays visible at the very top
                         HStack(alignment: .bottom, spacing: 8) {
                             ForEach(Array(week.daily.enumerated()), id: \.offset) { i, words in
                                 VStack(spacing: 6) {
@@ -256,8 +256,13 @@ struct ProgressScreen: View {
                             }
                         }
                     }
+                    // Pinned to the whole chart area, bottom first, so the bars stand on the bottom and the goal
+                    // line stays inside the chart. Before, this group was only as tall as the tallest bar and sat at
+                    // the top, which pushed the goal line out of the card (Yves, 9 Nov 2026).
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
                 }
                 .frame(height: 190)
+                .clipped()
             }
         }
     }
