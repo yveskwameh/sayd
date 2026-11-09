@@ -213,6 +213,7 @@ internal sealed class PillWindow : Window
                 App.Notice.NothingHeard => "nothing",
                 App.Notice.Error => "error-" + app.NoticeText,
                 App.Notice.Limit => "limit",
+                App.Notice.Taste => "taste",
                 App.Notice.Failed => "failed-" + app.FailedShown,
                 App.Notice.Update => "update-" + Updates.Now + Updates.Required + Updates.Progress,
                 _ => "idle",
@@ -244,7 +245,7 @@ internal sealed class PillWindow : Window
             default:
                 if (error) { ring = "WarnText"; glowOpacity = 0.12; }
                 else if (key.StartsWith("style-")) { ring = "Accent"; glowOpacity = 0.14; }
-                else if (key.StartsWith("celebrate-")) { ring = "Gold"; glowOpacity = 0.16; }
+                else if (key.StartsWith("celebrate-") || key == "taste") { ring = "Gold"; glowOpacity = 0.16; }
                 else if (key.StartsWith("update-")) { ring = "Accent"; glowOpacity = 0.14; }
                 else if (key.StartsWith("failed-")) { ring = "WarnText"; glowOpacity = 0.12; }
                 break;
@@ -325,6 +326,11 @@ internal sealed class PillWindow : Window
                 content.Children.Add(Ui.Text("Didn't go through", 13, "semibold", Br("Ink")));
                 if (app.FailedShown is Guid failedId)
                     content.Children.Add(Action("Try again", "hi-refresh", true, () => App.Shared.Retry(failedId, fromPill: true)));
+                break;
+            case "taste":
+                content.Children.Add(Ui.Icon("hi-sparkles", 18, Br("Gold")));
+                content.Children.Add(Ui.Text(app.NoticeText, 13, "semibold", Br("Ink")));
+                content.Children.Add(Action("Upgrade", "hi-sparkles", false, () => App.Shared.OpenPage("Settings", "account")));
                 break;
             case "limit":
                 content.Children.Add(Ui.Icon("hi-laptop", 18, Br("AccentText")));

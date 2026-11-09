@@ -109,6 +109,33 @@ internal static class Writer
     };
 
 
+    /// Pidgin on Pro (and Free's weekly taste of Pro), Yves 9 Nov 2026, the same as the Mac: translated, then written
+    /// to Structure quality. Free Pidgin stays a plain translation.
+    private const string RichPidginReminder = "Translate the dictation below from Nigerian Pidgin into clear, natural standard English, then lay it out like a well written message: short paragraphs where the topic changes, and any list of three or more things as lines starting with \"- \". Delete fillers, repeats and corrected parts. Keep every point. Output only the English text.";
+
+    private static string RichPidginInstructions => Instructions("pidgin") + """
+
+
+        Then make it read like a well written message, the way the Structure style does.
+        Choose clear, natural English words, not word for word translations ("I go come" becomes "I'll be back", "e don do" becomes "that's enough").
+        Split it into short paragraphs where the topic changes.
+        When the speaker lists three or more items, options or steps, write them as a list, one per line, starting with "- ".
+        Do not add headings, greetings or sign-offs the speaker didn't say.
+
+        Example input:
+        Oga abeg I wan remind you say the client go come tomorrow, we never finish the slides, the logo still dey for draft, and una never send the invoice. Make we see for office by nine.
+        Example output:
+        I want to remind you that the client is coming tomorrow, and we still have work to do:
+        - The slides aren't finished
+        - The logo is still a draft
+        - The invoice hasn't been sent
+
+        Let's meet at the office by nine.
+        """;
+
+    private static bool Rich(string mode) => mode == "pidgin" && Account.RichPidgin;
+    private static string SystemFor(string mode) => Rich(mode) ? RichPidginInstructions : Instructions(mode);
+
     private static string VocabularyHint(IEnumerable<DictionaryEntry> entries)
     {
         var items = entries.Where(e => e.Word.Trim().Length > 0).Take(40)
@@ -120,7 +147,7 @@ internal static class Writer
     /// Private writing: loads Qwen and reads this style's instructions while you talk (PrivateWriter.Warm).
     public static void Warm(string mode)
     {
-        if (UsesAI(mode)) PrivateWriter.Warm(Instructions(mode));
+        if (UsesAI(mode)) PrivateWriter.Warm(SystemFor(mode));
     }
 
     /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout,
@@ -132,13 +159,13 @@ internal static class Writer
         if (!UsesAI(mode)) return text;
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words > 1200) throw new InvalidOperationException("Too long to polish");
-        string prompt = TaskReminder(mode) + tuning.PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
+        string prompt = (Rich(mode) ? RichPidginReminder : TaskReminder(mode)) + tuning.PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
         string result;
         if (onDevice)
         {
             // The processor is slower than the cloud, so it gets more time (the Mac gives its bigger Qwen more time too).
             var local = TimeSpan.FromSeconds(Math.Min(45.0, 12.0 + words * 0.12));
-            result = await PrivateWriter.Respond(Instructions(mode), prompt, words * 2 + 150, local);
+            result = await PrivateWriter.Respond(SystemFor(mode), prompt, words * 2 + 150, local);
             // A small model sometimes answers the text instead of rewriting it: keep what was said when the result
             // is far longer than the dictation or empty.
             if (result.Length > text.Length * 3 + 200) result = "";
@@ -146,7 +173,7 @@ internal static class Writer
         else
         {
             var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
-            result = await SaydApi.Chat(Instructions(mode), prompt, words * 2 + 150, timeout);
+            result = await SaydApi.Chat(SystemFor(mode), prompt, words * 2 + 150, timeout);
         }
         result = NoSemicolons(result.Replace(" \u2014 ", ", ").Replace("\u2014", ", ")).Trim();
         return result.Length == 0 ? text : tuning.Finish(result);

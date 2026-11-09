@@ -445,7 +445,7 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed, Taste }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
@@ -619,7 +619,7 @@ public partial class App : Application
         if (Practicing) return PracticeStyle ?? "instant";
         var s = Settings.Current;
         var mode = app != null && s.AppStyles.TryGetValue(app.Program, out var own) ? own : s.WritingMode;
-        // Polish and Structure are part of Pro. On Free, Sayd writes with Instant.
+        // Polish and Structure are part of Pro. On Free, Sayd writes with them while the weekly taste lasts, then Instant.
         return Account.Allows(mode) ? mode : "instant";
     }
 
@@ -674,6 +674,8 @@ public partial class App : Application
             // Private or the week's cloud words are used up (and the writing model is downloaded); otherwise Instant.
             var text = TextCleaner.Clean(raw);
             string? engine = null;
+            // Free's weekly taste of Pro: decided before writing, so a dictation that ends the taste counts in full.
+            bool tasting = Account.UsesTaste(style);
             bool cloudWriter = Settings.Current.CloudEnabled && Account.CanUseCloud;
             if (Writer.UsesAI(style) && (cloudWriter || PrivateWriter.IsReady))
             {
@@ -708,6 +710,15 @@ public partial class App : Application
             SetStatus($"{(copy ? "Copied" : "Pasted")} in {watch.Elapsed.TotalSeconds:0.0} s");
             ShowNotice(copy ? Notice.Copied : Notice.Pasted, "", 4, Stats.Words(text));
             Celebrate(CelebrationCheck.NewMoments(before, Stats.Now));
+            // The weekly taste of Pro (Free): count what a Pro style wrote. When it runs out, say so after the Pasted pill.
+            if (tasting && style != "instant" && Account.AddTasteWords(Stats.Words(text)))
+            {
+                int token = noticeToken;
+                _ = Task.Delay(4200).ContinueWith(_ => queue.TryEnqueue(() =>
+                {
+                    if (CurrentPhase == Phase.Idle && noticeToken == token) ShowNotice(Notice.Taste, "Pro words used until Monday", 6);
+                }));
+            }
         }
         catch (SaydApi.ApiError e) when (e.Code == "weekly_limit")
         {

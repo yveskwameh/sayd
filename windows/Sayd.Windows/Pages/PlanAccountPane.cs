@@ -23,11 +23,13 @@ internal sealed class PlanAccountPane : UserControl
     private static readonly string[] FreeItems =
     {
         "Unlimited private dictation on this PC", $"{Pricing.FreeCloudWordsText} cloud words a week",
-        "Pidgin, streaks, coach and Dictionary", "Instant writing style",
+        "Streaks, coach and Dictionary", "Instant writing style",
+        "1,000 Pro words a week to try Pro", "Pidgin to English",
     };
     private static readonly string[] ProItems =
     {
         "Unlimited cloud words", "Polish, Structure and your own writing styles",
+        "Restyle any past dictation", "A Dictionary that fills itself",
         "AI summary of your week and your notes", "Priority speed on the fastest models",
     };
 
@@ -224,13 +226,31 @@ internal sealed class PlanAccountPane : UserControl
         var nt = Ui.Text(limit ? "Used up for this week. Sayd is working in private mode on your PC until Monday."
                                : "When they run out, Sayd keeps working in private mode on your PC.", 12.5, "regular", Br("Muted"), wrap: true);
         Grid.SetColumn(nt, 1); note.Children.Add(nt);
-        var box = Widgets.Box(Ui.Column(10, meter, Track(Account.UsedFraction, false), note), this, "Bg", 12, new Thickness(14), line: true);
+        // The weekly taste of Pro (Yves, 9 Nov 2026).
+        int tasted = Math.Min(Account.TasteWords, Account.WeeklyProTaste);
+        var tasteMeter = new Grid();
+        var tl = new TextBlock { FontFamily = Ui.Font("Geist"), FontSize = 13, Foreground = Br("Ink") };
+        tl.Inlines.Add(new Run { Text = tasted.ToString("N0"), FontFamily = Ui.Font("GeistSemiBold") });
+        tl.Inlines.Add(new Run { Text = $" of {Account.WeeklyProTaste:N0} Pro words this week" });
+        tasteMeter.Children.Add(tl);
+        var tleft = Ui.Text(Account.TasteLeft == 0 ? "Back on Monday" : $"{Account.TasteLeft:N0} left", 13, "regular", Br("Muted"));
+        tleft.HorizontalAlignment = HorizontalAlignment.Right;
+        tasteMeter.Children.Add(tleft);
+        var tasteNote = new Grid { ColumnSpacing = 8 };
+        tasteNote.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        tasteNote.ColumnDefinitions.Add(new ColumnDefinition());
+        tasteNote.Children.Add(Ui.Icon("hi-sparkles", 15, Br("Muted")));
+        var tn = Ui.Text("A taste of Polish, Structure and Pidgin written like Pro. Then Instant until Monday.", 12.5, "regular", Br("Muted"), wrap: true);
+        Grid.SetColumn(tn, 1); tasteNote.Children.Add(tn);
+        var divider = new Border { Height = 1, Background = Br("Line"), Margin = new Thickness(0, 4, 0, 4) };
+        var box = Widgets.Box(Ui.Column(10, meter, Track(Account.UsedFraction, false), note, divider, tasteMeter,
+                                        Track((double)tasted / Account.WeeklyProTaste, false, "Gold"), tasteNote), this, "Bg", 12, new Thickness(14), line: true);
         box.Margin = new Thickness(0, 16, 0, 14);
         return Card(Ui.Column(0, head, resets, box, CheckGrid(FreeItems)));
     }
 
     /// The weekly cloud word bar. Pro shows a dashed, never-ending bar (WordTrack).
-    private FrameworkElement Track(double fraction, bool unlimited)
+    private FrameworkElement Track(double fraction, bool unlimited, string color = "Accent")
     {
         var grid = new Grid { Height = 8 };
         grid.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = Br("Sunken") });
@@ -242,7 +262,7 @@ internal sealed class PlanAccountPane : UserControl
             grid.SizeChanged += (_, e) => grid.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, 8) };
             return grid;
         }
-        var fill = new Border { CornerRadius = new CornerRadius(4), Background = Br("Accent"), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        var fill = new Border { CornerRadius = new CornerRadius(4), Background = Br(color), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         grid.Children.Add(fill);
         grid.SizeChanged += (_, e) => Tween.Spring(fill, fill.Width, fraction > 0 ? Math.Max(8, e.NewSize.Width * fraction) : 0, 0.9, 0.15, w => fill.Width = Math.Max(0, w), delay: 0.15);
         return grid;

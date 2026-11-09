@@ -74,6 +74,9 @@ internal sealed class Settings
     public string ShareSize { get; set; } = "portrait";
     /// The Dictionary fills itself (Pro): Sayd adds names and words you use often (the switch on the Dictionary page).
     public bool LearnWords { get; set; } = true;
+    /// Free's weekly taste of Pro: words written with Pro styles this week, and which week ("2026-46").
+    public int TasteWords { get; set; }
+    public string TasteWeek { get; set; } = "";
     /// Words removed from the Dictionary, lowercased. Sayd never learns these again.
     public List<string> LearnDismissed { get; set; } = new();
 

@@ -43,7 +43,44 @@ internal static class Account
     public static bool CanUseCloud => !LimitReached;
 
     /// Polish, Structure and your own style settings are part of Pro. Pidgin to English and Instant stay free.
-    public static bool Allows(string mode) => IsPro || mode == "instant" || mode == "pidgin";
+    /// Free gets a weekly taste: Pro styles work until this week's taste words are used.
+    public static bool Allows(string mode) => IsPro || mode == "instant" || mode == "pidgin" || TasteLeft > 0;
+
+    // MARK: The weekly taste of Pro (Yves, 9 Nov 2026, the same as the Mac)
+
+    /// Free: Polish, Structure and Pidgin written to Pro quality for this many words a week, then Instant (and plain
+    /// Pidgin) until Monday.
+    public const int WeeklyProTaste = 1_000;
+
+    public static int TasteWords
+    {
+        get
+        {
+            var s = Settings.Current;
+            if (s.TasteWeek != CurrentWeekKey) { s.TasteWeek = CurrentWeekKey; s.TasteWords = 0; s.Save(); }
+            return s.TasteWords;
+        }
+    }
+
+    public static int TasteLeft => IsPro ? 0 : Math.Max(0, WeeklyProTaste - TasteWords);
+
+    /// Pidgin written to Structure quality: Pro, or Free with taste left. Otherwise a plain translation.
+    public static bool RichPidgin => IsPro || TasteLeft > 0;
+
+    /// A dictation in this style uses the weekly taste of Pro (Free only).
+    public static bool UsesTaste(string mode) => !IsPro && (mode is "polish" or "structure" or "pidgin") && TasteLeft > 0;
+
+    /// Counts words written with a Pro style on Free. Returns true when this one used up the week's taste.
+    public static bool AddTasteWords(int words)
+    {
+        if (IsPro || words <= 0) return false;
+        int before = TasteWords;
+        var s = Settings.Current;
+        s.TasteWords = before + words;
+        s.Save();
+        Changed?.Invoke();
+        return before < WeeklyProTaste && s.TasteWords >= WeeklyProTaste;
+    }
 
     public static string Initials
     {

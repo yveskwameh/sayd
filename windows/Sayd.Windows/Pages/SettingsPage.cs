@@ -310,7 +310,7 @@ internal sealed class SettingsPage : UserControl
             new Segments(modes.Select(m => ((string?)Writer.Icon(m), Writer.ShortTitle(m), Writer.ShortTitle(m))).ToList(), Array.IndexOf(modes, s.WritingMode),
                          i => { s.WritingMode = modes[i]; Save(); ShowPane(false); }) { HorizontalAlignment = HorizontalAlignment.Left },
             Ui.Text(Writer.Summary(s.WritingMode), 12, "regular", Br("Muted"), wrap: true));
-        if (!Account.Allows(s.WritingMode)) defaultBody.Children.Add(ProNote(s.WritingMode));
+        if (!Account.IsPro && s.WritingMode != "instant") defaultBody.Children.Add(ProNote(s.WritingMode));
         else if (Writer.UsesAI(s.WritingMode) && !s.CloudEnabled && !PrivateWriter.IsReady)
             defaultBody.Children.Add(Ui.Text($"Private writes with Instant until the writing model is on this PC. Download it ({PrivateWriter.DownloadSize}) in AI and privacy, or choose Fast there.", 12, "regular", Br("WarnText"), wrap: true));
         defaultBody.Padding = new Thickness(16);
@@ -376,7 +376,7 @@ internal sealed class SettingsPage : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(new ProBadge { VerticalAlignment = VerticalAlignment.Center });
-        var t = Ui.Text($"{Writer.ShortTitle(mode)} is part of Pro. On Free, Sayd writes with Instant.", 12, "regular", Br("Muted"), wrap: true);
+        var t = Ui.Text(HomePage.TasteText(mode), 12, "regular", Br("Muted"), wrap: true);
         Grid.SetColumn(t, 1); grid.Children.Add(t);
         var see = Secondary("See Pro", () => Go("account"));
         Grid.SetColumn(see, 2); grid.Children.Add(see);

@@ -27,8 +27,8 @@ internal sealed class HomePage : UserControl
     {
         this.go = go;
         Content = scroll;
-        Loaded += (_, _) => { Build(); Store.Changed += Rebuild; App.Shared.Changed += OnApp; Updates.Changed += OnUpdates; };
-        Unloaded += (_, _) => { Store.Changed -= Rebuild; App.Shared.Changed -= OnApp; Updates.Changed -= OnUpdates; };
+        Loaded += (_, _) => { Build(); Store.Changed += Rebuild; App.Shared.Changed += OnApp; Updates.Changed += OnUpdates; Account.Changed += OnTaste; };
+        Unloaded += (_, _) => { Store.Changed -= Rebuild; App.Shared.Changed -= OnApp; Updates.Changed -= OnUpdates; Account.Changed -= OnTaste; };
         Ui.RebuildOnTheme(this, Build);
     }
 
@@ -120,10 +120,35 @@ internal sealed class HomePage : UserControl
 
         string[] modes = { "instant", "polish", "structure", "pidgin" };
         var styles = new Segments(modes.Select(m => ((string?)Writer.Icon(m), Writer.ShortTitle(m), Writer.ShortTitle(m))).ToList(),
-            Array.IndexOf(modes, Settings.Current.WritingMode), i => { Settings.Current.WritingMode = modes[i]; Settings.Current.Save(); })
+            Array.IndexOf(modes, Settings.Current.WritingMode), i => { Settings.Current.WritingMode = modes[i]; Settings.Current.Save(); PaintTaste(); })
         { HorizontalAlignment = HorizontalAlignment.Center };
 
-        return Ui.Column(16, ring, Ui.Column(6, title, sub), styles);
+        tasteNote = new Grid { HorizontalAlignment = HorizontalAlignment.Center };
+        PaintTaste();
+        return Ui.Column(16, ring, Ui.Column(6, title, sub), Ui.Column(10, styles, tasteNote));
+    }
+
+    /// Free: the weekly taste of Pro, counted down under the styles (ProStyleNote on the Mac, compact).
+    private Grid tasteNote = new();
+    private void OnTaste() => DispatcherQueue.TryEnqueue(PaintTaste);
+
+    private void PaintTaste()
+    {
+        tasteNote.Children.Clear();
+        var mode = Settings.Current.WritingMode;
+        if (Account.IsPro || mode == "instant") return;
+        var see = Ui.Plain(Ui.Text("See Pro", 12, "semibold", Br("AccentText")), () => App.Shared.OpenPage("Settings", "account"), "See what Pro adds");
+        tasteNote.Children.Add(Ui.Row(8, new ProBadge { VerticalAlignment = VerticalAlignment.Center }, Ui.Text(TasteText(mode), 12, "regular", Br("Muted")), see));
+    }
+
+    /// How many Pro words are left this week, or what happens until Monday.
+    internal static string TasteText(string mode)
+    {
+        int left = Account.TasteLeft;
+        string after = mode == "pidgin" ? "plain Pidgin to English" : "Instant";
+        if (left > 0) return $"{left:N0} of {Account.WeeklyProTaste:N0} Pro words left this week, then {after} until Monday.";
+        return mode == "pidgin" ? "Pro words used for this week. Pidgin is a plain translation until Monday."
+                                : $"{Writer.ShortTitle(mode)} is part of Pro. Your Pro words for this week are used, so Sayd writes with Instant until Monday.";
     }
 
     /// The big talk button. Lifts a little on hover and pulses red while Sayd listens.
