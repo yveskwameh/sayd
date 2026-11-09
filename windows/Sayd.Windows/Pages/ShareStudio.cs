@@ -293,10 +293,10 @@ internal static class ShareStudio
             if (png == null) { App.Shared.Flash("Couldn't make the image. Try again."); return; }
             try
             {
-                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                 Directory.CreateDirectory(folder);
                 var name = $"Sayd {place.Title().ToLowerInvariant()} {DateTime.Now:yyyy-MM-dd} {size.Title().ToLowerInvariant()}.png";
-                var path = Path.Combine(folder, name);
+                var path = System.IO.Path.Combine(folder, name);
                 await File.WriteAllBytesAsync(path, png);
                 System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
                 App.Shared.Flash("Saved to Downloads");
@@ -307,14 +307,14 @@ internal static class ShareStudio
         // MARK: The What menu, just under the What card, above the rest of the panel
 
         var menuLayer = new Grid { Visibility = Visibility.Collapsed };
-        var catcher = new Grid { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0)) };
-        catcher.Tapped += (_, e) => { e.Handled = true; closeMenu(); };
-        menuLayer.Children.Add(catcher);
         var menu = new Border
         {
             Padding = new Thickness(5), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Background = Br("Surface"), BorderBrush = Br("Line"),
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 0, 24, 0),
         };
+        var catcher = new Grid { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0)) };
+        catcher.Tapped += (_, e) => { e.Handled = true; closeMenu(); };
+        menuLayer.Children.Add(catcher);
         menuLayer.Children.Add(menu);
         Grid.SetColumn(menuLayer, 1);
         card.Children.Add(menuLayer);
