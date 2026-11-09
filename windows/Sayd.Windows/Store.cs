@@ -74,7 +74,9 @@ internal static class Store
         catch (Exception e) { App.Log(e); }
     }
 
-    public static void SaveHistory() { Save("history.json", History); Changed?.Invoke(); }
+    /// Goes up by one every time history changes, so Stats.Now can reuse its numbers until then.
+    public static int HistoryVersion { get; private set; }
+    public static void SaveHistory() { HistoryVersion++; Save("history.json", History); Changed?.Invoke(); }
     public static void SaveDictionary() { Save("dictionary.json", Dictionary); Changed?.Invoke(); }
 
     public static void Add(HistoryEntry entry)
@@ -135,15 +137,30 @@ internal sealed class Stats
     public readonly int Goal;
 
     public Stats(List<HistoryEntry> history, int goal) { History = history; Goal = goal; }
-    public static Stats Now => new(Store.History, Settings.Current.DailyGoal);
+
+    // Worked out once per history change instead of on every redraw (bd3a86b on the Mac). Pages ask for Stats.Now
+    // many times while they draw, and each ask used to walk the whole history again.
+    private static Stats? cached;
+    private static (int Version, int Goal, DateTime Day) cachedKey;
+    public static Stats Now
+    {
+        get
+        {
+            var key = (Store.HistoryVersion, Settings.Current.DailyGoal, DateTime.Today);
+            if (cached == null || cachedKey != key) { cached = new(Store.History, key.Item2); cachedKey = key; }
+            return cached;
+        }
+    }
 
     public static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    public int WordsOn(DateTime day) => History.Where(e => e.Date.Date == day.Date).Sum(e => Words(e.Cleaned));
+    private Dictionary<DateTime, int>? byDay;
+    private Dictionary<DateTime, int> ByDay => byDay ??= History.GroupBy(e => e.Date.Date).ToDictionary(g => g.Key, g => g.Sum(e => Words(e.Cleaned)));
+    public int WordsOn(DateTime day) => ByDay.GetValueOrDefault(day.Date);
     public int WordsToday => WordsOn(DateTime.Today);
     public double GoalProgress => Goal > 0 ? Math.Min((double)WordsToday / Goal, 1) : 0;
 
-    private HashSet<DateTime> ActiveDays => History.Select(e => e.Date.Date).ToHashSet();
+    private HashSet<DateTime> ActiveDays => ByDay.Keys.ToHashSet();
 
     /// Days in a row with at least one dictation, counting today or yesterday as the latest.
     public int Streak
@@ -159,9 +176,10 @@ internal sealed class Stats
         }
     }
 
-    public int BestStreak
+    private int? bestStreak;
+    public int BestStreak => bestStreak ??= WorkOutBestStreak();
+    private int WorkOutBestStreak()
     {
-        get
         {
             int best = 0, run = 0;
             DateTime? previous = null;
@@ -202,7 +220,14 @@ internal sealed class Stats
         public double FillersPerMinute => SpeakMinutes > 0.05 ? Removed / SpeakMinutes : 0;
     }
 
+    private readonly Dictionary<int, WeekSummary> summaries = new();
     public WeekSummary Summary(int weeksAgo = 0)
+    {
+        if (summaries.TryGetValue(weeksAgo, out var done)) return done;
+        return summaries[weeksAgo] = WorkOutSummary(weeksAgo);
+    }
+
+    private WeekSummary WorkOutSummary(int weeksAgo)
     {
         var days = Week(weeksAgo);
         var list = Entries(days);
@@ -219,14 +244,15 @@ internal sealed class Stats
         return w;
     }
 
-    public int TotalWords => History.Sum(e => Words(e.Cleaned));
+    public int TotalWords => ByDay.Values.Sum();
     /// One point per word, plus 50 for every day you talked.
     public int Xp => TotalWords + ActiveDays.Count * 50;
     public static int XpFor(int level) => level <= 1 ? 0 : (int)(500 * Math.Pow(level - 1, 1.4));
 
+    private int? level;
     public int Level
     {
-        get { int level = 1; int xp = Xp; while (xp >= XpFor(level + 1)) level++; return level; }
+        get { if (level is int l) return l; int n = 1; int xp = Xp; while (xp >= XpFor(n + 1)) n++; level = n; return n; }
     }
 
     public double LevelProgress
@@ -248,9 +274,10 @@ internal sealed class Stats
 
     public sealed record Badge(string Id, string Title, string Icon, bool Earned);
 
-    public List<Badge> Badges
+    private List<Badge>? badges;
+    public List<Badge> Badges => badges ??= WorkOutBadges();
+    private List<Badge> WorkOutBadges()
     {
-        get
         {
             bool cleanRun = History.Any(e => Words(e.Cleaned) >= 60 && Words(e.Raw) == Words(e.Cleaned));
             int total = TotalWords, best = BestStreak;

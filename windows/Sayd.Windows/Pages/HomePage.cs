@@ -4,6 +4,7 @@ using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
@@ -217,7 +218,18 @@ internal sealed class HomePage : UserControl
         Grid.SetColumn(time, 3); grid.Children.Add(time);
         var copy = Widgets.CopyIcon(() => entry.Cleaned, this);
         Grid.SetColumn(copy, 4); grid.Children.Add(copy);
-        return Widgets.HoverRow(grid, this, 10);
+        var row = Widgets.HoverRow(grid, this, 10);
+        // The row opens that dictation in History. The copy button keeps its own click.
+        row.Tapped += (_, e) =>
+        {
+            for (var el = e.OriginalSource as DependencyObject; el != null && el != row; el = VisualTreeHelper.GetParent(el))
+                if (el is ButtonBase) return;
+            HistoryPage.OpenAt = entry.Id;
+            go("History");
+        };
+        ToolTipService.SetToolTip(row, "Open in History");
+        Cursor.SetHand(row);
+        return row;
     }
 
     private FrameworkElement FirstTries()

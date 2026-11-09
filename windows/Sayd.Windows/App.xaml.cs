@@ -235,7 +235,7 @@ public partial class App : Application
     private async void ShortcutPressed(ushort vk)
     {
         if (CurrentPhase != Phase.Idle) return;
-        if (vk == 0x56) { if (LastTranscript.Length > 0) await Paster.Paste(LastTranscript); return; }
+        if (vk == 0x56) { if (LastTranscript.Length > 0) { await Paster.WaitForModifiersUp(); await Paster.Paste(LastTranscript); } return; }
         int index = vk - 0x31;
         if (index < 0 || index >= Writer.Modes.Length) return;
         var mode = Writer.Modes[index];

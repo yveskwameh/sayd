@@ -233,7 +233,8 @@ internal sealed class ProgressPage : UserControl
     private FrameworkElement WordsADay(Stats.WeekSummary week)
     {
         int goal = Settings.Current.DailyGoal;
-        int top = Math.Max(Math.Max(week.Daily.DefaultIfEmpty(0).Max(), goal), 1);
+        // A little room above the tallest bar or the goal, so the goal line always sits inside the chart (030bbb8 on the Mac).
+        double top = Math.Max(Math.Max(week.Daily.DefaultIfEmpty(0).Max(), goal), 1) * 1.08;
         var head = new Grid();
         head.Children.Add(Widgets.Label("hi-chart", "Words a day", this, size: 14));
         var g = Ui.Text($"Goal {goal:N0}", 12, "regular", Br("Muted"));
@@ -262,7 +263,7 @@ internal sealed class ProgressPage : UserControl
             Grid.SetColumn(cell, i);
             bars.Children.Add(cell);
         }
-        var goalLine = new Border { Height = 2, Background = Br("Line"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, labels + chart * goal / top) };
+        var goalLine = new Border { Height = 2, Background = Br("Line"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, labels + Math.Min(chart * goal / top, chart - 2)) };
         area.Children.Add(goalLine);
         area.Children.Add(bars);
         return Widgets.Card(Ui.Column(12, head, area));

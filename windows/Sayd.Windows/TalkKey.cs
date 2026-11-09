@@ -102,9 +102,9 @@ internal sealed class TalkKey : IDisposable
     public event Action<ushort, bool, bool>? Seen;
 
     /// While set, every key event goes here (kind, code, modifiers held) and nothing reaches other apps.
-    private Action<KeyKind, ushort, HashSet<ushort>>? recorder;
+    private volatile Action<KeyKind, ushort, HashSet<ushort>>? recorder;
 
-    private TalkCombo combo = TalkCombo.RightAlt;
+    private volatile TalkCombo combo = TalkCombo.RightAlt;
     public TalkCombo Combo { get => combo; set { combo = value.Copy(); isDown = false; swallowUp = null; } }
 
     public const double MinimumHold = 0.25, TapLength = 0.3;
@@ -117,12 +117,31 @@ internal sealed class TalkKey : IDisposable
 
     public bool IsDown => isDown;
 
+    private uint hookThread;
+
+    /// The hook runs on its own thread with its own message loop (cdb74e3 on the Mac). Windows waits for a low-level
+    /// hook before every key reaches any app, so on the UI thread a busy redraw made typing everywhere stall.
+    /// Everything that touches the UI is passed to `queue`.
     public TalkKey(DispatcherQueue queue)
     {
         this.queue = queue;
         proc = OnKey;
-        hook = Native.SetWindowsHookExW(Native.WH_KEYBOARD_LL, proc, Native.GetModuleHandleW(null), 0);
-        if (hook == IntPtr.Zero) throw new InvalidOperationException("Couldn't watch the keyboard (error " + Marshal.GetLastWin32Error() + ").");
+        int error = 0;
+        using var ready = new System.Threading.ManualResetEventSlim();
+        var thread = new System.Threading.Thread(() =>
+        {
+            hookThread = Native.GetCurrentThreadId();
+            hook = Native.SetWindowsHookExW(Native.WH_KEYBOARD_LL, proc, Native.GetModuleHandleW(null), 0);
+            if (hook == IntPtr.Zero) error = Marshal.GetLastWin32Error();
+            ready.Set();
+            if (hook == IntPtr.Zero) return;
+            while (Native.GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0) { }
+            Native.UnhookWindowsHookEx(hook);
+            hook = IntPtr.Zero;
+        }) { IsBackground = true, Name = "Sayd talk key", Priority = System.Threading.ThreadPriority.Highest };
+        thread.Start();
+        ready.Wait();
+        if (hook == IntPtr.Zero) throw new InvalidOperationException("Couldn't watch the keyboard (error " + error + ").");
     }
 
     /// Starts or stops recording a new talk key. Returns true while recording.
@@ -143,7 +162,7 @@ internal sealed class TalkKey : IDisposable
         return Native.CallNextHookEx(hook, nCode, wParam, lParam);
     }
 
-    /// Returns true when the key is Sayd's and should not reach the app underneath. Runs on the UI thread (the hook's thread).
+    /// Returns true when the key is Sayd's and should not reach the app underneath. Runs on the hook's own thread.
     private bool Handle(int msg, Native.KBDLLHOOKSTRUCT info)
     {
         bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN;
@@ -157,7 +176,7 @@ internal sealed class TalkKey : IDisposable
         // Windows sometimes reports Alt, Ctrl or Shift without a side; low-level hooks normally get the sided code.
         vk = KeyNames.Sided(vk, (info.flags & Native.LLKHF_EXTENDED) != 0);
 
-        Seen?.Invoke(vk, down, injected);
+        if (Seen is { } seen) { bool d = down, inj = injected; ushort code = vk; queue.TryEnqueue(() => seen(code, d, inj)); }
         if (injected) return false;
 
         KeyKind kind;
@@ -241,6 +260,6 @@ internal sealed class TalkKey : IDisposable
 
     public void Dispose()
     {
-        if (hook != IntPtr.Zero) { Native.UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+        if (hookThread != 0) { Native.PostThreadMessageW(hookThread, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero); hookThread = 0; }
     }
 }

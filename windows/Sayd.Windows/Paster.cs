@@ -42,6 +42,21 @@ internal static class Paster
         }
     }
 
+    /// Waits until Ctrl, Alt, Shift and the Windows key are all let go, for up to two seconds (8747fb5 on the Mac).
+    /// Ctrl + Alt + V pastes again; sent while Alt is still held, apps read the paste as Ctrl + Alt + V and do nothing.
+    public static async Task WaitForModifiersUp()
+    {
+        int[] keys = { 0x10, 0x11, 0x12, 0x5B, 0x5C }; // Shift, Ctrl, Alt, left and right Windows
+        for (int i = 0; i < 100; i++)
+        {
+            bool held = false;
+            foreach (var k in keys) if ((Native.GetAsyncKeyState(k) & 0x8000) != 0) { held = true; break; }
+            if (!held) break;
+            await Task.Delay(20);
+        }
+        await Task.Delay(30);
+    }
+
     /// Ctrl+Z in the app in front: the pill's Undo.
     public static void Undo()
     {

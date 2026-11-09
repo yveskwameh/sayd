@@ -24,9 +24,14 @@ internal sealed class HistoryPage : UserControl
     private bool showRaw;
     private bool risen;
 
+    /// Set by Home's Recent rows: the dictation to show when History opens (cdb74e3 on the Mac).
+    public static Guid? OpenAt;
+    private bool scrollToSelected;
+
     public HistoryPage(Panel overlayHost)
     {
         this.overlayHost = overlayHost;
+        if (OpenAt is Guid id) { selectedId = id; scrollToSelected = true; OpenAt = null; }
         Content = root;
         Loaded += (_, _) => { FailedStore.Prune(); Build(); Store.Changed += Refresh; FailedStore.Changed += Refresh; };
         Unloaded += (_, _) => { Store.Changed -= Refresh; FailedStore.Changed -= Refresh; };
@@ -191,6 +196,11 @@ internal sealed class HistoryPage : UserControl
         var b = Ui.Plain(frame, () => { selectedId = entry.Id; showRaw = false; PaintList(); PaintDetail(); });
         b.HorizontalAlignment = HorizontalAlignment.Stretch;
         b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        if (on && scrollToSelected)
+        {
+            scrollToSelected = false;
+            b.Loaded += (_, _) => b.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.3 });
+        }
         return b;
     }
 
