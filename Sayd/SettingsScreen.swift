@@ -790,6 +790,20 @@ struct SettingsScreen: View {
                             .buttonStyle(SecondaryButton())
                     }
                 }
+                SettingRow(icon: "hi-note", title: "Writing test", sub: state.writingTestProgress.map { "Running, \($0)" } ?? "Runs writing-test.json from a folder you pick through Sayd's cloud and saves writing-results.json beside it") {
+                    Button("Run") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true
+                        panel.canChooseFiles = false
+                        panel.prompt = "Run test"
+                        panel.message = "Pick the folder with writing-test.json"
+                        if panel.runModal() == .OK, let folder = panel.url {
+                            Task { await state.runWritingTest(folder: folder) }
+                        }
+                    }
+                    .buttonStyle(SecondaryButton())
+                    .disabled(state.writingTestProgress != nil)
+                }
                 SettingRow(icon: "hi-mic", title: "Make the next dictation fail", sub: state.failNextDictation ? "On. Dictate once to see Try again in the pill and in History" : "Tests Try again without switching the internet off") {
                     Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }
                         .buttonStyle(SecondaryButton())

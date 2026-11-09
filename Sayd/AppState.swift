@@ -1339,6 +1339,85 @@ final class AppState: ObservableObject {
         flash(adding.count == 1 ? "Sayd learned \(adding[0].word)" : "Sayd learned \(adding.count) new words")
     }
 
+    // MARK: Writing test (Developer options, Yves 9 Nov 2026)
+
+    /// Progress of the writing test: "12 of 88", nil when it isn't running.
+    @Published var writingTestProgress: String?
+
+    /// Runs writing-test.json from a folder you pick through Sayd's cloud writer, once per prompt variant, and saves
+    /// writing-results.json beside it, so new prompts can be compared with today's on the same dictations and model.
+    /// The test file and the results stay in that folder. File shape:
+    /// { "variants": { "new": { "polish": { "instructions": "...", "reminder": "..." }, ... } },
+    ///   "items": [ { "id": "...", "mode": "polish|structure|pidgin|pidginPro", "raw": "..." } ] }
+    /// The variant "current" (the app's own prompts) always runs first.
+    func runWritingTest(folder: URL) async {
+        struct Prompt: Codable { var instructions: String; var reminder: String }
+        struct Item: Codable { var id: String; var mode: String; var raw: String }
+        struct TestFile: Codable { var variants: [String: [String: Prompt]]; var items: [Item] }
+        struct Result: Codable { var id: String; var mode: String; var raw: String; var instant: String; var outputs: [String: String] }
+
+        let input = folder.appendingPathComponent("writing-test.json")
+        guard let data = try? Data(contentsOf: input), let test = try? JSONDecoder().decode(TestFile.self, from: data) else {
+            flash("No writing-test.json in that folder")
+            return
+        }
+        let names = ["current"] + test.variants.keys.sorted()
+        // Answers that worked last time are kept, so a run cut short by rate limits only redoes what failed.
+        let resultsURL = folder.appendingPathComponent("writing-results.json")
+        let earlier = (try? Data(contentsOf: resultsURL)).flatMap { try? JSONDecoder().decode([Result].self, from: $0) } ?? []
+        var results: [Result] = []
+        let total = test.items.count * names.count
+        var done = 0
+        for item in test.items {
+            let instant = TextCleaner.clean(item.raw, options: cleanup, dictionary: dictionary)
+            var outputs: [String: String] = [:]
+            for name in names {
+                done += 1
+                writingTestProgress = "\(done) of \(total)"
+                let base: WritingMode = item.mode == "pidginPro" ? .pidgin : (WritingMode(rawValue: item.mode) ?? .polish)
+                let prompt: Prompt
+                if name == "current" {
+                    let rich = item.mode == "pidginPro"
+                    prompt = Prompt(instructions: rich ? WritingMode.richPidginInstructions : base.instructions,
+                                    reminder: rich ? WritingMode.richPidginReminder : base.taskReminder)
+                } else if let custom = test.variants[name]?[item.mode] {
+                    prompt = custom
+                } else {
+                    continue
+                }
+                if let kept = earlier.first(where: { $0.id == item.id && $0.mode == item.mode })?.outputs[name], !kept.hasPrefix("ERROR") {
+                    outputs[name] = kept
+                    continue
+                }
+                let words = instant.split(whereSeparator: \.isWhitespace).count
+                let full = prompt.reminder + AIWriter.vocabularyHint(dictionary) + "\n\n<text>\n\(instant)\n</text>"
+                // Free model tiers allow a few thousand tokens a minute: on a rate limit, wait and try again.
+                for attempt in 0..<6 {
+                    do {
+                        let reply = try await writer.cloud.respond(instructions: prompt.instructions, prompt: full, maxTokens: words * 2 + 400)
+                        outputs[name] = TextCleaner.tidy(TextCleaner.applyDictionary(AIWriter.stripWrapping(reply), dictionary))
+                        break
+                    } catch {
+                        outputs[name] = "ERROR: \(error)"
+                        guard "\(error)".contains("429"), attempt < 5 else { break }
+                        writingTestProgress = "\(done) of \(total), waiting for the rate limit"
+                        try? await Task.sleep(for: .seconds(12))
+                    }
+                }
+            }
+            results.append(Result(id: item.id, mode: item.mode, raw: item.raw, instant: instant, outputs: outputs))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        do {
+            try encoder.encode(results).write(to: folder.appendingPathComponent("writing-results.json"))
+            flash("Saved writing-results.json")
+        } catch {
+            flash("Couldn't save the results")
+        }
+        writingTestProgress = nil
+    }
+
     // MARK: Restyle a past dictation (Pro)
 
     /// Writes an old dictation again in another style, from what you said (not from the old result), so

@@ -18,7 +18,71 @@ enum TextCleaner {
         if options.removeFillers { text = removeFillers(text) }
         if options.removeRepeats { text = removeRepeats(text) }
         text = applyDictionary(text, dictionary)
-        return tidy(text)
+        text = smoothPauses(text)
+        if options.removeFillers { text = dropOpeners(text) }
+        text = tidy(text)
+        if options.removeRepeats { text = removeRepeatedSentences(text) }
+        return endWithPunctuation(text)
+    }
+
+    // MARK: Instant quality (Yves, 9 Nov 2026, tested on his own dictations)
+
+    /// Speech recognizers write pauses as "...". Before a new sentence ("There shouldn't be... There should not") it
+    /// becomes a full stop; inside a sentence ("it comes... it doesn't") a comma; at the very end a full stop.
+    static func smoothPauses(_ text: String) -> String {
+        // Case matters here (a capital letter starts a new sentence), so this doesn't use `replace`, which ignores case.
+        func sub(_ input: String, _ pattern: String, _ template: String) -> String {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { return input }
+            return regex.stringByReplacingMatches(in: input, range: NSRange(input.startIndex..., in: input), withTemplate: template)
+        }
+        // A false start of up to three words before a pause and a new sentence goes ("I just... I think" → "I think").
+        var result = sub(text, #"(?<=^|[.!?] |\n)(?:\S+ ){0,2}\S+\s*(?:\.{3}|…)\s+(?=\p{Lu})"#, "")
+        result = sub(result, #"\s*(?:\.{3}|…)\s*$"#, ".")
+        result = sub(result, #"\s*(?:\.{3}|…)\s+(?=\p{Lu})"#, ". ")
+        result = sub(result, #"\s*(?:\.{3}|…)\s*"#, ", ")
+        return result
+    }
+
+    /// "Alright, so", "Okay so", "Yeah," at the very start of a dictation: openers, not words you meant to write.
+    /// Only when more than a few words follow, so "Okay." on its own stays.
+    static func dropOpeners(_ text: String) -> String {
+        let pattern = #"^\s*(?:(?:alright|all right|okay|ok|so|yeah|well)[,.]?\s+)+(?=(?:\S+\s+){3,}\S)"#
+        return replace(text, pattern, with: "", options: [.caseInsensitive])
+    }
+
+    /// "It works now. It works now." keeps one. Only the same sentence said twice in a row.
+    static func removeRepeatedSentences(_ text: String) -> String {
+        let regex = try! NSRegularExpression(pattern: #"[^.!?\n]+[.!?]+"#)
+        let ns = text as NSString
+        var out = ""
+        var last = ""
+        var cursor = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let between = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            let sentence = ns.substring(with: match.range)
+            let key = sentence.lowercased().filter { $0.isLetter || $0.isNumber }
+            if key == last && !key.isEmpty && !between.contains("\n") {
+                cursor = match.range.location + match.range.length
+                continue
+            }
+            out += between + sentence
+            last = key
+            cursor = match.range.location + match.range.length
+        }
+        out += ns.substring(from: cursor)
+        return replace(out, #"[ \t]{2,}"#, with: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Every dictation ends like a sentence: a full stop when it ends on a word or a comma. Lists and links stay as they are.
+    static func endWithPunctuation(_ text: String) -> String {
+        var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let lastLine = result.split(separator: "\n").last, !lastLine.hasPrefix("- "), !lastLine.hasPrefix("• ") else { return result }
+        while result.hasSuffix(",") || result.hasSuffix(" -") { result = String(result.dropLast(result.hasSuffix(",") ? 1 : 2)) }
+        guard let last = result.last, last.isLetter || last.isNumber else { return result }
+        if let lastWord = result.split(separator: " ").last, lastWord.contains("/") || lastWord.contains("@") || lastWord.contains("://") {
+            return result
+        }
+        return result + "."
     }
 
     // MARK: Rules
@@ -30,8 +94,9 @@ enum TextCleaner {
 
     /// "the the" -> "the", "I just I just" -> "I just". Leaves real doubles like "had had" alone.
     static func removeRepeats(_ text: String) -> String {
-        var result = replace(text, #"\b(\w+\s+\w+)(?:[,.]?\s+\1\b)+"#, with: "$1")
-        result = replace(result, #"\b(?!(?:had|that|very|no|bye|ha)\b)(\w+)(?:[,.]?\s+\1\b)+"#, with: "$1")
+        // Only within a sentence: "open Sayd. Sayd is" keeps both (a full stop between them means a new sentence).
+        var result = replace(text, #"\b(\w+\s+\w+)(?:,?\s+\1\b)+"#, with: "$1")
+        result = replace(result, #"\b(?!(?:had|that|very|no|bye|ha)\b)(\w+)(?:,?\s+\1\b)+"#, with: "$1")
         return result
     }
 
@@ -94,6 +159,11 @@ enum TextCleaner {
     /// Spacing, doubled punctuation and capital letters.
     static func tidy(_ text: String) -> String {
         var result = text
+        // Typography models and recognizers slip in: non-breaking hyphens and spaces, and em or en dashes between words.
+        result = result.replacingOccurrences(of: "\u{2011}", with: "-").replacingOccurrences(of: "\u{2010}", with: "-")
+            .replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
+        result = replace(result, #"\s+[\u2014\u2013]\s+"#, with: ", ")
+        result = replace(result, #"(?<=\w)\u2014(?=\w)"#, with: ", ")
         result = replace(result, #"[ \t]+([,.!?;:])"#, with: "$1")          // no space before punctuation
         result = replace(result, #",[ \t]*([.!?])"#, with: "$1")            // ",." -> "."
         result = replace(result, #"([.!?])[.,]+"#, with: "$1")              // "?." -> "?"
