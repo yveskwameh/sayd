@@ -93,6 +93,10 @@ struct TalkKey: Codable, Hashable {
 /// - Two quick taps start hands-free mode.
 /// - A talk key with a normal key in it (Control + Space) keeps that key from the app underneath.
 /// Sayd's own shortcuts (⌃⌥V, ⌃⌥1 to 4) are kept from the app underneath. Everything else passes through.
+///
+/// The listener runs on its own thread and only decides "Sayd's key or not"; the work (opening the mic, the pill,
+/// pasting) is handed to the main thread afterwards. So typing in any app never waits for Sayd, even while Sayd's
+/// window is busy, and a quick tap can't make the keyboard stutter.
 final class HotkeyMonitor {
     /// The value is when the key went down, in seconds, from the keyboard event itself.
     var onPress: (@MainActor (TimeInterval) -> Void)?
@@ -107,17 +111,33 @@ final class HotkeyMonitor {
     var onEscape: (@MainActor () -> Bool)?
     /// While set, Sayd is recording a new talk key: every key event goes here (kind, key code,
     /// modifier keys held) and nothing reaches other apps or starts dictation.
-    var recorder: ((_ kind: KeyEventKind, _ code: Int, _ held: Set<Int>) -> Void)?
+    var recorder: ((_ kind: KeyEventKind, _ code: Int, _ held: Set<Int>) -> Void)? {
+        get { lock.withLock { _recorder } }
+        set { lock.withLock { _recorder = newValue } }
+    }
 
-    var key: TalkKey = .rightOption {
-        didSet { isDown = false; swallowUp = nil }
+    var key: TalkKey {
+        get { lock.withLock { _key } }
+        set { lock.withLock { _key = newValue; isDown = false; swallowUp = nil } }
+    }
+    /// True while Esc should go to Sayd (hands-free is listening), so Esc never reaches the app underneath then.
+    var claimsEscape: Bool {
+        get { lock.withLock { _claimsEscape } }
+        set { lock.withLock { _claimsEscape = newValue } }
     }
     var minimumHold: TimeInterval = 0.25
     /// Presses shorter than this count as taps for double tap.
     var tapLength: TimeInterval = 0.35
 
+    // Shared between the listener's thread and the main thread, always behind the lock.
+    private let lock = NSLock()
+    private var _key: TalkKey = .rightOption
+    private var _recorder: ((_ kind: KeyEventKind, _ code: Int, _ held: Set<Int>) -> Void)?
+    private var _claimsEscape = false
+
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var listenerLoop: CFRunLoop?
     private var isDown = false
     private var cancelled = false
     private var fnDown = false
@@ -153,9 +173,23 @@ final class HotkeyMonitor {
         }
 
         self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else { return false }
         runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        // The listener's own thread, at the highest priority, so key events are answered at once.
+        let ready = DispatchSemaphore(value: 0)
+        var loop: CFRunLoop?
+        let thread = Thread {
+            let current: CFRunLoop = CFRunLoopGetCurrent()
+            loop = current
+            CFRunLoopAddSource(current, source, .commonModes)
+            ready.signal()
+            CFRunLoopRun()
+        }
+        thread.name = "Sayd keyboard"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        ready.wait()
+        listenerLoop = loop
         CGEvent.tapEnable(tap: tap, enable: true)
         debugLog("Sayd: listening for \(key.spoken)")
         return true
@@ -177,14 +211,19 @@ final class HotkeyMonitor {
     /// Removes the listener so it can be created again from scratch.
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
+        if let runLoopSource, let listenerLoop { CFRunLoopRemoveSource(listenerLoop, runLoopSource, .commonModes) }
+        if let listenerLoop { CFRunLoopStop(listenerLoop) }
+        if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         runLoopSource = nil
-        isDown = false
+        listenerLoop = nil
+        lock.withLock { isDown = false }
     }
 
     /// Returns true when the event is Sayd's and should not reach the app underneath.
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         // macOS switches a tap off if it's ever slow; switch it straight back on.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -199,12 +238,13 @@ final class HotkeyMonitor {
         let held = KeyNames.heldModifiers(rawFlags: UInt64(flags.rawValue), fnDown: fnDown)
         let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
-        if let recorder {
+        if let recorder = _recorder {
             let kind: KeyEventKind = type == .keyDown ? (repeating ? .repeatDown : .down) : (type == .keyUp ? .up : .flags)
-            MainActor.assumeIsolated { recorder(kind, code, held) }
+            onMain { recorder(kind, code, held) }
             return true
         }
 
+        let key = _key
         let mods = Set(key.modifiers)
 
         if type == .keyUp {
@@ -230,18 +270,20 @@ final class HotkeyMonitor {
                 return false
             }
             if code == 53 {
-                return MainActor.assumeIsolated { onEscape?() ?? false }
+                guard _claimsEscape, let onEscape else { return false }
+                onMain { _ = onEscape() }
+                return true
             }
             let shortcut = flags.contains(.maskControl) && flags.contains(.maskAlternate)
                 && !flags.contains(.maskCommand) && !flags.contains(.maskShift)
             guard shortcut, !repeating else { return false }
             switch code {
             case 9:
-                MainActor.assumeIsolated { onPasteLast?() }
+                if let onPasteLast { onMain { onPasteLast() } }
                 return true
             case 18, 19, 20, 21:
                 let index = code - 18
-                MainActor.assumeIsolated { onSwitchStyle?(index) }
+                if let onSwitchStyle { onMain { onSwitchStyle(index) } }
                 return true
             default:
                 return false
@@ -279,7 +321,7 @@ final class HotkeyMonitor {
         isDown = true
         cancelled = false
         pressedAt = time
-        MainActor.assumeIsolated { onPress?(time) }
+        if let onPress { onMain { onPress(time) } }
     }
 
     private func release(at time: TimeInterval) {
@@ -287,7 +329,12 @@ final class HotkeyMonitor {
         let held = time - pressedAt
         let isTap = held < tapLength && !cancelled
         let valid = held >= minimumHold && !cancelled
-        MainActor.assumeIsolated { onRelease?(valid, isTap, time) }
+        if let onRelease { onMain { onRelease(valid, isTap, time) } }
+    }
+
+    /// Hands the work to the main thread without making the keyboard wait for it. Events keep their order.
+    private func onMain(_ work: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
     }
 }
 

@@ -104,6 +104,8 @@ final class AppState: ObservableObject {
 
     /// Which screen the main window shows. Lives here so the menu bar can open any screen.
     @Published var page: MainWindow.Page = .home
+    /// A dictation to open in History (clicked in Home's Recent card). History selects it and clears this.
+    @Published var historyFocus: UUID?
     @Published var playSounds: Bool = UserDefaults.standard.object(forKey: "playSounds") as? Bool ?? true {
         didSet { UserDefaults.standard.set(playSounds, forKey: "playSounds") }
     }
@@ -208,7 +210,10 @@ final class AppState: ObservableObject {
 
     @Published var notice: PillNotice?
     /// Hands-free: tap the talk key twice to keep talking without holding it.
-    @Published var handsFree = false
+    @Published var handsFree = false {
+        // While hands-free is listening, Esc belongs to Sayd (it cancels), not to the app underneath.
+        didSet { hotkey.claimsEscape = handsFree }
+    }
     private var ignoreNextRelease = false
     /// After a quick tap the mic keeps running for a moment, in case a second tap turns it into hands-free.
     private var waitingForSecondTap = false
@@ -276,7 +281,11 @@ final class AppState: ObservableObject {
         NSApp.activate()
     }
 
+    /// When the talk key last went down (keyboard clock), to measure how quickly the mic opens.
+    private var lastPressAt: TimeInterval = 0
+
     private func keyPressed(at time: TimeInterval) {
+        lastPressAt = time
         if let until = pausedUntil {
             if until > Date() { return }
             resume()
@@ -707,6 +716,7 @@ final class AppState: ObservableObject {
             show(error: "Couldn't start the microphone")
             return
         }
+        debugLog(String(format: "Sayd: talk key to mic open in %.0f ms", (ProcessInfo.processInfo.systemUptime - lastPressAt) * 1000))
         // Keep music and videos out of the mic while you talk (Settings, General, While you talk).
         AudioDucker.shared.begin()
 

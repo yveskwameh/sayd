@@ -39,6 +39,18 @@ struct HistoryScreen: View {
             Divider().overlay(Palette.line)
             detail.frame(width: 440)
         }
+        .onAppear { openFocus() }
+        .onChange(of: state.historyFocus) { openFocus() }
+    }
+
+    /// Opens the dictation picked in Home's Recent card, with no search or app filter hiding it.
+    private func openFocus() {
+        guard let id = state.historyFocus else { return }
+        query = ""
+        appFilter = nil
+        selectedID = id
+        showRaw = false
+        state.historyFocus = nil
     }
 
     // MARK: List

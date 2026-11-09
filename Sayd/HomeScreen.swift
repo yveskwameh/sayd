@@ -10,6 +10,14 @@ struct HomeScreen: View {
     @ObservedObject private var updates = Updates.shared
 
     var body: some View {
+        // Scrolls when the window is too short for everything (the Monday recap makes the right column taller),
+        // so Home can never push the top bar up.
+        SaydScroll {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: 28) {
             // An update waiting to be installed comes first.
             if updates.cardVisible { UpdateCard().rise(0) }
@@ -121,7 +129,15 @@ struct HomeScreen: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
+                    .contentShape(Rectangle())
                     .hoverRow(cornerRadius: 10)
+                    // Click a dictation to read all of it in History. The copy button still just copies.
+                    .onTapGesture { open(entry) }
+                    .pointerStyle(.link)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(entry.cleaned)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { open(entry) }
                 }
             }
             Spacer(minLength: 0)
@@ -131,6 +147,12 @@ struct HomeScreen: View {
         .padding(.bottom, 6)
         .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
+    }
+
+    /// Opens a Recent dictation in History, selected, so all of it can be read.
+    private func open(_ entry: HistoryEntry) {
+        state.historyFocus = entry.id
+        go(.history)
     }
 
     private var firstTries: some View {
