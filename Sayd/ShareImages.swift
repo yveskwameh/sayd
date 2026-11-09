@@ -316,18 +316,18 @@ struct SharePattern: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            background == .rings ? Color(0x0E1C14) : SC.evergreen
-            if let asset {
-                if thumbnail {
-                    Image(asset).resizable().interpolation(.high).scaledToFill()
-                } else {
-                    Image(asset).fixedSize()
+        // The colour sets the size; the image sits on top from the top-left corner and is cut to fit.
+        (background == .rings ? Color(0x0E1C14) : SC.evergreen)
+            .overlay(alignment: .topLeading) {
+                if let asset {
+                    if thumbnail {
+                        Image(asset).resizable().interpolation(.high).scaledToFill()
+                    } else {
+                        Image(asset).fixedSize()
+                    }
                 }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
+            .clipped()
     }
 }
 
@@ -553,13 +553,12 @@ private struct SaydCard: View {
     var body: some View {
         let m = size.m
         let px = size.pixels
-        ZStack(alignment: .topLeading) {
-            SharePattern(background: background)
-            card(m)
-                .padding(.horizontal, m.margin)
-                .padding(.vertical, m.cardTop ?? m.margin)
-                .frame(width: px.width, height: px.height)
-        }
+        // The pattern is a background, so its big image can never push the card around.
+        card(m)
+            .padding(.horizontal, m.margin)
+            .padding(.vertical, m.cardTop ?? m.margin)
+            .frame(width: px.width, height: px.height)
+            .background(SharePattern(background: background))
     }
 
     private func card(_ m: ShareSize.Metrics) -> some View {
@@ -695,7 +694,8 @@ private struct BigDesign: View {
         let numberSize = base * (n <= 2 ? 1 : n <= 4 ? 0.72 : n <= 6 ? 0.5 : 0.4)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image("Wordmark").resizable().scaledToFit().frame(height: m.logo)
+                // One colour, so the green "d" doesn't vanish on the green ground.
+                Image("Wordmark").renderingMode(.template).resizable().scaledToFit().frame(height: m.logo).foregroundStyle(SC.evergreen)
                 Spacer()
                 Text(c.kicker).font(.geist(m.kicker, .semibold)).foregroundStyle(Color(0x0B2416))
             }
@@ -891,21 +891,37 @@ struct ShareStudio: View {
         }
     }
 
+    /// The preview is the exact picture that will be saved, made once each time a choice changes, so the
+    /// window stays quick (drawing the full-size image live made it lag).
     private var preview: some View {
         GeometryReader { geo in
             let px = size.pixels
             let scale = min((geo.size.width - 64) / px.width, (geo.size.height - 64) / px.height)
-            ShareImage(content: content, spec: spec)
-                .scaleEffect(scale, anchor: .topLeading)
-                .frame(width: px.width * scale, height: px.height * scale, alignment: .topLeading)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-                .frame(width: geo.size.width, height: geo.size.height)
-                .animation(.spring(duration: 0.35, bounce: 0.15), value: spec)
-                .animation(.spring(duration: 0.35, bounce: 0.15), value: place)
+            Group {
+                if let shot {
+                    Image(nsImage: shot).resizable().interpolation(.high)
+                } else {
+                    Palette.surface
+                }
+            }
+            .frame(width: px.width * scale, height: px.height * scale)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface).shadow(color: .black.opacity(0.18), radius: 16, y: 8))
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(Palette.sunken)
+        .task(id: renderKey) { redraw() }
+    }
+
+    @State private var shot: NSImage?
+
+    /// Everything that changes the picture.
+    private var renderKey: String {
+        "\(place.rawValue)|\(design.rawValue)|\(background.rawValue)|\(size.rawValue)|\(todos)|\(founding?.seat ?? -1)|\(founding?.total ?? -1)"
+    }
+
+    private func redraw() {
+        shot = ShareImage.render(content, spec)?.image
     }
 
     private var controls: some View {
@@ -1025,7 +1041,7 @@ private struct ChoiceFlow<Item: Hashable & Identifiable>: View {
         WordFlow(spacing: 6, lineSpacing: 6) {
             ForEach(items) { item in
                 let on = item == selected
-                Button { withAnimation(.snappy(duration: 0.2)) { pick(item) } } label: {
+                Button { pick(item) } label: {
                     Text(item[keyPath: title])
                         .font(.geist(12.5, .semibold))
                         .foregroundStyle(on ? Palette.onAccent : Palette.ink)
