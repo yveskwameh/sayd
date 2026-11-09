@@ -109,6 +109,12 @@ app.delete("/v1/me", requireUser, async (c) => {
   return c.json({ deleted: true });
 });
 
+// The website reads the founding places left from the visitor's browser (live counter, Yves, 9 Nov 2026).
+app.use("/v1/founding", async (c, next) => {
+  const site = c.env.SITE_URL || "https://getsayd.xyz";
+  return cors({ origin: (o) => (o === site || o === "https://www.getsayd.xyz" || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o) ? o : null), allowMethods: ["GET"], maxAge: 600 })(c, next);
+});
+
 app.get("/v1/founding", async (c) => c.json({ taken: await foundersTaken(c.env), total: await foundingPlaces(c.env) }));
 
 // Anonymous app usage data: the day's counts from one Mac, without a sign-in (events.ts). Nothing identifies the
