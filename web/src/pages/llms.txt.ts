@@ -17,6 +17,7 @@ Made by Yves Kwameh. Website: https://getsayd.xyz. Contact: hello@getsayd.xyz.
 - Private mode: speech to text and writing can run fully on your computer, with nothing sent anywhere.
 - Sayd keeps nothing you say on its servers. History stays on your computer.
 - Personal dictionary for names and terms, per-app writing styles, streaks, weekly recap and a speaking coach.
+- Pro extras: restyle any past dictation into another style, a Dictionary that fills itself with the names and words you use often, and AI summaries of your week and long notes.
 
 ## Who it is for
 - People who write a lot and want to talk instead of type: founders, writers, students, support teams, developers writing AI prompts.
@@ -25,7 +26,7 @@ Made by Yves Kwameh. Website: https://getsayd.xyz. Contact: hello@getsayd.xyz.
 
 ## Price (US dollars)
 - Free: unlimited dictation on your computer, plus ${price.freeWords} cloud words a week. No card needed.
-- Pro: ${price.monthly} a month, or ${price.yearly} a year (${price.yearlyPerMonth} a month). Unlimited cloud words, Polish, Structure and your own styles, the fastest models.
+- Pro: ${price.monthly} a month, or ${price.yearly} a year (${price.yearlyPerMonth} a month). Unlimited cloud words, Polish, Structure and your own styles, restyling past dictations, a Dictionary that fills itself, AI summaries, the fastest models.
 - Pro passes, paid once, nothing renews: 3 months for ${price.pass3}, 12 months for ${price.pass12}. Can be given as a gift.
 - Founding member: ${price.founding} once for Pro for life, limited to the first ${PRICING.foundingPlaces.toLocaleString('en-US')} people.
 - ${price.guarantee[0].toUpperCase() + price.guarantee.slice(1)} on Pro, passes and Founding.

@@ -3,6 +3,19 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '9 November 2026',
+    title: 'Restyle, a Dictionary that fills itself, and gifts',
+    items: [
+      { tag: 'new', text: 'Restyle any past dictation: open it in History and pick Polish, Structure, Pidgin or Instant. Sayd writes it again from what you said, and you keep the version you like (Pro).' },
+      { tag: 'new', text: 'Your Dictionary fills itself: Sayd adds the names and words you use often, so they are always spelled right. Remove one and it never comes back (Pro).' },
+      { tag: 'new', text: 'Give Sayd Pro as a gift, for 3 or 12 months, from getsayd.xyz/gift. They open it in Sayd.' },
+      { tag: 'new', text: 'Have a code? Enter it in Plan and account for a gift or free months of Pro.' },
+      { tag: 'new', text: 'Share your week, a streak or a new level as an image, in four designs and four sizes.' },
+      { tag: 'new', text: 'Windows: Your week in brief on Progress, and Summarize on long dictations in History (Pro).' },
+      { tag: 'better', text: 'The pill shows up the moment you press your talk key, and Sayd stays smooth with a long history.' },
+    ],
+  },
+  {
     date: '7 November 2026',
     title: 'Sayd for Windows',
     items: [
