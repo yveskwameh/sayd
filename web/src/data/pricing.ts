@@ -20,6 +20,18 @@ async function livePrices() {
   }
 }
 
+// How many founding places are taken at build time (Yves, 9 Nov 2026: a live counter). Visitors' browsers then
+// ask the server again (FoundingLeft.astro), so the number stays right between rebuilds. Null if unreachable.
+async function foundingTaken(): Promise<number | null> {
+  try {
+    const res = await fetch(process.env.SAYD_FOUNDING_URL ?? 'https://api.getsayd.xyz/v1/founding', { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const j = (await res.json()) as { taken?: number };
+    return Number.isInteger(j.taken) && j.taken! >= 0 ? j.taken! : null;
+  } catch { return null; }
+}
+export const FOUNDING_TAKEN = await foundingTaken();
+
 export const PRICING = {
   currency: '$',
   ...(await livePrices()), // proMonthly, proYearly (per year), foundingOnce, pass3 and pass12 (Pro passes, paid once) in dollars, and foundingPlaces (how many in total)

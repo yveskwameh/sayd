@@ -1,0 +1,17 @@
+---
+// The money-back guarantee, shown next to every Download and Pro button (Yves, 9 Nov 2026).
+// `tone="dark"` for buttons on the dark green pattern.
+import { hi } from '../../lib/icons';
+import { price } from '../../data/pricing';
+interface Props { tone?: 'light' | 'dark'; text?: string }
+const { tone = 'light', text = `${price.guarantee} on Pro` } = Astro.props;
+---
+<span class:list={['gu', tone]}><span class="gu-i" set:html={hi('shield', 16)} />{text}</span>
+
+<style>
+  .gu { display: inline-flex; align-items: center; gap: 6px; font: 500 13px/1.3 var(--sans); color: var(--muted); }
+  .gu-i { display: grid; flex: none; color: var(--accent-text); }
+  .gu-i :global(svg) { width: 16px; height: 16px; }
+  .dark { color: #9FB7A7; }
+  .dark .gu-i { color: #4ADE80; }
+</style>

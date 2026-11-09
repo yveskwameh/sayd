@@ -3,6 +3,7 @@
 // A dark card with the last call to action (pulsing mic, the line set as word tiles, Download and See pricing)
 // sits over a soft card that holds the logo, the link columns and the base row.
 import { FOOTER } from '../../data/links';
+import Guarantee from '../brand/Guarantee.astro';
 import Pattern from '../brand/Pattern.astro';
 const year = new Date().getFullYear();
 const line = 'Your first sentence is a minute away.';
@@ -15,6 +16,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
         <span class="mic-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span>
         <p class="cta-line">{line.split(' ').map((w, k) => <span class="fw" style={`--k:${k}`}>{w} </span>)}</p>
         <p class="cta-sub">Free on your computer with no word limit. No card needed.</p>
+        <p class="cta-sub"><Guarantee tone="dark" /></p>
         <div class="cta-btns">
           <a class="btn-g" href="/download" set:html={dl + 'Download free'} />
           <a class="btn-o" href="/pricing">See pricing</a>

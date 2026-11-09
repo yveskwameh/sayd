@@ -13,7 +13,7 @@ export const FOOTER = [
   ] },
   { title: 'Compare', links: [
     { label: 'Sayd vs Wispr Flow', href: '/vs/wispr-flow' }, { label: 'Sayd vs Superwhisper', href: '/vs/superwhisper' },
-    { label: 'Sayd vs Apple Dictation', href: '/vs/apple-dictation' },
+    { label: 'Sayd vs Apple Dictation', href: '/vs/apple-dictation' }, { label: 'Sayd vs Windows Voice Typing', href: '/vs/windows-voice-typing' },
   ] },
   { title: 'Help', links: [
     { label: 'FAQ', href: '/#faq' }, { label: 'Contact', href: 'mailto:hello@getsayd.xyz' },

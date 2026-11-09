@@ -5,6 +5,8 @@
 import { hi } from '../../lib/icons';
 import { price } from '../../data/pricing';
 import Pattern from '../brand/Pattern.astro';
+import FoundingLeft from '../brand/FoundingLeft.astro';
+import Guarantee from '../brand/Guarantee.astro';
 // Pro passes (Yves picked C, 7 Nov 2026): two pass cards under the plans, for people who'd rather not subscribe.
 const passes = [{ m: 3, a: price.pass3, pm: price.pass3PerMonth }, { m: 12, a: price.pass12, pm: price.pass12PerMonth }];
 const shield = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4 5v4.5c0 3.7 2.6 6.6 6 8 3.4-1.4 6-4.3 6-8V5l-6-2.5Z"/><path d="m7.3 10 1.9 1.9 3.6-3.8"/></svg>';
@@ -21,7 +23,7 @@ const plans = [
   },
   {
     id: 'founding', name: 'Founding member', blurb: `Pay once and keep Pro for life.`,
-    items: ['Everything in Pro, for life', 'No renewals, ever', `Only ${price.places} places`, 'Your founding member number'],
+    items: ['Everything in Pro, for life', 'No renewals, ever', '__PLACES__', 'Your founding member number'],
     cta: 'Become a founder', href: '/download', note: 'Upgrade inside Sayd after you sign in',
   },
 ];
@@ -62,7 +64,8 @@ const plans = [
           </p>
           <a class={`go go-${p.id}`} href={p.href}>{p.cta}</a>
           <p class="note">{p.note}</p>
-          <ul>{p.items.map((it) => <li><i aria-hidden="true" set:html={hi('check', 20)} />{it}</li>)}</ul>
+          {p.id !== 'free' && <p class="note gu-n"><Guarantee tone={p.id === 'founding' ? 'dark' : 'light'} /></p>}
+          <ul>{p.items.map((it) => <li><i aria-hidden="true" set:html={hi('check', 20)} />{it === '__PLACES__' ? <FoundingLeft text="{left} of {total} places left" fallback="Only {total} places" soldOut="All places are taken" /> : it}</li>)}</ul>
         </article>
       ))}
     </div>
@@ -135,6 +138,7 @@ const plans = [
   .go-pro:hover { background: var(--accent); }
   .go-founding { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
   .go-founding:hover { background: var(--ink); color: var(--bg); }
+  .gu-n { margin-top: 6px !important; }
   .note { margin: 10px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
   ul { list-style: none; margin: 22px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; font-size: 15px; }
   li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }

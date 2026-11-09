@@ -1,0 +1,26 @@
+---
+// How many founding places are left, live (Yves, 9 Nov 2026). The page is built with the count at build time;
+// the visitor's browser then asks the server (GET /v1/founding) and updates every counter on the page.
+// `text` uses {left} and {total}; `fallback` shows when the count is unknown; `soldOut` when none are left.
+import { PRICING, FOUNDING_TAKEN } from '../../data/pricing';
+import { API } from '../../data/gift';
+interface Props { text: string; fallback: string; soldOut?: string }
+const { text, fallback, soldOut = 'All founding places are taken' } = Astro.props;
+const total = PRICING.foundingPlaces;
+const fill = (t: string, left: number) => t.replaceAll('{left}', left.toLocaleString('en-US')).replaceAll('{total}', total.toLocaleString('en-US'));
+const left = FOUNDING_TAKEN === null ? null : Math.max(0, total - FOUNDING_TAKEN);
+const shown = left === null ? fill(fallback, 0) : left === 0 ? soldOut : fill(text, left);
+---
+<span data-founding-left data-text={text} data-fallback={fallback} data-sold={soldOut} data-api={API}>{shown}</span>
+
+<script>
+  const els = [...document.querySelectorAll<HTMLElement>('[data-founding-left]')];
+  if (els.length) {
+    fetch(`${els[0].dataset.api}/v1/founding`).then((r) => (r.ok ? r.json() : null)).then((j: { taken?: number; total?: number } | null) => {
+      if (!j || !Number.isInteger(j.taken) || !Number.isInteger(j.total)) return;
+      const left = Math.max(0, j.total! - j.taken!);
+      const fill = (t: string) => t.replaceAll('{left}', left.toLocaleString('en-US')).replaceAll('{total}', j.total!.toLocaleString('en-US'));
+      els.forEach((e) => { e.textContent = left === 0 ? e.dataset.sold! : fill(e.dataset.text!); });
+    }).catch(() => {});
+  }
+</script>

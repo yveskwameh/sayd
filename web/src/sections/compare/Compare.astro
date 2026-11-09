@@ -5,6 +5,8 @@
 // (from option 1). Yves asked for the pile scattered rather than one straight stack, and more upsides and downsides.
 // Sayd's words wrap inside their card and the pile is laid out by the script to fit its card, so nothing is ever cut off.
 import '../motion/motion.css';
+import Guarantee from '../brand/Guarantee.astro';
+import FoundingLeft from '../brand/FoundingLeft.astro';
 import { UPDATED, LAND } from './data';
 import { price } from '../../data/pricing';
 import { patternSvg } from '../../lib/pattern';
@@ -26,7 +28,7 @@ const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xM
             {LAND.sayd.map((w, i) => <li class="blk" style={`--i:${i}`} data-w>{w}</li>)}
           </ul>
           <div class="foot">
-            <div class="price"><b>{price.yearly}</b><span>a year for Pro</span><small>Or {price.founding} once as a founding member. {price.places} places.</small></div>
+            <div class="price"><b>{price.yearly}</b><span>a year for Pro</span><small>Or {price.founding} once as a founding member. <FoundingLeft text="{left} of {total} places left." fallback="{total} places." soldOut="All places are taken." /></small><span class="gu-row"><Guarantee tone="dark" /></span></div>
             <a class="btn" href="/download">Download free</a>
           </div>
         </div>
@@ -84,6 +86,7 @@ const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xM
   .price b { font: 400 clamp(40px, 4vw, 54px)/1 var(--serif); letter-spacing: -0.02em; }
   .price span { font: 500 15px var(--sans); color: #9FB7A7; margin-left: 8px; }
   .price small { display: block; margin-top: 10px; font-size: 13.5px; color: #9FB7A7; }
+  .gu-row { display: block; margin-top: 8px; }
   .btn { display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border-radius: 12px; background: #4ADE80; color: #13301F; font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; }
 
   .prices { list-style: none; margin: 0; padding: 18px 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

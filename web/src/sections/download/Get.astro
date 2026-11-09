@@ -5,6 +5,8 @@
 // changed. Windows downloads the installer from download.getsayd.xyz; Mac says "Download opens soon" with an
 // email link until MAC.url is set. Phones get "Send to my computer". Addresses live in src/data/download.ts.
 import { MAC, WINDOWS } from '../../data/download';
+import Guarantee from '../brand/Guarantee.astro';
+import { price } from '../../data/pricing';
 import { CONTACT_EMAIL } from '../../data/contact';
 import Pattern from '../brand/Pattern.astro';
 const macReady = Boolean(MAC.url);
@@ -32,6 +34,7 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
     <div class="acts desk">
       <div class="os-win col">
         <a class="dl" href={WINDOWS.url} set:html={dl + 'Download for Windows'} />
+        <p class="t-note"><Guarantee text={`Free, no card needed. ${price.guarantee} on Pro.`} /></p>
         <p class="t-note">Windows may say "Windows protected your PC" the first time. Click <b>More info</b>, then <b>Run anyway</b>.</p>
         <p class="t-note">Arm PC, like a Surface Pro X or a Snapdragon laptop? <a class="mail" href={WINDOWS.armUrl}>Get the Arm version</a></p>
       </div>

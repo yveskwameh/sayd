@@ -1,4 +1,5 @@
 ---
+import Guarantee from '../brand/Guarantee.astro';
 // Download on a computer (the Download page picks Mac or Windows), "Send to my computer" on a phone. One action, no competing buttons.
 interface Props { note?: boolean }
 const { note = true } = Astro.props;
@@ -13,5 +14,6 @@ const { note = true } = Astro.props;
     Send to my computer
   </button>
   {note && <p class="cta-note desk-only">Free with a Sayd account. For Mac and Windows.</p>}
+  {note && <p class="cta-note"><Guarantee /></p>}
   {note && <p class="cta-note touch-only">Sayd runs on Mac and Windows. Send yourself the link for later.</p>}
 </div>

@@ -3,6 +3,8 @@
 // The page: the short answer, a side-by-side table whose ticks set in, a year of each plan as bars,
 // three differences, questions, then the sources and the other comparisons.
 import Site from '../../layouts/Site.astro';
+import Guarantee from '../../sections/brand/Guarantee.astro';
+import FoundingLeft from '../../sections/brand/FoundingLeft.astro';
 import Faq from '../../sections/faq/Faq.astro';
 import { RIVALS, CHECKED } from '../../data/vs';
 import { PRICING, price } from '../../data/pricing';
@@ -47,7 +49,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
       </div>
       <div class="acts">
         <a class="dl" href="/download" set:html={dl + 'Download Sayd free'} />
-        <span class="note">Free on your computer with no word limit. No card needed.</span>
+        <span class="note">Free on your computer with no word limit. No card needed.<br /><Guarantee /></span>
       </div>
     </header>
 
@@ -74,7 +76,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
         <div class="bar"><span class="b-name">Sayd Pro</span><span class="b-track"><i class="me" style={`--w:${PRICING.proYearly / max}`}></i></span><b>{price.yearly}</b></div>
         <div class="bar"><span class="b-name">{r.yearlyNote}</span><span class="b-track"><i style={`--w:${r.yearly / max}`}></i></span><b>{r.yearly ? `$${r.yearly}` : 'Free'}</b></div>
       </div>
-      <p class="fine">Or pay {price.founding} once as one of Sayd's first {price.places} founding members, with a {price.guarantee}.</p>
+      <p class="fine">Or pay {price.founding} once as one of Sayd's first {price.places} founding members (<FoundingLeft text="{left} places left" fallback="limited places" soldOut="all taken" />), with a {price.guarantee}.</p>
     </section>
 
     <section class="pts wrap" aria-labelledby="diff">
