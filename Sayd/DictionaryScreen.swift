@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Dictionary: names, brands and words Sayd should always spell right.
@@ -25,6 +26,14 @@ struct DictionaryScreen: View {
             HStack(alignment: .lastTextBaseline) {
                 Text("Dictionary").font(.serif(34)).tracking(-0.8)
                 Spacer()
+                if Account.shared.isPro {
+                    HStack(spacing: 8) {
+                        Text("Learn my words").font(.geist(13, .medium)).foregroundStyle(Palette.muted)
+                        SaydSwitch(isOn: $state.learningWords)
+                    }
+                    .tip("Sayd adds names and words you use often, from your dictations on this Mac")
+                    .padding(.trailing, 6)
+                }
                 Pill(icon: "hi-dictionary", text: "\(state.dictionary.count) words", iconColor: Palette.accentText)
             }
 
@@ -37,6 +46,11 @@ struct DictionaryScreen: View {
                     .buttonStyle(PrimaryButton())
                     .disabled(word.trimmingCharacters(in: .whitespaces).isEmpty)
                     .keyboardShortcut(.defaultAction)
+            }
+
+            if !state.foundWords.isEmpty && !(Account.shared.isPro && state.learningWords) {
+                FoundWordsCard(state: state)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
             }
 
             if state.dictionary.isEmpty {
@@ -66,6 +80,8 @@ struct DictionaryScreen: View {
         }
         .padding(.top, 28)
         .padding(.horizontal, 40)
+        .onAppear { state.learnWords(force: true) }
+        .animation(.spring(duration: 0.4, bounce: 0.15), value: state.foundWords)
     }
 
     private func field(icon: String, prompt: String, text: Binding<String>) -> some View {
@@ -94,12 +110,16 @@ struct DictionaryScreen: View {
                     .background(RoundedRectangle(cornerRadius: 9).fill(Palette.accentSoft))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.word).font(.geist(14, .semibold)).lineLimit(1)
-                    Text(entry.heardAs.isEmpty ? "Always spelled this way" : "Fixes " + entry.heardAs.joined(separator: ", "))
+                    Text(entry.heardAs.isEmpty ? (entry.learned == true ? "Learned from your dictations" : "Always spelled this way")
+                                               : "Fixes " + entry.heardAs.joined(separator: ", "))
                         .font(.geist(11))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if entry.learned == true {
+                    HugeIcon("hi-sparkles", size: 13).foregroundStyle(Palette.accentText).tip("Sayd learned this word")
+                }
                 Button { state.removeWord(entry) } label: {
                     HugeIcon("hi-close", size: 13).foregroundStyle(Palette.muted)
                 }
@@ -148,5 +168,210 @@ struct DictionaryScreen: View {
         word = ""
         heardAs = ""
         wordFocused = true
+    }
+}
+
+
+/// What Sayd found in your dictations. Free: the words with the Pro chip and See Pro.
+/// Pro with learning switched off: tap a word to add it, or turn learning on.
+private struct FoundWordsCard: View {
+    @ObservedObject var state: AppState
+    private var isPro: Bool { Account.shared.isPro }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            HugeIcon("hi-sparkles", size: 18)
+                .foregroundStyle(Palette.accentText)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 11).fill(Palette.accentSoft))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(title).font(.geist(14, .semibold))
+                    if !isPro { ProBadge() }
+                }
+                Text(isPro ? "Tap a word to add it, or let Sayd add words like these by itself."
+                           : "With Pro, your Dictionary fills itself with the names and words you use, so they're always spelled right.")
+                    .font(.geist(12.5))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    ForEach(state.foundWords.prefix(6)) { found in chip(found) }
+                    if state.foundWords.count > 6 {
+                        Text("+\(state.foundWords.count - 6) more").font(.geist(12)).foregroundStyle(Palette.muted)
+                    }
+                }
+            }
+            Spacer(minLength: 12)
+            Button(isPro ? "Turn on learning" : "See Pro") {
+                if isPro { state.learningWords = true } else { state.openSettings(.account) }
+            }
+            .buttonStyle(SecondaryButton())
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
+    }
+
+    private var title: String {
+        let count = state.foundWords.count
+        return count == 1 ? "Sayd found a word you use often" : "Sayd found \(count) words you use often"
+    }
+
+    @ViewBuilder
+    private func chip(_ found: WordLearner.Found) -> some View {
+        let label = HStack(spacing: 5) {
+            if isPro { HugeIcon("hi-plus", size: 11) }
+            Text(found.word).font(.geist(12, .semibold)).lineLimit(1)
+            Text("\(found.uses)×").font(.geist(11)).foregroundStyle(Palette.muted)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Capsule().fill(Palette.sunken))
+        if isPro {
+            Button { state.addWord(found.word, heardAs: ""); state.foundWords.removeAll { $0.id == found.id } } label: { label }
+                .buttonStyle(.pointer)
+                .tip("Add \(found.word)")
+        } else {
+            label
+        }
+    }
+}
+
+
+// The Dictionary fills itself (Pro, Yves 9 Nov 2026): Sayd reads your past dictations on this Mac, finds the names,
+// brands and words you use often that a spell checker doesn't know (or that are written in a special way, like
+// "iPhone" or "B2B"), and adds them to your Dictionary so they're always spelled right and the AI knows them.
+// Nothing leaves this Mac. A word you remove is never learned again.
+// Free users see what Sayd found, with the Pro chip.
+
+@MainActor
+enum WordLearner {
+    /// A word has to show up in this many dictations, on at least this many days, before Sayd learns it.
+    static let minDictations = 3
+    static let minDays = 2
+    /// At most this many new words in one go, so the Dictionary never fills with a surprise.
+    static let maxPerPass = 5
+
+    struct Found: Identifiable, Hashable {
+        var word: String
+        var uses: Int
+        var id: String { word.lowercased() }
+    }
+
+    /// Learning is on unless the person switches it off on the Dictionary page.
+    static var isOn: Bool {
+        get { UserDefaults.standard.object(forKey: "learnWords") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "learnWords") }
+    }
+
+    /// Words removed from the Dictionary (lowercased). Sayd never learns these again.
+    static var dismissed: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "learnDismissed") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: "learnDismissed") }
+    }
+
+    static func dismiss(_ word: String) {
+        var all = dismissed
+        all.insert(word.lowercased())
+        dismissed = all
+    }
+
+    /// Unknown words that are normal speech, not names: Pidgin words and sounds. Pidgin dictations are skipped too.
+    private static let ignore: Set<String> = [
+        "abeg", "wetin", "dey", "una", "wahala", "sabi", "sef", "abi", "sha", "jare", "oya", "comot", "pikin", "ehn",
+        "ehen", "dem", "wey", "shey", "nawa", "omo", "chai", "haba", "kuku", "biko", "ngwa", "gbam", "ehh", "ahn",
+        "hmm", "mmm", "uhm", "umm", "erm", "uhh", "ahh", "ohh", "okk", "yeah", "yep", "nope", "gonna", "wanna", "gotta",
+        "kinda", "sorta", "lemme", "gimme", "dunno", "ain't", "y'all",
+    ]
+
+    /// Words in the dictations that could be names: letters and digits, with ' or - inside.
+    private static let token = try! NSRegularExpression(pattern: #"[\p{L}][\p{L}\p{N}'’-]*[\p{L}\p{N}]"#)
+
+    private struct Tally {
+        var dictations = 0
+        var days = Set<Date>()
+        var forms: [String: Int] = [:]
+        var midForms: [String: Int] = [:]
+    }
+
+    /// The words Sayd would learn, most used first. Reads up to the newest 2,000 dictations from the last 120 days.
+    static func candidates(history: [HistoryEntry], dictionary: [DictionaryEntry]) -> [Found] {
+        let known = Set(dictionary.map { $0.word.lowercased() } + dictionary.flatMap { $0.heardAs.map { $0.lowercased() } })
+        let skip = dismissed.union(known).union(ignore)
+        let since = Date().addingTimeInterval(-120 * 86_400)
+        let calendar = Calendar.current
+        var tallies: [String: Tally] = [:]
+
+        for entry in history.prefix(2_000) where entry.date >= since && entry.mode != .pidgin {
+            let text = entry.cleaned as NSString
+            var seen = Set<String>()
+            for match in token.matches(in: entry.cleaned, range: NSRange(location: 0, length: text.length)) {
+                let form = text.substring(with: match.range)
+                guard form.count >= 3, !partOfAddress(text, match.range) else { continue }
+                let key = form.lowercased()
+                guard !skip.contains(key) else { continue }
+                var tally = tallies[key] ?? Tally()
+                tally.forms[form, default: 0] += 1
+                if !startsSentence(text, at: match.range.location) { tally.midForms[form, default: 0] += 1 }
+                if seen.insert(key).inserted {
+                    tally.dictations += 1
+                    tally.days.insert(calendar.startOfDay(for: entry.date))
+                }
+                tallies[key] = tally
+            }
+        }
+
+        let checker = NSSpellChecker.shared
+        var found: [Found] = []
+        for (_, tally) in tallies where tally.dictations >= minDictations && tally.days.count >= minDays {
+            // The spelling used in the middle of sentences, where a capital letter means a name.
+            let pool = tally.midForms.isEmpty ? tally.forms : tally.midForms
+            guard let form = pool.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key else { continue }
+            if special(form) || !isKnown(form, checker) {
+                found.append(Found(word: form, uses: tally.dictations))
+            }
+        }
+        return found.sorted { $0.uses == $1.uses ? $0.word < $1.word : $0.uses > $1.uses }
+    }
+
+    /// "iPhone", "B2B", "McDonald": capitals or digits inside a word mean it's written a special way.
+    private static func special(_ word: String) -> Bool {
+        let rest = word.dropFirst()
+        return rest.contains(where: \.isUppercase) && rest.contains(where: \.isLowercase)
+            || (word.contains(where: \.isNumber) && word.contains(where: \.isLetter))
+    }
+
+    private static func isKnown(_ word: String, _ checker: NSSpellChecker) -> Bool {
+        let range = checker.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false,
+                                          inSpellDocumentWithTag: 0, wordCount: nil)
+        return range.location == NSNotFound
+    }
+
+    /// True at the start of the text, a line or a sentence, where every word starts with a capital letter.
+    private static func startsSentence(_ text: NSString, at location: Int) -> Bool {
+        var index = location - 1
+        while index >= 0 {
+            let char = text.character(at: index)
+            if let scalar = Unicode.Scalar(char), CharacterSet.whitespaces.contains(scalar) || char == 0x22 || char == 0x201C || char == 0x28 {
+                index -= 1
+                continue
+            }
+            // . ! ? : new line, or a list marker at the start of a line.
+            return [0x2E, 0x21, 0x3F, 0x3A, 0x0A, 0x0D, 0x2D, 0x2022].contains(char)
+        }
+        return true
+    }
+
+    /// Skips the pieces of web and email addresses ("getsayd.xyz", "hello@getsayd.xyz").
+    private static func partOfAddress(_ text: NSString, _ range: NSRange) -> Bool {
+        let before = range.location > 0 ? text.character(at: range.location - 1) : 0
+        let end = range.location + range.length
+        let after = end < text.length ? text.character(at: end) : 0
+        let afterNext = end + 1 < text.length ? text.character(at: end + 1) : 0
+        if before == 0x40 || after == 0x40 || before == 0x2F || after == 0x2F { return true }
+        if after == 0x2E, let scalar = Unicode.Scalar(afterNext), CharacterSet.letters.contains(scalar) { return true }
+        if before == 0x2E, range.location >= 2, let scalar = Unicode.Scalar(text.character(at: range.location - 2)),
+           CharacterSet.letters.contains(scalar) { return true }
+        return false
     }
 }

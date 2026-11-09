@@ -8,6 +8,16 @@ struct HistoryScreen: View {
     @State private var selectedID: UUID?
     @State private var showRaw = false
     @State private var justCopied: String?
+    /// A restyled version on show, not saved until you press Keep (Pro).
+    @State private var restyled: Restyled?
+    @State private var restyling: WritingMode?
+    @State private var restyleFailed = false
+
+    private struct Restyled: Equatable {
+        var id: UUID
+        var mode: WritingMode
+        var text: String
+    }
 
     private var filtered: [HistoryEntry] {
         state.history.filter { entry in
@@ -41,6 +51,7 @@ struct HistoryScreen: View {
         }
         .onAppear { openFocus(); state.pruneFailed() }
         .onChange(of: state.historyFocus) { openFocus() }
+        .onChange(of: selected?.id) { restyled = nil; restyling = nil; restyleFailed = false }
     }
 
     /// Opens the dictation picked in Home's Recent card, with no search or app filter hiding it.
@@ -295,7 +306,7 @@ struct HistoryScreen: View {
                         if showRaw {
                             DiffText(raw: entry.raw, cleaned: entry.cleaned)
                         } else {
-                            Text(entry.cleaned)
+                            Text(shownText(entry))
                         }
                     }
                     .font(.geist(15))
@@ -305,7 +316,10 @@ struct HistoryScreen: View {
                     .padding(18)
                 }
                 .background(RoundedRectangle(cornerRadius: 14).fill(Palette.bg))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(current(entry) == nil ? Palette.line : Palette.accent))
+                .animation(.easeOut(duration: 0.2), value: restyled)
+
+                restyleBar(entry)
 
                 if NoteSummaryView.worthIt(entry) {
                     NoteSummaryView(state: state, entry: entry)
@@ -318,7 +332,7 @@ struct HistoryScreen: View {
                 }
 
                 HStack(spacing: 8) {
-                    Button { copied("clean", entry.cleaned) } label: {
+                    Button { copied("clean", shownText(entry)) } label: {
                         HStack(spacing: 7) {
                             HugeIcon(justCopied == "clean" ? "hi-check" : "hi-copy", size: 16)
                                 .scaleEffect(justCopied == "clean" ? 1.2 : 1)
@@ -348,6 +362,83 @@ struct HistoryScreen: View {
             .background(Palette.surface)
         } else {
             Palette.surface
+        }
+    }
+
+    // MARK: Restyle (Pro)
+
+    private func current(_ entry: HistoryEntry) -> Restyled? {
+        restyled?.id == entry.id ? restyled : nil
+    }
+
+    private func shownText(_ entry: HistoryEntry) -> String {
+        current(entry)?.text ?? entry.cleaned
+    }
+
+    /// "Restyle" with the other styles. Picking one writes the dictation again from what you said;
+    /// Keep saves it in History, Back shows the saved version again.
+    @ViewBuilder
+    private func restyleBar(_ entry: HistoryEntry) -> some View {
+        let isPro = Account.shared.isPro
+        if let shown = current(entry) {
+            HStack(spacing: 8) {
+                HugeIcon(shown.mode.icon, size: 15).foregroundStyle(Palette.accentText)
+                Text("Restyled as \(shown.mode.shortTitle)").font(.geist(13, .semibold)).foregroundStyle(Palette.accentText)
+                Spacer()
+                Button("Back") { withAnimation(.snappy) { restyled = nil } }
+                    .buttonStyle(SoftButton())
+                Button {
+                    state.keepRestyle(entry, text: shown.text, mode: shown.mode)
+                    withAnimation(.snappy) { restyled = nil }
+                } label: {
+                    HStack(spacing: 6) { HugeIcon("hi-check", size: 14); Text("Keep this") }
+                }
+                .buttonStyle(PrimaryButton())
+            }
+            .transition(.opacity)
+        } else {
+            HStack(spacing: 6) {
+                Text("Restyle").font(.geist(12, .semibold)).foregroundStyle(Palette.muted).padding(.trailing, 2)
+                ForEach(WritingMode.allCases.filter { $0 != (entry.mode ?? .instant) }) { mode in
+                    Button { restyle(entry, to: mode) } label: {
+                        HStack(spacing: 5) {
+                            if restyling == mode { Spinner(size: 12, color: Palette.accentText) } else { HugeIcon(mode.icon, size: 13) }
+                            Text(mode.shortTitle).font(.geist(12, .semibold))
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(Capsule().fill(Palette.sunken))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.pointer)
+                    .disabled(restyling != nil)
+                    .tip(isPro ? "Write it again as \(mode.title)" : "Restyling is part of Pro")
+                }
+                if !isPro { ProBadge() }
+                if restyleFailed {
+                    Text("Couldn't restyle this time.").font(.geist(12)).foregroundStyle(Palette.warnText).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .transition(.opacity)
+        }
+    }
+
+    private func restyle(_ entry: HistoryEntry, to mode: WritingMode) {
+        guard Account.shared.isPro else { state.openSettings(.account); return }
+        restyling = mode
+        restyleFailed = false
+        let id = entry.id
+        Task {
+            do {
+                let text = try await state.restyle(entry, to: mode)
+                if selected?.id == id { withAnimation(.snappy) { restyled = Restyled(id: id, mode: mode, text: text) } }
+            } catch {
+                debugLog("Sayd: restyle failed:", error)
+                restyleFailed = true
+            }
+            restyling = nil
         }
     }
 

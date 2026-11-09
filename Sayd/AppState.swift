@@ -576,6 +576,8 @@ final class AppState: ObservableObject {
         pruneHistory()
         pruneFailed()
         CelebrationCheck.seed(stats)
+        // New words from your dictations, once Sayd has settled in.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.learnWords(force: true) }
         #if DEBUG
         LagWatch.start(self)
         #endif
@@ -1031,6 +1033,7 @@ final class AppState: ObservableObject {
             bundleID: targetApp?.bundleID, speakSeconds: lastSpeakSeconds
         )
         history = Array(([entry] + history).prefix(Store.historyLimit))
+        learnWords()
     }
 
     func deleteHistory(_ entry: HistoryEntry) {
@@ -1286,6 +1289,66 @@ final class AppState: ObservableObject {
 
     func removeWord(_ entry: DictionaryEntry) {
         dictionary.removeAll { $0.id == entry.id }
+        // A word you took out is never learned again (WordLearner, DictionaryScreen.swift).
+        WordLearner.dismiss(entry.word)
+        foundWords.removeAll { $0.id == entry.word.lowercased() }
+    }
+
+    // MARK: The Dictionary fills itself (Pro)
+
+    /// Words you use often that the Dictionary doesn't have yet. Pro adds them by itself; Free sees them with the Pro chip.
+    @Published var foundWords: [WordLearner.Found] = []
+    /// Learning is on (the switch on the Dictionary page).
+    @Published var learningWords: Bool = WordLearner.isOn {
+        didSet {
+            WordLearner.isOn = learningWords
+            if learningWords { learnWords(force: true) }
+        }
+    }
+    private var lastLearnAt = Date.distantPast
+
+    /// Reads your dictations for new words, at most every 3 minutes unless forced (opening the Dictionary, the switch).
+    /// With Pro and learning on, adds up to five at a time, marked "Learned".
+    func learnWords(force: Bool = false) {
+        guard force || Date().timeIntervalSince(lastLearnAt) > 180 else { return }
+        lastLearnAt = Date()
+        let found = WordLearner.candidates(history: history, dictionary: dictionary)
+        guard Account.shared.isPro, learningWords else {
+            foundWords = found
+            return
+        }
+        let adding = Array(found.prefix(WordLearner.maxPerPass))
+        foundWords = []
+        guard !adding.isEmpty else { return }
+        dictionary.append(contentsOf: adding.map { DictionaryEntry(word: $0.word, heardAs: [], learned: true) })
+        Telemetry.count("feature", "dictionary_learned", total: adding.count)
+        flash(adding.count == 1 ? "Sayd learned \(adding[0].word)" : "Sayd learned \(adding.count) new words")
+    }
+
+    // MARK: Restyle a past dictation (Pro)
+
+    /// Writes an old dictation again in another style, from what you said (not from the old result), so
+    /// Pidgin can still be translated and nothing a style dropped is lost. Uses your own style settings.
+    func restyle(_ entry: HistoryEntry, to mode: WritingMode) async throws -> String {
+        let instant = TextCleaner.clean(entry.raw, options: cleanup, dictionary: dictionary)
+        Telemetry.count("feature", "restyle")
+        guard mode.usesAI else { return instant }
+        guard writer.isAvailable else { throw AIWriter.Failure.unavailable }
+        let tuning = StyleTuning.load(mode)
+        let rewritten = try await writer.rewrite(instant, mode: mode, vocabulary: dictionary, tuning: tuning)
+        return tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, dictionary)))
+    }
+
+    /// Saves a restyled version in place of the old one in History.
+    func keepRestyle(_ entry: HistoryEntry, text: String, mode: WritingMode) {
+        guard let index = history.firstIndex(where: { $0.id == entry.id }) else { return }
+        var changed = history[index]
+        changed.cleaned = text
+        changed.mode = mode
+        changed.engine = mode.usesAI ? aiEngineName : nil
+        history[index] = changed
+        if lastTranscript == entry.cleaned { lastTranscript = text }
+        flash("Saved as \(mode.shortTitle)")
     }
 
     /// Adds one loudness reading to the waveform, at most about 25 times a second.

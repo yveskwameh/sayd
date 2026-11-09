@@ -7,6 +7,8 @@ struct DictionaryEntry: Codable, Identifiable, Hashable {
     var id = UUID()
     var word: String
     var heardAs: [String]
+    /// Added by Sayd from your dictations (WordLearner), not typed in. Nil on words you added.
+    var learned: Bool? = nil
 }
 
 /// One past dictation.
