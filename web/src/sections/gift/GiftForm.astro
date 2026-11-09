@@ -1,0 +1,164 @@
+---
+// The gift form (Yves picked B, The gift card, 9 Nov 2026): which pass, how it reaches them, their details, your name,
+// a message, and when. The card beside it fills in as you type (GiftCard.astro). Pay sends it to Sayd's server,
+// which starts Polar's checkout; nothing is saved here.
+import { price } from '../../data/pricing';
+interface Props { numbered?: boolean; showPass?: boolean }
+const { numbered = false, showPass = true } = Astro.props;
+const step = (n: number, t: string) => (numbered ? `<span class="n">${n}</span>${t}` : t);
+---
+<div class={`gform${numbered ? ' numbered' : ''}`} data-gform>
+  {showPass && (
+    <fieldset class="grp">
+      <legend set:html={step(1, 'Pick the pass')} />
+      <div class="pick" role="radiogroup" aria-label="Pass">
+        <button type="button" role="radio" aria-checked="true" data-months="3"><b>3 months</b><span>{price.pass3}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-months="12"><b>12 months</b><span>{price.pass12}</span><i>Best value</i></button>
+      </div>
+      <p class="hint">Paid once. Nothing renews, for you or for them.</p>
+    </fieldset>
+  )}
+
+  <fieldset class="grp">
+    <legend set:html={step(showPass ? 2 : 1, 'Who it’s for')} />
+    <div class="seg" role="radiogroup" aria-label="How it reaches them">
+      <button type="button" role="radio" aria-checked="true" data-how="email">We email them</button>
+      <button type="button" role="radio" aria-checked="false" data-how="me">I’ll give it myself</button>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Their name</span><input data-in="to" name="toName" maxlength="40" autocomplete="off" placeholder="Ada" /></label>
+      <label class="field" data-only="email"><span>Their email</span><input type="email" name="toEmail" autocomplete="off" placeholder="ada@example.com" /></label>
+    </div>
+    <p class="hint" data-only="me" hidden>You get the gift card and its code by email, to forward or print.</p>
+    <label class="field"><span>Your name</span><input data-in="from" name="fromName" maxlength="40" autocomplete="name" placeholder="Tunde" /></label>
+    <label class="field"><span>A message <em>(optional)</em></span><textarea data-in="msg" name="message" rows="3" maxlength="300" placeholder="This is the app I keep telling you about. Talk instead of type."></textarea><small data-count>0 / 300</small></label>
+  </fieldset>
+
+  <fieldset class="grp" data-only="email">
+    <legend set:html={step(showPass ? 3 : 2, 'When')} />
+    <div class="seg" role="radiogroup" aria-label="When to send it">
+      <button type="button" role="radio" aria-checked="true" data-when="now">Right after you pay</button>
+      <button type="button" role="radio" aria-checked="false" data-when="date">On a date</button>
+    </div>
+    <div class="when-date" data-date hidden>
+      <label class="field"><span>Send it on</span><input type="date" name="sendOn" data-day /></label>
+      <p class="hint">It arrives at 9am your time. Their pass starts when they open it, not before.</p>
+    </div>
+  </fieldset>
+</div>
+
+<style>
+  .gform { display: grid; gap: 26px; }
+  .grp { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+  legend { padding: 0; margin-bottom: 12px; font: 600 15px/1.2 var(--sans); display: flex; align-items: center; gap: 10px; }
+  legend :global(.n) { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 13px; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pick button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 18px; border: 0; border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); text-align: left; transition: box-shadow .2s, background .2s; }
+  .pick button b { font: 600 15px/1.2 var(--sans); }
+  .pick button span { font: 400 28px/1 var(--serif); letter-spacing: -0.02em; }
+  .pick button i { position: absolute; top: 14px; right: 14px; font: 600 11px/1 var(--sans); font-style: normal; padding: 5px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+  .pick button[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg button { height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px/1 var(--sans); white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s; }
+  .seg button[aria-checked='true'] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 1px var(--line); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row2:has([data-only='email'][hidden]) { grid-template-columns: 1fr; }
+  .field { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; position: relative; min-width: 0; }
+  .field em { font-style: normal; font-weight: 400; color: var(--muted); }
+  input, textarea { width: 100%; min-width: 0; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font: 400 15px/1.4 var(--sans); outline: none; transition: box-shadow .2s; resize: none; color-scheme: inherit; }
+  input:focus, textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .7; }
+  small { position: absolute; right: 12px; bottom: 10px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+  .hint { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .when-date { display: grid; gap: 10px; }
+  .bad { box-shadow: inset 0 0 0 2px #C2410C !important; }
+  [hidden] { display: none !important; }
+  @media (max-width: 420px) {
+    .row2 { grid-template-columns: 1fr; }
+    .seg button { font-size: 13px; }
+    .pick button { padding: 14px; }
+    .pick button span { font-size: 24px; }
+    .pick button i { position: static; margin-top: 4px; }
+  }
+</style>
+
+<script>
+  import { price } from '../../data/pricing';
+  import { API } from '../../data/gift';
+  document.querySelectorAll<HTMLElement>('[data-gift]').forEach((root) => {
+    const q = <T extends Element = HTMLElement>(s: string) => [...root.querySelectorAll<T>(s)];
+    const radio = (sel: string, on: (b: HTMLButtonElement) => void) => {
+      const bs = q<HTMLButtonElement>(sel);
+      bs.forEach((b) => b.addEventListener('click', () => { bs.forEach((x) => x.setAttribute('aria-checked', String(x === b))); on(b); }));
+    };
+    const total = q('[data-total]');
+    radio('[data-months]', (b) => {
+      const m = b.dataset.months!;
+      q('[data-g-months]').forEach((e) => (e.textContent = m));
+      total.forEach((e) => (e.textContent = m === '12' ? price.pass12 : price.pass3));
+      q('[data-pay-months]').forEach((e) => (e.textContent = m));
+    });
+    radio('[data-how]', (b) => {
+      const email = b.dataset.how === 'email';
+      q('[data-only="email"]').forEach((e) => (e.hidden = !email));
+      q('[data-only="me"]').forEach((e) => (e.hidden = email));
+    });
+    radio('[data-when]', (b) => q('[data-date]').forEach((e) => (e.hidden = b.dataset.when !== 'date')));
+    const bind = (key: string, target: string, empty: string) => q<HTMLInputElement>(`[data-in="${key}"]`).forEach((inp) => inp.addEventListener('input', () => {
+      q(target).forEach((e) => (e.textContent = inp.value.trim() || empty));
+    }));
+    bind('to', '[data-g-to]', 'Someone special');
+    bind('from', '[data-g-from]', 'You');
+    q<HTMLTextAreaElement>('[data-in="msg"]').forEach((t) => t.addEventListener('input', () => {
+      q('[data-g-msg]').forEach((e) => (e.textContent = t.value.trim()));
+      q('[data-g-msgwrap]').forEach((e) => (e.hidden = !t.value.trim()));
+      q('[data-count]').forEach((e) => (e.textContent = `${t.value.length} / 300`));
+    }));
+
+    // The day picker: today to a year ahead, tomorrow to start with.
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = new Date();
+    q<HTMLInputElement>('[data-day]').forEach((d) => {
+      d.min = iso(today);
+      d.max = iso(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
+      d.value = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+    });
+
+    // Pay: checks the form, then asks Sayd's server for Polar's checkout and goes there.
+    const field = (n: string) => root.querySelector<HTMLInputElement>(`[name="${n}"]`);
+    const pick = (attr: string) => root.querySelector<HTMLButtonElement>(`[${attr}][aria-checked="true"]`);
+    q<HTMLButtonElement>('[data-pay]').forEach((btn) => btn.addEventListener('click', async () => {
+      const err = q('[data-err]');
+      const say = (text: string, bad?: HTMLElement | null) => {
+        err.forEach((e) => { e.textContent = text; e.hidden = !text; });
+        q('.bad').forEach((e) => e.classList.remove('bad'));
+        if (bad) { bad.classList.add('bad'); bad.focus({ preventScroll: false }); }
+      };
+      const how = pick('data-how')?.dataset.how ?? 'email';
+      const when = pick('data-when')?.dataset.when ?? 'now';
+      const body = {
+        months: Number(pick('data-months')?.dataset.months ?? 3),
+        how,
+        toName: field('toName')?.value ?? '',
+        toEmail: field('toEmail')?.value ?? '',
+        fromName: field('fromName')?.value ?? '',
+        message: root.querySelector<HTMLTextAreaElement>('[name="message"]')?.value ?? '',
+        sendOn: how === 'email' && when === 'date' ? field('sendOn')?.value ?? '' : '',
+        tzOffset: new Date().getTimezoneOffset(),
+      };
+      if (how === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.toEmail.trim())) return say('Add their email, so we can send it.', field('toEmail'));
+      if (!body.fromName.trim()) return say('Add your name, so they know who it’s from.', field('fromName'));
+      say('');
+      q<HTMLButtonElement>('[data-pay]').forEach((b) => { b.disabled = true; b.dataset.label ??= b.textContent ?? ''; b.textContent = 'Opening checkout…'; });
+      try {
+        const res = await fetch(`${API}/v1/gift/checkout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.url) { location.href = json.url; return; }
+        say(json.message || 'Something went wrong. Try again in a moment.', json.error === 'bad_email' ? field('toEmail') : json.error === 'bad_name' ? field('fromName') : json.error === 'bad_date' ? field('sendOn') : null);
+      } catch {
+        say('Couldn’t reach Sayd. Check your connection and try again.');
+      }
+      q<HTMLButtonElement>('[data-pay]').forEach((b) => { b.disabled = false; b.textContent = b.dataset.label ?? 'Continue to payment'; });
+    }));
+  });
+</script>

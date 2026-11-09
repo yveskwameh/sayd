@@ -1,0 +1,57 @@
+---
+// Gift a Pro pass (Yves picked B, The gift card, 9 Nov 2026; from Patreon and sweetgreen on Mobbin): its own page. The form on the left, the card on the right
+// filling in as you type, with the total and Pay under it. Under that, how it works and where to open a gift.
+import Site from '../layouts/Site.astro';
+import GiftForm from '../sections/gift/GiftForm.astro';
+import GiftCard from '../sections/gift/GiftCard.astro';
+import Pay from '../sections/gift/Pay.astro';
+import { price } from '../data/pricing';
+---
+<Site title="Gift Sayd Pro: give someone 3 or 12 months of AI dictation" description={`Give a Sayd Pro pass: 3 months for ${price.pass3} or 12 months for ${price.pass12}, paid once. We email it on the day you pick, or you hand it over yourself.`} ogImage="/og/pricing.png">
+<section class="b" data-gift>
+  <div class="wrap">
+    <div class="head">
+      <h1>Give someone Sayd Pro.</h1>
+      <p>A Pro pass they open in Sayd. Paid once, nothing renews.</p>
+    </div>
+    <div class="grid">
+      <div class="g-form"><GiftForm /><div class="m-pay"><Pay /></div></div>
+      <aside class="g-side">
+        <GiftCard months={3} />
+        <Pay />
+      </aside>
+    </div>
+    <div class="how">
+      <div><b>1</b><p><strong>You pay once.</strong> We email the gift on the day you pick, or send it to you to hand over.</p></div>
+      <div><b>2</b><p><strong>They open it in Sayd.</strong> One button opens Sayd. New to Sayd? They download it free and sign in first.</p></div>
+      <div><b>3</b><p><strong>Pro starts.</strong> Already on a pass? The months are added on.</p></div>
+    </div>
+    <div class="got"><p><b>Got a gift?</b> Open the email and press Open my gift, or enter the code in Sayd under Plan and account.</p></div>
+  </div>
+</section>
+</Site>
+<style>
+  .b { padding: clamp(40px, 6vw, 88px) 0; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  .head { text-align: center; margin-bottom: clamp(32px, 4vw, 52px); }
+  h1 { margin: 0; font: 400 clamp(38px, 5vw, 68px)/1 var(--serif); letter-spacing: -0.035em; }
+  .head p { margin: 14px 0 0; font-size: 17px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: clamp(32px, 5vw, 72px); align-items: start; }
+  .g-side { position: sticky; top: 96px; display: grid; gap: 24px; }
+  .m-pay { display: none; margin-top: 28px; }
+  .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: clamp(48px, 6vw, 80px); }
+  .how div { display: flex; gap: 14px; padding: 22px; border-radius: 20px; background: var(--soft); }
+  .how b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+  .how p { margin: 0; font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+  .how strong { color: var(--ink); font-weight: 600; }
+  .got { margin-top: 16px; padding: 18px 22px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line); }
+  .got p { margin: 0; font-size: 14.5px; color: var(--muted); }
+  .got b { color: var(--ink); }
+  @media (max-width: 960px) {
+    .grid { grid-template-columns: 1fr; }
+    .g-side { position: static; order: -1; max-width: 460px; width: 100%; margin: 0 auto; }
+    .g-side :global(.pay) { display: none; }
+    .how { grid-template-columns: 1fr; }
+    .m-pay { display: block; }
+  }
+</style>

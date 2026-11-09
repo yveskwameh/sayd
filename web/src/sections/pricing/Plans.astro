@@ -74,6 +74,7 @@ const plans = [
             </article>
           ))}
         </div>
+        <p class="gift-link"><a href="/gift">Give a pass as a gift <span aria-hidden="true">→</span></a></p>
       </div>
 
     <p class="guarantee"><span set:html={shield} />{price.guarantee} on Pro, Pro passes and Founding. Payments are handled by our secure online reseller.</p>
@@ -140,6 +141,9 @@ const plans = [
   .pc-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
   .amt.sm { font-size: 40px; }
   .go.sm { height: 40px; margin: 0; padding: 0 18px; font-size: 14px; }
+  .gift-link { margin: 14px 0 0; text-align: center; font-size: 15px; }
+  .gift-link a { color: var(--accent-text); font-weight: 600; text-decoration: none; }
+  .gift-link a:hover { text-decoration: underline; }
   .guarantee { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 28px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
   .guarantee :global(svg) { color: var(--accent-text); flex: none; }
 

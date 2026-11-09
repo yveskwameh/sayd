@@ -8,7 +8,7 @@ export const NAV = [
 export const FOOTER = [
   { title: 'Product', links: [
     { label: 'Features', href: '/#apps' }, { label: 'Pricing', href: '/pricing' },
-    { label: 'Download', href: '/download' }, { label: 'Compare', href: '/vs' },
+    { label: 'Download', href: '/download' }, { label: 'Gift Pro', href: '/gift' }, { label: 'Compare', href: '/vs' },
     { label: 'Changelog', href: '/changelog' },
   ] },
   { title: 'Compare', links: [

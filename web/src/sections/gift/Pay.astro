@@ -1,0 +1,25 @@
+---
+// The total, any problem with the form, and the pay button (the form's script handles the click).
+import { price } from '../../data/pricing';
+interface Props { compact?: boolean }
+const { compact = false } = Astro.props;
+---
+<div class={`pay${compact ? ' compact' : ''}`}>
+  <div class="tot"><span>Total</span><b data-total>{price.pass3}</b></div>
+  <p class="err" data-err role="alert" hidden></p>
+  <button type="button" class="go" data-pay>Continue to payment</button>
+  <p class="fine">Paid once through our secure online reseller. Not opened yet? Ask within 30 days for every cent back.</p>
+</div>
+<style>
+  .pay { display: grid; gap: 12px; }
+  .tot { display: flex; align-items: baseline; justify-content: space-between; font-size: 15px; color: var(--muted); }
+  .tot b { font: 400 34px/1 var(--serif); color: var(--ink); letter-spacing: -0.02em; }
+  .go { height: 52px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: 600 16px/1 var(--sans); transition: transform .25s var(--ease); }
+  .go:hover { transform: translateY(-2px); }
+  :global([data-theme='dark']) .go { color: var(--bg); }
+  .go:disabled { opacity: .7; cursor: progress; transform: none; }
+  .err { margin: 0; padding: 10px 14px; border-radius: 12px; background: #FFF1EB; color: #9A3412; font-size: 14px; }
+  :global([data-theme='dark']) .err { background: #2A160D; color: #FDBA8C; }
+  .fine { margin: 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+  .compact .tot b { font-size: 28px; }
+</style>

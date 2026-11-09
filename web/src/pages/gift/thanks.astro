@@ -1,0 +1,86 @@
+---
+// After paying for a gift (Polar sends the buyer here with the gift's id): what happens next, read from Sayd's server.
+// The payment can take a few seconds to reach Sayd, so the page checks again for about half a minute.
+import Site from '../../layouts/Site.astro';
+---
+<Site title="Thank you for your gift: Sayd" description="Your Sayd gift is paid." noindex>
+<section class="t" data-thanks>
+  <div class="col">
+    <div class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+    <h1 data-h>Thank you.</h1>
+    <p class="lead" data-lead>Getting your gift ready…</p>
+    <div class="code" data-codebox hidden>
+      <span>The gift code</span>
+      <button type="button" data-copy><b data-code></b><i data-copied>Copy link</i></button>
+      <small data-codenote></small>
+    </div>
+    <p class="fine">Your receipt comes from our payment partner by email. Questions? Write to <a href="mailto:hello@getsayd.xyz">hello@getsayd.xyz</a>.</p>
+    <div class="row"><a class="go" href="/gift">Give another</a><a class="go ghost" href="/">Back to Sayd</a></div>
+  </div>
+</section>
+</Site>
+<style>
+  .t { min-height: calc(100svh - 72px); display: flex; align-items: center; padding: clamp(40px, 6vw, 88px) 0; }
+  .col { width: 100%; max-width: 520px; margin: 0 auto; padding: 0 var(--gutter); text-align: center; }
+  .tick { width: 64px; height: 64px; margin: 0 auto 22px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); animation: pop .6s cubic-bezier(.3, 1.4, .5, 1) both; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  h1 { margin: 0; font: 400 clamp(36px, 5vw, 56px)/1.02 var(--serif); letter-spacing: -0.035em; }
+  .lead { margin: 14px 0 0; font-size: 17px; color: var(--muted); text-wrap: balance; }
+  .code { display: grid; gap: 8px; justify-items: center; margin-top: 28px; padding: 20px; border-radius: 20px; background: var(--soft); }
+  .code span { font-size: 13px; color: var(--muted); }
+  .code button { display: inline-flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .code b { font: 600 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
+  .code i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent-text); white-space: nowrap; }
+  .code small { font-size: 12.5px; color: var(--muted); }
+  .fine { margin: 22px 0 0; font-size: 13px; color: var(--muted); }
+  .fine a { color: var(--accent-text); }
+  .row { display: flex; gap: 10px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+  .go { display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 22px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 15px/1 var(--sans); text-decoration: none; }
+  .go.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  [hidden] { display: none !important; }
+</style>
+<script>
+  import { API } from '../../data/gift';
+  const root = document.querySelector<HTMLElement>('[data-thanks]')!;
+  const set = (sel: string, text: string) => root.querySelectorAll<HTMLElement>(sel).forEach((e) => (e.textContent = text));
+  const id = new URLSearchParams(location.search).get('id') ?? '';
+  const day = (unix: number) => new Date(unix * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const show = (g: { status: string; months: number; delivery: string; toName: string; sendAt: number | null; code: string | null }) => {
+    const to = (g.toName || '').trim() || 'them';
+    const link = g.code ? `${location.origin}/gift/open?c=${g.code}` : '';
+    if (g.delivery === 'me') {
+      set('[data-h]', 'Your gift is ready to give.');
+      set('[data-lead]', `${g.months} months of Sayd Pro for ${to}. We’ve emailed you the gift card. Forward it, or send them the link below.`);
+      set('[data-codenote]', 'Copy link copies the gift page they open. Pro starts when they open it in Sayd.');
+    } else if (g.status === 'paid' && g.sendAt && g.sendAt * 1000 > Date.now()) {
+      set('[data-h]', 'Your gift is all set.');
+      set('[data-lead]', `We’ll email ${to} on ${day(g.sendAt)}, at 9am your time. We’ve sent you a copy too.`);
+      set('[data-codenote]', 'Here in case you’d rather hand it over yourself.');
+    } else {
+      set('[data-h]', 'Your gift is on its way.');
+      set('[data-lead]', `We’ve emailed ${to} their ${g.months} months of Sayd Pro. We’ll let you know when they open it.`);
+      set('[data-codenote]', 'If it lands in their spam, send them the link.');
+    }
+    if (g.code) {
+      set('[data-code]', g.code);
+      root.querySelector<HTMLElement>('[data-codebox]')!.hidden = false;
+      root.querySelector('[data-copy]')?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(link); set('[data-copied]', 'Copied'); setTimeout(() => set('[data-copied]', 'Copy link'), 1600); } catch { /* clipboard blocked */ }
+      });
+    }
+  };
+  (async () => {
+    if (!id) { set('[data-lead]', 'Thank you for your gift. Check your email for the details.'); return; }
+    for (let i = 0; i < 15; i++) {
+      try {
+        const res = await fetch(`${API}/v1/gift/status/${encodeURIComponent(id)}`);
+        if (res.ok) {
+          const g = await res.json();
+          if (g.status !== 'pending') return show(g);
+        }
+      } catch { /* try again */ }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    set('[data-lead]', 'Your payment went through. The gift is being prepared, and you’ll get an email with the details in a few minutes.');
+  })();
+</script>

@@ -1,0 +1,98 @@
+---
+// Where the gift email's button lands (Yves, 9 Nov 2026; from sweetgreen's gift page and Blue Apron's redeemed
+// moment on Mobbin): the card with who it's from and the message, Open my gift (opens Sayd, which adds it after
+// sign-in), Download for anyone new, and the code. The gift is read from Sayd's server by the code in the address.
+import Site from '../../layouts/Site.astro';
+import GiftCard from '../../sections/gift/GiftCard.astro';
+---
+<Site title="A gift for you: Sayd Pro" description="Someone gave you Sayd Pro. Open it in Sayd." noindex>
+<section class="o" data-open>
+  <div class="col">
+    <div data-state="loading"><div class="skel"></div></div>
+
+    <div data-state="ready" hidden>
+      <h1 data-h>A gift for you.</h1>
+      <p class="lead" data-lead></p>
+      <div class="card"><GiftCard /></div>
+      <a class="go" data-go href="sayd://open">Open my gift in Sayd</a>
+      <p class="or">New to Sayd? <a href="/download">Download it free</a>, sign in, then come back and press Open my gift.</p>
+      <div class="code"><span>Your gift code</span><button type="button" data-copy><b data-code></b><i data-copied>Copy</i></button><small>Or type it in Sayd: Settings, Plan and account, Have a gift code?</small></div>
+      <p class="fine">Pro starts when you open it. Already on a pass? The months are added on.</p>
+    </div>
+
+    <div class="msg" data-state="opened" hidden>
+      <h1>This gift is open.</h1>
+      <p class="lead">It’s already been added to a Sayd account. If that was you, Pro is on in Plan and account.</p>
+      <a class="go ghost" href="sayd://open">Open Sayd</a>
+    </div>
+    <div class="msg" data-state="refunded" hidden>
+      <h1>This gift was refunded.</h1>
+      <p class="lead">It can’t be opened any more. Ask whoever gave it to you if you think this is a mistake.</p>
+    </div>
+    <div class="msg" data-state="missing" hidden>
+      <h1>We couldn’t find that gift.</h1>
+      <p class="lead">Check the link in your email, or type the code in Sayd under Plan and account, Have a gift code?</p>
+      <p class="or">Still stuck? Write to <a href="mailto:hello@getsayd.xyz">hello@getsayd.xyz</a>.</p>
+    </div>
+  </div>
+</section>
+</Site>
+<style>
+  .o { min-height: calc(100svh - 72px); display: flex; align-items: center; padding: clamp(40px, 6vw, 88px) 0; }
+  .col { width: 100%; max-width: 520px; margin: 0 auto; padding: 0 var(--gutter); text-align: center; }
+  h1 { margin: 0; font: 400 clamp(36px, 5vw, 56px)/1.02 var(--serif); letter-spacing: -0.035em; text-wrap: balance; }
+  .lead { margin: 12px 0 0; font-size: 17px; color: var(--muted); text-wrap: balance; }
+  .card { margin: 32px auto 0; text-align: left; animation: pop .8s var(--ease) both .1s; }
+  @keyframes pop { from { opacity: 0; transform: translateY(16px) rotate(-2deg) scale(.96); } to { opacity: 1; transform: none; } }
+  .go { display: flex; align-items: center; justify-content: center; height: 54px; margin-top: 28px; border-radius: 999px; background: var(--accent); color: #fff; font: 600 16px/1 var(--sans); text-decoration: none; transition: transform .25s var(--ease); }
+  .go:hover { transform: translateY(-2px); }
+  .go.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .or { margin: 14px 0 0; font-size: 14.5px; color: var(--muted); }
+  .or a { color: var(--accent-text); font-weight: 600; }
+  .code { display: grid; gap: 8px; justify-items: center; margin-top: 28px; padding: 20px; border-radius: 20px; background: var(--soft); }
+  .code span { font-size: 13px; color: var(--muted); }
+  .code button { display: inline-flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .code b { font: 600 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
+  .code i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+  .code small { font-size: 12.5px; color: var(--muted); }
+  .fine { margin: 20px 0 0; font-size: 13px; color: var(--muted); }
+  .skel { height: 420px; border-radius: 24px; background: var(--soft); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  [hidden] { display: none !important; }
+</style>
+<script>
+  import { API } from '../../data/gift';
+  const root = document.querySelector<HTMLElement>('[data-open]')!;
+  const show = (state: string) => root.querySelectorAll<HTMLElement>('[data-state]').forEach((e) => (e.hidden = e.dataset.state !== state));
+  const set = (sel: string, text: string) => root.querySelectorAll<HTMLElement>(sel).forEach((e) => (e.textContent = text));
+  const code = (new URLSearchParams(location.search).get('c') ?? '').trim();
+  (async () => {
+    if (!code) return show('missing');
+    try {
+      const res = await fetch(`${API}/v1/gift/open/${encodeURIComponent(code)}`);
+      if (res.status === 404) return show('missing');
+      const g = await res.json();
+      if (g.state === 'opened') return show('opened');
+      if (g.state === 'refunded') return show('refunded');
+      if (g.state !== 'ready') return show('missing');
+      const to = (g.toName || '').trim().split(/\s+/)[0];
+      const from = (g.fromName || '').trim() || 'Someone';
+      set('[data-h]', to ? `A gift for you, ${to}.` : 'A gift for you.');
+      set('[data-lead]', `${from} gave you ${g.months} months of Sayd Pro.`);
+      set('[data-g-months]', String(g.months));
+      set('[data-g-to]', g.toName || 'You');
+      set('[data-g-from]', from);
+      set('[data-g-msg]', g.message || '');
+      root.querySelectorAll<HTMLElement>('[data-g-msgwrap]').forEach((e) => (e.hidden = !g.message));
+      const clean = code.toUpperCase();
+      set('[data-code]', clean);
+      root.querySelector<HTMLAnchorElement>('[data-go]')!.href = `sayd://gift?code=${encodeURIComponent(clean)}`;
+      root.querySelector('[data-copy]')?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(clean); set('[data-copied]', 'Copied'); setTimeout(() => set('[data-copied]', 'Copy'), 1600); } catch { /* clipboard blocked */ }
+      });
+      show('ready');
+    } catch {
+      show('missing');
+    }
+  })();
+</script>
