@@ -1171,7 +1171,7 @@ final class AppState: ObservableObject {
     @Published var toast: String?
     /// The confirm dialog on screen, if any.
     @Published var confirm: ConfirmRequest?
-    /// Plan and account's "Have a gift code?" dialog is open.
+    /// Plan and account's "Have a code?" dialog is open.
     @Published var enteringGiftCode = false
     /// A gift that was just opened, shown over the window until closed.
     @Published var giftOpened: Account.GiftOpened?

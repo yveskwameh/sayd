@@ -342,7 +342,7 @@ final class Account: ObservableObject {
     @discardableResult
     func openGift(code: String) async throws -> GiftOpened {
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { throw SaydAPI.APIError.server("Type the code from your gift email.") }
+        guard !code.isEmpty else { throw SaydAPI.APIError.server("Type your code.") }
         giftOpenedAt = Date()
         lastRefresh = Date()
         let reply: GiftReply = try await SaydAPI.send("/v1/gift/redeem", json: ["code": code])

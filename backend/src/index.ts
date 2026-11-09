@@ -22,7 +22,8 @@ import { CodeError, createCode, endCode, listCodes, type NewCode } from "./codes
 import { eraseDeleted, selfReason } from "./deleted";
 import { dollars } from "./util";
 import { FoundingError, foundingPlaces, setFoundingPlaces } from "./founding";
-import { buyerView, giftById, giftByCode, handleGiftOrder, listGifts, openGift, receiverView, sendDueGifts, startGiftCheckout, tidyGifts } from "./gifts";
+import { cleanProCode, createProCode, endProCode, listProCodes, openProCode, proCodeByCode, ProCodeError, type NewProCode } from "./procodes";
+import { buyerView, cleanCode, giftById, giftByCode, handleGiftOrder, listGifts, openGift, receiverView, sendDueGifts, startGiftCheckout, tidyGifts } from "./gifts";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -181,11 +182,21 @@ app.get("/v1/gift/open/:code", async (c) => {
   return g ? c.json(receiverView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift code." }, 404);
 });
 
-/** Opens a gift for the signed-in person (the Sayd app). Returns { opened: { months, endsAt, fromName, extended }, account }. */
+/**
+ * The app's "Have a code?" box: opens a gift, or a free Pro code made in the dashboard (procodes.ts).
+ * Returns { opened: { months, endsAt, fromName, extended }, account }; free Pro codes are "from" Sayd.
+ */
 app.post("/v1/gift/redeem", requireUser, async (c) => {
   const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
   const user = c.get("user");
-  const opened = await openGift(c.env, user, code);
+  const giftCode = cleanCode(code);
+  const proCode = cleanProCode(code);
+  let opened;
+  if (giftCode && (await giftByCode(c.env, giftCode))) opened = await openGift(c.env, user, code);
+  else if (proCode && (await proCodeByCode(c.env, proCode))) opened = await openProCode(c.env, user, proCode);
+  else if (giftCode) opened = await openGift(c.env, user, code);
+  else if (proCode) throw new AuthError(404, "no_code", "We couldn't find that code. Check it and try again.");
+  else throw new AuthError(400, "bad_code", "That doesn't look like a code. Codes are letters and numbers, like GIFT-7KQ4-M2XP or SAYDTRIAL.");
   c.executionCtx.waitUntil(notePlanEvent(c.env, "pass", 0));
   const fresh = await loadUser(c.env, user.id);
   return c.json({ opened, account: await account(c.env, fresh ?? user) });
@@ -471,6 +482,27 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
       return { ok: true as const };
     } catch (e) {
       if (e instanceof CodeError) return { error: e.message };
+      throw e;
+    }
+  }
+  /** Free Pro codes for the Codes screen, with who used each one. */
+  async proCodes() {
+    return { codes: await listProCodes(this.env) };
+  }
+  async createProCode(input: NewProCode, by: string) {
+    try {
+      return { code: await createProCode(this.env, input, by) };
+    } catch (e) {
+      if (e instanceof ProCodeError) return { error: e.message };
+      throw e;
+    }
+  }
+  async endProCode(id: string) {
+    try {
+      await endProCode(this.env, id);
+      return { ok: true as const };
+    } catch (e) {
+      if (e instanceof ProCodeError) return { error: e.message };
       throw e;
     }
   }

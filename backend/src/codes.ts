@@ -4,6 +4,9 @@
 // - creator: 20% off the first Pro payment, one use per person, any number of people. The creator earns 20% of what
 //   Sayd receives from payments made with their code (paid by hand each month), so the list shows what each one is owed.
 // - test: 100% off one purchase (any plan or pass), one use, for Yves's test accounts.
+// - custom (Yves, 9 Nov 2026): he picks everything. The code, the percentage off, which plans, how long the discount
+//   lasts on a monthly or yearly plan (the first payment, a number of months, or every payment), how many people can
+//   use it (or no limit) and a last day. Each person can use it once.
 // Codes never apply to products other than Pro (and Founding for test codes), so new products are never discounted by accident.
 // The token needs discounts read and write (SETUP.md).
 
@@ -11,7 +14,8 @@ import type { Env } from "./env";
 import { polar } from "./polar";
 import { now } from "./util";
 
-export type CodeKind = "student" | "creator" | "test" | "other";
+export type CodeKind = "student" | "creator" | "test" | "custom" | "other";
+export type CodePlan = "monthly" | "yearly" | "founder" | "pass3" | "pass12";
 
 export type CodeRow = {
   id: string;
@@ -29,13 +33,25 @@ export type CodeRow = {
   startsAt: number | null;
   createdAt: number;
   products: string[];              // product names it works on
+  note: string | null;             // who it's for (student, test and custom codes)
   off: boolean;                    // ended or used up
   commissionPct: number | null;    // creator codes
   // Creator codes: payments made with the code, after discounts and refunds, before tax, in cents.
   sales: { thisMonth: number; lastMonth: number; total: number; orders: number } | null;
 };
 
-export type NewCode = { kind: "student" | "creator" | "test"; name?: string; code?: string; endsAt?: number | null };
+export type NewCode = {
+  kind: "student" | "creator" | "test" | "custom";
+  name?: string;
+  code?: string;
+  endsAt?: number | null;
+  // custom only
+  percent?: number;
+  plans?: CodePlan[];
+  duration?: "once" | "repeating" | "forever";
+  months?: number | null;
+  maxUses?: number | null;
+};
 
 type PolarDiscount = {
   id: string;
@@ -68,7 +84,7 @@ function randomPart(length: number): string {
 
 function kindOf(d: PolarDiscount): CodeKind {
   const k = String(d.metadata?.kind ?? "");
-  if (k === "student" || k === "creator" || k === "test") return k;
+  if (k === "student" || k === "creator" || k === "test" || k === "custom") return k;
   // Codes made by hand in Polar before this screen existed: guess from the name Claude's directions used.
   const n = d.name.toLowerCase();
   if (n.startsWith("student")) return "student";
@@ -129,6 +145,7 @@ export async function listCodes(env: Env): Promise<CodeRow[]> {
       startsAt: unix(d.starts_at),
       createdAt: unix(d.created_at) ?? t,
       products: (d.products ?? []).map((p) => p.name),
+      note: d.metadata?.note ? String(d.metadata.note) : null,
       off: (endsAt !== null && endsAt <= t) || (d.max_redemptions !== null && d.redemptions_count >= d.max_redemptions),
       commissionPct: kind === "creator" ? Number(d.metadata?.commission_pct ?? 20) : null,
       sales,
@@ -160,6 +177,32 @@ export async function createCode(env: Env, input: NewCode, by: string): Promise<
       type: "percentage", name: "Student: 30% off Pro for a year", code, basis_points: 3000, duration: "repeating",
       duration_in_months: 12, max_redemptions: 1, products: pro, ends_at: endsAt,
       metadata: { kind: "student", made_by: by, ...(input.name ? { note: input.name.slice(0, 200) } : {}) },
+    };
+  } else if (input.kind === "custom") {
+    const code = (input.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!CODE_RE.test(code)) throw new CodeError("Type the code: letters and numbers, 3 to 40 of them.");
+    const percent = Number(input.percent);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 100) throw new CodeError("The discount is a whole percentage from 1 to 100.");
+    const productOf: Record<CodePlan, string | undefined> = {
+      monthly: env.POLAR_PRODUCT_MONTHLY, yearly: env.POLAR_PRODUCT_YEARLY, founder: env.POLAR_PRODUCT_FOUNDER,
+      pass3: env.POLAR_PRODUCT_PASS3, pass12: env.POLAR_PRODUCT_PASS12,
+    };
+    const plans = [...new Set(input.plans ?? [])].filter((p): p is CodePlan => p in productOf);
+    if (!plans.length) throw new CodeError("Pick at least one plan the code works on.");
+    const products = plans.map((p) => productOf[p]).filter(Boolean) as string[];
+    if (products.length !== plans.length) throw new CodeError("One of those plans isn't set up on this server yet.");
+    const duration = input.duration ?? "once";
+    if (!["once", "repeating", "forever"].includes(duration)) throw new CodeError("Pick how long the discount lasts.");
+    const months = duration === "repeating" ? Number(input.months) : null;
+    if (duration === "repeating" && (!Number.isInteger(months) || months! < 1 || months! > 36)) throw new CodeError("The number of months is from 1 to 36.");
+    const maxUses = input.maxUses ?? null;
+    if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100_000)) throw new CodeError("How many people can use it: a whole number from 1, or no limit.");
+    const lasts = duration === "once" ? "first payment" : duration === "forever" ? "every payment" : `${months} months`;
+    body = {
+      type: "percentage", name: `${percent}% off, ${lasts}`.slice(0, 80), code, basis_points: percent * 100, duration,
+      ...(duration === "repeating" ? { duration_in_months: months } : {}),
+      max_redemptions: maxUses, max_redemptions_per_customer: 1, products, ends_at: endsAt,
+      metadata: { kind: "custom", made_by: by, plans: plans.join(","), ...(input.name ? { note: input.name.slice(0, 200) } : {}) },
     };
   } else {
     const all = [...pro, env.POLAR_PRODUCT_FOUNDER, env.POLAR_PRODUCT_PASS3, env.POLAR_PRODUCT_PASS12].filter(Boolean) as string[];

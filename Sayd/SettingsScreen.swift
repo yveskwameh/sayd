@@ -824,7 +824,7 @@ struct SettingsScreen: View {
                         .buttonStyle(SecondaryButton())
                 }
                 if accountState.user != nil {
-                    SettingRow(icon: "hi-key", title: "Have a gift code?", sub: "Open a gift someone gave you. Pro starts straight away", divider: false) {
+                    SettingRow(icon: "hi-key", title: "Have a code?", sub: "A gift, or a free Pro code someone gave you. Pro starts straight away", divider: false) {
                         Button("Enter code") { state.enteringGiftCode = true }
                             .buttonStyle(SecondaryButton())
                     }

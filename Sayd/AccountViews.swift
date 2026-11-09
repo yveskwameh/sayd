@@ -1440,7 +1440,7 @@ struct GuaranteeLine: View {
 
 // MARK: Gifts (Yves, 9 Nov 2026)
 
-/// Plan and account, "Have a gift code?": type the code from the gift email and Pro starts.
+/// Plan and account, "Have a code?": a gift code or a free Pro code from Sayd (made in the dashboard), and Pro starts.
 /// Same look and motion as Sayd's confirm dialog (Lovable's redeem dialog on Mobbin for the shape).
 struct GiftCodeDialog: View {
     let close: () -> Void
@@ -1467,10 +1467,10 @@ struct GiftCodeDialog: View {
                     .rotationEffect(.degrees(shown ? 0 : -25))
 
                 VStack(spacing: 8) {
-                    Text("Open a gift")
+                    Text("Enter a code")
                         .font(.serif(28))
                         .tracking(-0.5)
-                    Text("Type the code from your gift email. It looks like GIFT-7KQ4-M2XP.")
+                    Text("Type the code from your gift email, or a code someone gave you. Pro starts straight away.")
                         .font(.geist(13))
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
@@ -1478,7 +1478,7 @@ struct GiftCodeDialog: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("", text: $code, prompt: Text(verbatim: "GIFT-XXXX-XXXX").foregroundColor(Palette.muted))
+                    TextField("", text: $code, prompt: Text(verbatim: "Your code").foregroundColor(Palette.muted))
                         .textFieldStyle(.plain)
                         .font(.geist(17, .semibold))
                         .tracking(1.5)
@@ -1490,7 +1490,7 @@ struct GiftCodeDialog: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(problem != nil ? Palette.record : (focused ? Palette.accent : Palette.line), lineWidth: focused || problem != nil ? 2 : 1))
                         .animation(.easeOut(duration: 0.15), value: focused)
                         .onChange(of: code) { _, value in
-                            let up = String(value.uppercased().prefix(19))
+                            let up = String(value.uppercased().prefix(40))
                             if up != value { code = up }
                             if problem != nil { withAnimation(.snappy(duration: 0.2)) { problem = nil } }
                         }
@@ -1513,12 +1513,12 @@ struct GiftCodeDialog: View {
                     Button(action: open) {
                         HStack(spacing: 7) {
                             if opening { Spinner(color: Palette.onAccent) } else { HugeIcon("hi-gift", size: 15) }
-                            Text(opening ? "Opening…" : "Open gift")
+                            Text(opening ? "Opening…" : "Use code")
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButton())
-                    .disabled(opening || code.trimmingCharacters(in: .whitespaces).count < 8)
+                    .disabled(opening || code.trimmingCharacters(in: .whitespaces).count < 3)
                 }
                 .padding(.top, 4)
             }
@@ -1539,7 +1539,7 @@ struct GiftCodeDialog: View {
     }
 
     private func open() {
-        guard !opening, code.trimmingCharacters(in: .whitespaces).count >= 8 else { return }
+        guard !opening, code.trimmingCharacters(in: .whitespaces).count >= 3 else { return }
         opening = true
         Task {
             do {

@@ -586,7 +586,8 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: it can't be opened twice", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
   check("gift: the gift page says it's been opened, without the message", (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.state === "opened" && (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.message === null);
   check("gift: someone else can't open it either", (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
-  check("gift: a code that can't be one is refused", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "hello" } })).json?.error === "bad_code");
+  check("gift: a code that can't be one is refused", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "!!" } })).json?.error === "bad_code");
+  check("gift: an unknown code is not found", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "hello" } })).json?.error === "no_code");
   check("gift: opening needs sign-in", (await call("POST", "/v1/gift/redeem", { body: { code: "GIFT-AAAA-BBBB" } })).status === 401);
 
   // Given by the buyer: ready as soon as it's paid. A second gift adds its months on.
@@ -631,6 +632,57 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: their email and the message are cleared 30 days after it's opened", gift("gtestgift1")?.to_email === null && gift("gtestgift1")?.message === null && gift("gtestgift1")?.code === "GIFT-AAAA-BBBB", JSON.stringify(gift("gtestgift1")));
   check("gift: unpaid checkouts are cleared after 3 days", !gift("gtestgift4"));
   sql(`DELETE FROM gifts WHERE id LIKE 'gtest%'`);
+}
+
+// Free Pro codes: made in the dashboard, entered in the app's "Have a code?" box, once per person.
+{
+  const DAY = 86400;
+  const t0 = Math.floor(Date.now() / 1000);
+  const stamp = Date.now();
+  const signUp = async (e) => {
+    const s = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    const v = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: s.json.devCode } });
+    return { token: v.json.token, id: v.json.user.id };
+  };
+  const plan = async (tk) => (await call("GET", "/v1/me", { token: tk })).json?.plan;
+  const open = (tk, code) => call("POST", "/v1/gift/redeem", { token: tk, body: { code } });
+  sql(`DELETE FROM pro_code_uses WHERE code_id LIKE 'ptest%'`);
+  sql(`DELETE FROM pro_codes WHERE id LIKE 'ptest%'`);
+  const make = (id, code, months, maxUses, endsAt) =>
+    sql(`INSERT INTO pro_codes (id, code, months, max_uses, used, ends_at, created_at) VALUES ('${id}', '${code}', ${months}, ${maxUses ?? "NULL"}, 0, ${endsAt ?? "NULL"}, ${t0})`);
+  const row = (id) => sqlRows(`SELECT * FROM pro_codes WHERE id = '${id}'`)[0];
+  const a = await signUp(`code.a+${stamp}@example.com`);
+  const b = await signUp(`code.b+${stamp}@example.com`);
+  const c = await signUp(`code.c+${stamp}@example.com`);
+
+  make("ptest1", `TRIAL${stamp % 100000}`, 1, 2, null);
+  const code1 = row("ptest1").code;
+  const o = await open(a.token, code1.toLowerCase());
+  const pa = await plan(a.token);
+  check("pro code: one month of Pro, no card, any case", o.status === 200 && o.json?.opened?.months === 1 && o.json?.opened?.fromName === "Sayd" && pa?.plan === "pro" && pa?.billing === "pass" && pa.endsAt - t0 > 27 * DAY && pa.endsAt - t0 < 32 * DAY, JSON.stringify([o.json, pa]));
+  check("pro code: the same person can't use it twice", (await open(a.token, code1)).json?.error === "code_used" && row("ptest1").used === 1);
+  check("pro code: a second person can", (await open(b.token, code1)).status === 200 && row("ptest1").used === 2);
+  check("pro code: when it's used up, the next person is told", (await open(c.token, code1)).json?.error === "code_used_up" && row("ptest1").used === 2);
+  check("pro code: needs sign-in", (await open(null, code1)).status === 401);
+
+  make("ptest2", `SIX${stamp % 100000}`, 6, null, null);
+  const o2 = await open(a.token, row("ptest2").code);
+  const pa2 = await plan(a.token);
+  check("pro code: on a pass already, the months are added after it", o2.json?.opened?.extended === true && pa2.endsAt - pa.endsAt > 175 * DAY && pa2.endsAt - pa.endsAt < 190 * DAY, JSON.stringify([o2.json, pa.endsAt, pa2.endsAt]));
+
+  sql(`UPDATE users SET plan = 'pro', billing = 'monthly', subscription_id = 'sub_pc' WHERE id = '${c.id}'`);
+  const paying = await open(c.token, row("ptest2").code);
+  check("pro code: someone paying for Pro is turned away with a clear message", paying.json?.error === "already_pro" && /already pay for Pro/.test(paying.json?.message ?? "") && row("ptest2").used === 1, JSON.stringify(paying.json));
+  sql(`UPDATE users SET plan = 'founder', billing = NULL, subscription_id = NULL WHERE id = '${c.id}'`);
+  check("pro code: a founding member is turned away too", (await open(c.token, row("ptest2").code)).json?.error === "already_pro");
+  sql(`UPDATE users SET plan = 'free' WHERE id = '${c.id}'`);
+
+  make("ptest3", `OLD${stamp % 100000}`, 3, null, t0 - 60);
+  check("pro code: past its last day it's ended", (await open(c.token, row("ptest3").code)).json?.error === "code_ended");
+  sql(`UPDATE pro_codes SET turned_off_at = ${t0} WHERE id = 'ptest2'`);
+  check("pro code: turned off, it's ended, and nobody new gets it", (await open(c.token, row("ptest2").code)).json?.error === "code_ended" && (await plan(c.token))?.plan === "free");
+  sql(`DELETE FROM pro_code_uses WHERE code_id LIKE 'ptest%'`);
+  sql(`DELETE FROM pro_codes WHERE id LIKE 'ptest%'`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
