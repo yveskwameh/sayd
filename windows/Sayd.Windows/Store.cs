@@ -76,7 +76,22 @@ internal static class Store
 
     /// Goes up by one every time history changes, so Stats.Now can reuse its numbers until then.
     public static int HistoryVersion { get; private set; }
-    public static void SaveHistory() { HistoryVersion++; Save("history.json", History); Changed?.Invoke(); }
+    public static void SaveHistory()
+    {
+        HistoryVersion++;
+        SaveInBackground("history.json", History.ToList());
+        Changed?.Invoke();
+    }
+
+    // History is written on a background thread (Store.saveInBackground on the Mac, bd3a86b), so a long history never
+    // holds up the pill or the window. Writes happen one at a time, in order; a newer copy simply replaces the file.
+    private static readonly System.Threading.SemaphoreSlim writing = new(1, 1);
+    private static void SaveInBackground(string name, object snapshot) => _ = System.Threading.Tasks.Task.Run(async () =>
+    {
+        await writing.WaitAsync();
+        try { Save(name, snapshot); }
+        finally { writing.Release(); }
+    });
     public static void SaveDictionary() { Save("dictionary.json", Dictionary); Changed?.Invoke(); }
 
     public static void Add(HistoryEntry entry)

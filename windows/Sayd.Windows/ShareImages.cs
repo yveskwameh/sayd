@@ -317,8 +317,8 @@ internal static class ShareImage
     private const uint Evergreen = 0x13301F, Green = 0x4ADE80, Paper = 0xF4F8F5, Ink = 0x0B110D, Body = 0x1B2A20, Muted = 0x5B6760,
                        Mint = 0xDDF3E5, MintInk = 0x126B3E, LineColour = 0xDCE5DF, Link = 0x14804A, Sage = 0x9FB7A7, Light = 0xEEF6F0;
 
-    /// The footer line. It changes with the new slogan, on the Mac and here together.
-    public const string Slogan = "Said, not typed";
+    /// The footer line on every share image (Yves picked it, 9 Nov 2026). The Mac uses the same words (ShareImage.slogan).
+    public const string Slogan = "Easier Sayd than typed";
 
     private static Brush C(uint rgb, double alpha = 1) =>
         new SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(255 * alpha), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));

@@ -583,14 +583,20 @@ public partial class App : Application
         Array.Clear(Levels);
         RecordingStartedAt = DateTime.Now;
         lastLoudAt = DateTime.Now;
+        // The sound and the pill come first, so the key feels instant (55 ms on the Mac, e248b25). Lowering other
+        // sounds and warming private writing take longer, so they run right after the pill is up.
         Sound.Start();
-        // Keep music and videos out of the mic while you talk.
-        if (!Practicing) Ducker.Begin();
         SetPhase(Phase.Listening);
         SetStatus("Listening...");
         ShowPill();
-        // Private writing: get Qwen ready while you talk, so the polish only has your words left to read.
-        if (!(Settings.Current.CloudEnabled && Account.CanUseCloud) && PrivateWriter.IsReady) Writer.Warm(StyleFor(TargetApp));
+        queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (CurrentPhase != Phase.Listening) return;
+            // Keep music and videos out of the mic while you talk.
+            if (!Practicing) Ducker.Begin();
+            // Private writing: get Qwen ready while you talk, so the polish only has your words left to read.
+            if (!(Settings.Current.CloudEnabled && Account.CanUseCloud) && PrivateWriter.IsReady) Writer.Warm(StyleFor(TargetApp));
+        });
         return true;
     }
 
