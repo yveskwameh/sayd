@@ -39,6 +39,19 @@ enum SharePlace: String, CaseIterable, Identifiable {
         case .gift: return "hi-gift"
         }
     }
+    /// One line under the name in the What menu: what the image shows.
+    var detail: String {
+        switch self {
+        case .week: return "Words, speed and fillers this week"
+        case .brief: return "Your week's summary, in short"
+        case .streak: return "Days in a row"
+        case .level: return "Your level and XP"
+        case .words: return "Every word, all time"
+        case .year: return "The year in words"
+        case .founder: return "Your founding member card"
+        case .gift: return "The gift you opened"
+        }
+    }
 }
 
 enum ShareDesign: String, CaseIterable, Identifiable {
@@ -52,6 +65,8 @@ enum ShareDesign: String, CaseIterable, Identifiable {
         case .receipt: return "Receipt"
         }
     }
+    /// The name under its picture in the Look row.
+    var short: String { self == .big ? "Big" : title }
     var icon: String {
         switch self {
         case .sayd: return "hi-sparkles"
@@ -71,6 +86,15 @@ enum ShareBackground: String, CaseIterable, Identifiable {
         case .rings: return "Rings"
         case .said: return "Said"
         case .evergreen: return "Evergreen"
+        }
+    }
+    /// The name under its swatch in the Style row.
+    var short: String {
+        switch self {
+        case .spoken: return "Spoken"
+        case .rings: return "Rings"
+        case .said: return "Said"
+        case .evergreen: return "Plain"
         }
     }
 }
@@ -330,6 +354,8 @@ struct SharePattern: View {
     let background: ShareBackground
     /// Small swatches show the whole pattern scaled down.
     var thumbnail = false
+    /// Style choices show a corner of the pattern at this scale, so the rings and words stay readable.
+    var zoom: CGFloat? = nil
 
     private var asset: String? {
         switch background {
@@ -345,7 +371,9 @@ struct SharePattern: View {
         (background == .rings ? Color(0x0E1C14) : SC.evergreen)
             .overlay(alignment: .topLeading) {
                 if let asset {
-                    if thumbnail {
+                    if let zoom {
+                        Image(asset).resizable().interpolation(.high).frame(width: 1200 * zoom, height: 1920 * zoom)
+                    } else if thumbnail {
                         Image(asset).resizable().interpolation(.high).scaledToFill()
                     } else {
                         Image(asset).fixedSize()
@@ -468,6 +496,17 @@ struct ShareImage: View {
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
         return (NSImage(cgImage: cg, size: spec.size.pixels), png)
+    }
+
+    /// A small square picture of the image, for the Look choices (drawn at a fraction of full size, so it's quick).
+    @MainActor
+    static func thumbnail(_ content: ShareContent, _ spec: ShareSpec, side: CGFloat = 150) -> NSImage? {
+        let px = spec.size.pixels
+        let renderer = ImageRenderer(content: ShareImage(content: content, spec: spec))
+        renderer.scale = side / px.width
+        renderer.proposedSize = ProposedViewSize(px)
+        guard let cg = renderer.cgImage else { return nil }
+        return NSImage(cgImage: cg, size: CGSize(width: side, height: side * px.height / px.width))
     }
 }
 
@@ -836,6 +875,8 @@ struct ShareStudio: View {
     @AppStorage("share.background") private var background: ShareBackground = .spoken
     @AppStorage("share.size") private var size: ShareSize = .portrait
     @State private var todos = false
+    @State private var menuOpen = false
+    @State private var looks: [ShareDesign: NSImage] = [:]
     @State private var shown = false
     @State private var founding: (seat: Int, total: Int)?
     @FocusState private var focused: Bool
@@ -884,6 +925,18 @@ struct ShareStudio: View {
             HStack(spacing: 0) {
                 preview
                 controls
+                    .overlayPreferenceValue(WhatAnchor.self) { anchor in
+                        GeometryReader { geo in
+                            if menuOpen, let anchor {
+                                let r = geo[anchor]
+                                Color.black.opacity(0.001)
+                                    .onTapGesture { menuOpen = false }
+                                PlaceMenu(items: places, selected: place) { place = $0; menuOpen = false }
+                                    .frame(width: r.width)
+                                    .offset(x: r.minX, y: r.maxY + 6)
+                            }
+                        }
+                    }
             }
             .frame(width: 980, height: 660)
             .background(RoundedRectangle(cornerRadius: 26).fill(Palette.surface))
@@ -897,7 +950,10 @@ struct ShareStudio: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onKeyPress(.escape) {
+            if menuOpen { menuOpen = false } else { dismiss() }
+            return .handled
+        }
         .onAppear {
             place = request.place
             focused = true
@@ -936,6 +992,7 @@ struct ShareStudio: View {
         }
         .background(Palette.sunken)
         .task(id: renderKey) { redraw() }
+        .task(id: lookKey) { await drawLooks() }
     }
 
     @State private var shot: NSImage?
@@ -949,6 +1006,23 @@ struct ShareStudio: View {
         shot = ShareImage.render(content, spec)?.image
     }
 
+    /// The Look pictures change only with what is shared and its background, never with the size.
+    private var lookKey: String {
+        "\(place.rawValue)|\(background.rawValue)|\(todos)|\(founding?.seat ?? -1)|\(founding?.total ?? -1)"
+    }
+
+    /// One small square picture per design, drawn one at a time so the window never stalls.
+    private func drawLooks() async {
+        let c = content
+        for d in ShareDesign.allCases {
+            await Task.yield()
+            if Task.isCancelled { return }
+            if let img = ShareImage.thumbnail(c, ShareSpec(design: d, background: background, size: .square)) {
+                looks[d] = img
+            }
+        }
+    }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
@@ -960,31 +1034,23 @@ struct ShareStudio: View {
                 .buttonStyle(.pointer)
             }
             group("What") {
-                OptionGrid(items: places, columns: 2, selected: place, label: { ($0.title, $0.icon) }) { place = $0 }
+                WhatCard(place: place, open: menuOpen) { menuOpen.toggle() }
+                    .anchorPreference(key: WhatAnchor.self, value: .bounds) { $0 }
             }
-            group("Design") {
-                OptionGrid(items: ShareDesign.allCases, columns: 2, selected: design, label: { ($0.title, $0.icon) }) { design = $0 }
+            group("Look") {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(ShareDesign.allCases) { d in
+                        LookTile(title: d.short, image: looks[d], on: design == d) { design = d }
+                    }
+                }
             }
             if design == .sayd {
-                group("Background") {
-                    HStack(spacing: 4) {
+                group("Style") {
+                    HStack(alignment: .top, spacing: 8) {
                         ForEach(ShareBackground.allCases) { bg in
-                            let on = background == bg
-                            Button { background = bg } label: {
-                                SharePattern(background: bg, thumbnail: true)
-                                    .frame(height: 34)
-                                    .frame(maxWidth: .infinity)
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                                    .padding(3)
-                                    .background(RoundedRectangle(cornerRadius: 9).fill(on ? Palette.surface : .clear)
-                                        .shadow(color: .black.opacity(on ? 0.1 : 0), radius: 1, y: 1))
-                            }
-                            .buttonStyle(.pointer)
-                            .tip(bg.title)
+                            StyleTile(background: bg, on: background == bg) { background = bg }
                         }
                     }
-                    .padding(3)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.sunken))
                 }
             }
             group("Size") {
@@ -1092,36 +1158,140 @@ struct ShareStudio: View {
     }
 }
 
-/// Choices in the app's Segmented style (a sunken tray, the picked one raised in white), laid out in a grid.
-/// Nothing animates: a tap simply changes the pick.
-private struct OptionGrid<Item: Hashable & Identifiable>: View {
-    let items: [Item]
-    let columns: Int
-    let selected: Item
-    let label: (Item) -> (String, String)
-    let pick: (Item) -> Void
+/// Where the What card sits, so its menu can open just under it, above the rest of the panel.
+private struct WhatAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+/// A round tinted badge with the place's icon.
+private struct PlaceBadge: View {
+    let icon: String
+    var on = false
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
+        HugeIcon(icon, size: 15)
+            .foregroundStyle(on ? Palette.onAccent : Palette.accentText)
+            .frame(width: 32, height: 32)
+            .background(Circle().fill(on ? Palette.accent : Palette.accentSoft))
+    }
+}
+
+/// What is shared: one card that names the place and says what is on it. A click opens the menu.
+private struct WhatCard: View {
+    let place: SharePlace
+    let open: Bool
+    let toggle: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 11) {
+                PlaceBadge(icon: place.icon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(place.title).font(.geist(13.5, .semibold)).foregroundStyle(Palette.ink)
+                    Text(place.detail).font(.geist(11.5)).foregroundStyle(Palette.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                HugeIcon("hi-updown", size: 15).foregroundStyle(Palette.muted)
+            }
+            .padding(.leading, 10).padding(.trailing, 12)
+            .frame(height: 54)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Palette.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(open || hover ? Palette.accent.opacity(0.6) : Palette.line, lineWidth: open ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
+        .onHover { hover = $0 }
+    }
+}
+
+/// The places to share, each with its icon and a line on what it shows. The pick is tinted with a tick.
+private struct PlaceMenu: View {
+    let items: [SharePlace]
+    let selected: SharePlace
+    let pick: (SharePlace) -> Void
+    @State private var hovered: SharePlace?
+    var body: some View {
+        VStack(spacing: 2) {
             ForEach(items) { item in
                 let on = item == selected
-                let (title, icon) = label(item)
                 Button { pick(item) } label: {
-                    HStack(spacing: 7) {
-                        HugeIcon(icon, size: 14)
-                        Text(title).font(.geist(12.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    HStack(spacing: 11) {
+                        PlaceBadge(icon: item.icon)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title).font(.geist(13, .semibold)).foregroundStyle(on ? Palette.accentText : Palette.ink)
+                            Text(item.detail).font(.geist(11.5)).foregroundStyle(Palette.muted).lineLimit(1)
+                        }
                         Spacer(minLength: 0)
+                        if on { HugeIcon("hi-check", size: 14).foregroundStyle(Palette.accent) }
                     }
-                    .foregroundStyle(on ? Palette.ink : Palette.muted)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Palette.surface : .clear)
-                        .shadow(color: .black.opacity(on ? 0.1 : 0), radius: 1, y: 1))
+                    .padding(.horizontal, 8)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(on ? Palette.accentSoft : hovered == item ? Palette.sunken : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.pointer)
+                .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Palette.sunken))
+        .padding(5)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface)
+            .shadow(color: .black.opacity(0.16), radius: 18, y: 10))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
+    }
+}
+
+/// One design shown as a small picture of the real image, its name under it. The pick gets a green ring.
+private struct LookTile: View {
+    let title: String
+    let image: NSImage?
+    let on: Bool
+    let pick: () -> Void
+    var body: some View {
+        Button(action: pick) {
+            VStack(spacing: 6) {
+                Group {
+                    if let image {
+                        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+                    } else {
+                        Palette.sunken
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 62)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line))
+                .padding(3)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Palette.accent : .clear, lineWidth: 2))
+                Text(title).font(.geist(11.5, .semibold)).foregroundStyle(on ? Palette.ink : Palette.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
+    }
+}
+
+/// One background pattern, shown big enough to read, its name under it. The pick gets a green ring.
+private struct StyleTile: View {
+    let background: ShareBackground
+    let on: Bool
+    let pick: () -> Void
+    var body: some View {
+        Button(action: pick) {
+            VStack(spacing: 6) {
+                SharePattern(background: background, zoom: 0.16)
+                    .frame(height: 36)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Palette.accent : .clear, lineWidth: 2))
+                Text(background.short).font(.geist(11.5, .semibold)).foregroundStyle(on ? Palette.ink : Palette.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pointer)
+        .tip(background.title)
     }
 }
