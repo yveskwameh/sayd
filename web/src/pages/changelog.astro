@@ -5,6 +5,9 @@ import Site from '../layouts/Site.astro';
 import { CHANGELOG } from '../data/changelog';
 import { breadcrumbs } from '../data/seo';
 const label = { new: 'New', better: 'Better', fixed: 'Fixed' } as const;
+// Email addresses in entries open the visitor's email app.
+const linkEmails = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  .replace(/[\w.+-]+@getsayd\.xyz/g, (m) => `<a href="mailto:${m}">${m}</a>`);
 ---
 <Site title="Sayd changelog: what's new in Sayd for Mac and Windows" description="Every Sayd release, newest first: new features, improvements and fixes in the AI dictation app for Mac and Windows." ogImage="/og/changelog.png" schema={breadcrumbs([{ name: 'Changelog', path: '/changelog' }])}>
   <section class="cl" data-cl>
@@ -24,7 +27,7 @@ const label = { new: 'New', better: 'Better', fixed: 'Fixed' } as const;
           </div>
           <div class="what">
             <h2>{r.title}</h2>
-            <ul>{r.items.map((it, k) => <li style={`--k:${k}`}><span class={`tag t-${it.tag}`}>{label[it.tag]}</span><span>{it.text}</span></li>)}</ul>
+            <ul>{r.items.map((it, k) => <li style={`--k:${k}`}><span class={`tag t-${it.tag}`}>{label[it.tag]}</span><span set:html={linkEmails(it.text)} /></li>)}</ul>
           </div>
         </li>
       ))}

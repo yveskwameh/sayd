@@ -29,7 +29,7 @@ const others = RIVALS.filter((x) => x.slug !== r.slug);
 const max = Math.max(PRICING.proYearly, r.yearly, 1);
 const article = {
   '@context': 'https://schema.org', '@type': 'Article', headline: r.title, description: r.description,
-  dateModified: '2026-11-05', author: { '@type': 'Organization', name: 'Sayd', url: 'https://getsayd.xyz' },
+  dateModified: '2026-11-09', author: { '@type': 'Organization', name: 'Sayd', url: 'https://getsayd.xyz' },
   publisher: { '@id': 'https://getsayd.xyz/#organization' }, mainEntityOfPage: `https://getsayd.xyz/vs/${r.slug}`,
 };
 const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';

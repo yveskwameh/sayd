@@ -2,7 +2,7 @@
 // Review every quarter, because competitors change prices and plans. Sources are listed on each page.
 import { price, PRICING } from './pricing';
 
-export const CHECKED = '5 November 2026';
+export const CHECKED = '9 November 2026';
 type Cell = string | boolean;
 export interface Rival {
   slug: string; name: string; short: string;
@@ -29,7 +29,7 @@ export const RIVALS: Rival[] = [
       'You speak Pidgin and want clear English back',
     ],
     pickThem: [
-      'You need dictation on Windows, iPhone or Android as well',
+      'You need dictation on your iPhone or Android phone as well',
       'You want meeting notes in the same app',
       'Your team needs SSO, admin controls or a HIPAA agreement',
     ],
@@ -65,10 +65,10 @@ export const RIVALS: Rival[] = [
   },
   {
     slug: 'superwhisper', name: 'Superwhisper', short: 'Superwhisper',
-    title: 'Sayd vs Superwhisper: free AI cleanup for Mac dictation',
-    description: `Sayd vs Superwhisper compared: free plans, AI cleanup, price and privacy. Sayd cleans up your words for free on your Mac, and Pro is ${price.yearly} a year instead of $84.99.`,
+    title: 'Sayd vs Superwhisper: free AI cleanup for dictation on Mac and Windows',
+    description: `Sayd vs Superwhisper compared: free plans, AI cleanup, price and privacy. Sayd cleans up your words for free on your Mac or Windows PC, and Pro is ${price.yearly} a year instead of $84.99.`,
     h1: 'Sayd vs Superwhisper',
-    lede: `Both run dictation on your Mac for free. The difference is what happens to your words: Sayd removes filler, fixes punctuation and writes in each app's style on the free plan. Superwhisper's AI modes are part of Pro.`,
+    lede: `Both run dictation on your Mac or Windows PC for free. The difference is what happens to your words: Sayd removes filler, fixes punctuation and writes in each app's style on the free plan. Superwhisper's AI modes are part of Pro.`,
     pickSayd: [
       'You want AI cleanup of your dictation without paying',
       `You want Pro at ${price.yearly} a year, or ${price.founding} once`,
@@ -79,7 +79,7 @@ export const RIVALS: Rival[] = [
       'You want to transcribe audio and video files',
       'You want meeting recordings with speakers separated',
       'You want to choose between many local models or use your own API keys',
-      'You need it on Windows, iPhone or Android too',
+      'You need it on your iPhone or Android phone too',
     ],
     rows: [
       ['Free dictation on your computer', 'Unlimited', 'Unlimited, with local Whisper models'],
@@ -89,7 +89,8 @@ export const RIVALS: Rival[] = [
       ['Pidgin to English', true, false],
       ['File transcription', false, true],
       ['Meeting recordings', false, true],
-      ['Windows, iPhone and Android', false, true],
+      ['Mac and Windows', true, true],
+      ['iPhone and Android', false, true],
       ['Pro price', `${price.monthly} a month or ${price.yearly} a year`, '$8.49 a month or $84.99 a year'],
       ['Pay once option', `${price.founding}, ${price.places} places`, '$249.99 lifetime'],
     ],
@@ -100,12 +101,12 @@ export const RIVALS: Rival[] = [
       { h: 'Cheaper to go Pro', p: `Sayd Pro is ${price.yearly} a year against $84.99. If you'd rather pay once, Sayd's founding membership is ${price.founding} against Superwhisper's $249.99 lifetime licence.` },
     ],
     faq: [
-      { q: 'Is Sayd a good Superwhisper alternative?', a: 'Yes, if you want your dictation cleaned up without paying. Both run on your Mac for free, but Sayd removes filler, fixes punctuation and writes in each app\'s style on the free plan.' },
+      { q: 'Is Sayd a good Superwhisper alternative?', a: 'Yes, if you want your dictation cleaned up without paying. Both run on your Mac or Windows PC for free, but Sayd removes filler, fixes punctuation and writes in each app\'s style on the free plan.' },
       { q: 'Does Sayd work offline?', a: 'Yes. Dictation on your computer works with no internet. You only need a connection to sign in and to use Fast, the cloud mode.' },
       { q: 'Can Sayd transcribe audio files or meetings?', a: 'Not today. Sayd is built for talking into the app you\'re using. If you need file transcription or meeting recordings, Superwhisper Pro has them.' },
       { q: 'Is there a lifetime deal?', a: `Sayd's founding membership is ${price.founding} once for Pro for life, limited to the first ${price.places} people.` },
     ],
-    sources: [{ label: 'Superwhisper plans', url: 'https://superwhisper.com/docs/billing/plans' }],
+    sources: [{ label: 'Superwhisper plans', url: 'https://superwhisper.com/docs/billing/plans' }, { label: 'Superwhisper for Windows', url: 'https://superwhisper.com/windows' }],
   },
   {
     slug: 'apple-dictation', name: 'Apple Dictation', short: 'Apple Dictation',
@@ -135,6 +136,7 @@ export const RIVALS: Rival[] = [
       ['Pidgin to English', true, false],
       ['Works on your Mac without internet', true, 'On Apple silicon, in supported languages'],
       ['Hold a key to talk', true, 'Press a key to start and stop'],
+      ['Works on Windows too', true, false],
     ],
     yearly: 0, yearlyNote: 'Apple Dictation is free',
     points: [

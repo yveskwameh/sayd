@@ -9,7 +9,7 @@ const mail = `mailto:${LEGAL.email}`;
   </div>
 
   <h2>Who we are</h2>
-  <p>Sayd is run by {LEGAL.name}, trading as {LEGAL.trading} ("we"). We are responsible for (the controller of) the personal data described here.{LEGAL.address ? <> Postal address: {LEGAL.address}.</> : <> Postal address: available on request from {LEGAL.email}.</>} Privacy questions and requests: <a href={mail}>{LEGAL.email}</a>.</p>
+  <p>Sayd is run by {LEGAL.name}, trading as {LEGAL.trading} ("we"). We are responsible for (the controller of) the personal data described here.{LEGAL.address ? <> Postal address: {LEGAL.address}.</> : <> Postal address: available on request from <a href={mail}>{LEGAL.email}</a>.</>} Privacy questions and requests: <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>What Sayd's server stores</h2>
   <p>Exactly this, and nothing else:</p>
@@ -42,7 +42,7 @@ const mail = `mailto:${LEGAL.email}`;
   <p>Only with companies that help us run Sayd, and only what each one needs:</p>
   <ul>
     <li><b>Our online reseller and its payment processors</b>, which handle checkout, payments, tax, receipts and refunds (see Payments below).</li>
-    <li><b>Our cloud hosting provider</b> (USA), which runs Sayd's server and database, protects it from attacks and forwards email sent to {LEGAL.email}.</li>
+    <li><b>Our cloud hosting provider</b> (USA), which runs Sayd's server and database, protects it from attacks and forwards email sent to <a href={mail}>{LEGAL.email}</a>.</li>
     <li><b>Our AI speech and language providers</b> (USA), which turn audio into text and tidy it when you use Fast, without keeping it. If we add a new kind of provider, we will update this list.</li>
     <li><b>Our crash reporting provider</b> (European Union), which receives anonymous crash reports from the Sayd app unless you turn them off.</li>
     <li><b>Google</b>, when you choose to sign in with Google.</li>
