@@ -12,6 +12,8 @@ export const CHANGELOG: { date: string; version?: string; title: string; items: 
       { tag: 'new', text: 'Have a code? Enter it in Plan and account for a gift or free months of Pro.' },
       { tag: 'new', text: 'Share your week, a streak or a new level as an image, in four designs and four sizes.' },
       { tag: 'new', text: 'Windows: Your week in brief on Progress, and Summarize on long dictations in History (Pro).' },
+      { tag: 'new', text: 'Try Pro every week: the free plan includes 1,000 words written with Polish, Structure or Pro Pidgin, then Instant until Monday.' },
+      { tag: 'better', text: 'Pidgin on Pro is laid out like Structure, with paragraphs and lists. On Free it stays a plain translation.' },
       { tag: 'better', text: 'The pill shows up the moment you press your talk key, and Sayd stays smooth with a long history.' },
     ],
   },
