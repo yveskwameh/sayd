@@ -47,6 +47,13 @@ Made by Yves Kwameh. Website: https://getsayd.xyz. Contact: hello@getsayd.xyz.
 - [Sayd vs Apple Dictation](https://getsayd.xyz/vs/apple-dictation): what built-in dictation on Mac leaves in your text.
 - [Sayd vs Windows Voice Typing](https://getsayd.xyz/vs/windows-voice-typing): what Windows key + H leaves in your text.
 
+## Guides
+- [Best free dictation app for Mac](https://getsayd.xyz/guides/best-free-dictation-app-mac)
+- [Best dictation app for Windows 11](https://getsayd.xyz/guides/best-dictation-app-windows-11)
+- [Wispr Flow alternative for Windows](https://getsayd.xyz/guides/wispr-flow-alternative-windows)
+- [Dictation that understands Nigerian accents](https://getsayd.xyz/guides/dictation-app-nigerian-accent)
+- [Speak Pidgin, get clear English](https://getsayd.xyz/guides/pidgin-to-english)
+
 ## Policies
 - [Privacy](https://getsayd.xyz/privacy)
 - [Terms](https://getsayd.xyz/terms)

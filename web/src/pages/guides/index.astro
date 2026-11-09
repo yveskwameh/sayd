@@ -1,0 +1,28 @@
+---
+// /guides: the answer pages in one place (same layout as /vs).
+import Site from '../../layouts/Site.astro';
+import { GUIDES } from '../../data/guides';
+import { breadcrumbs } from '../../data/seo';
+---
+<Site title="Sayd guides: dictation questions, answered" description="Short, straight answers about dictation on Mac and Windows: free apps, Windows 11, Wispr Flow alternatives, Nigerian accents and Pidgin to English." ogImage="/og/vs.png" schema={breadcrumbs([{ name: 'Guides', path: '/guides' }])}>
+  <section class="hub">
+    <h1>Guides</h1>
+    <p class="lede">Straight answers to the questions people ask about dictation on Mac and Windows.</p>
+    <ul>
+      {GUIDES.map((g) => (
+        <li><a href={`/guides/${g.slug}`}><span class="t">{g.h1}</span><span class="d">{g.description}</span><span class="go" aria-hidden="true">→</span></a></li>
+      ))}
+    </ul>
+  </section>
+</Site>
+<style>
+  .hub { max-width: 900px; margin: 0 auto; padding: clamp(40px, 7vw, 96px) var(--gutter) clamp(64px, 8vw, 120px); }
+  h1 { margin: 0; font: 400 clamp(44px, 6vw, 80px)/1 var(--serif); letter-spacing: -0.04em; }
+  .lede { margin: 16px 0 36px; font-size: 18px; line-height: 1.55; color: var(--muted); max-width: 55ch; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  a { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 22px 24px; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; transition: box-shadow .2s, transform .25s var(--ease); }
+  a:hover { box-shadow: inset 0 0 0 1px var(--ink); transform: translateY(-2px); }
+  .t { font: 400 28px/1.1 var(--serif); letter-spacing: -0.02em; }
+  .d { grid-column: 1; font-size: 15px; line-height: 1.5; color: var(--muted); }
+  .go { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 22px; }
+</style>
