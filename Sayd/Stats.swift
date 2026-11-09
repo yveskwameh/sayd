@@ -2,33 +2,64 @@ import AppKit
 import Foundation
 
 /// Numbers for Home and Progress, worked out from your history on this Mac.
+/// Everything that needs the whole history (word counts, active days, XP, level) is worked out once, here in
+/// init, in a single pass (Yves, 9 Nov 2026: recounting every word on every redraw made the app lag).
+/// AppState keeps one Stats and makes a new one only when the history or the daily goal changes.
 struct Stats {
     let history: [HistoryEntry]
     let goal: Int
     private let calendar = Calendar.current
 
+    /// Words in each dictation, as Sayd wrote it and as it was said, by dictation id.
+    private let cleanedWords: [UUID: Int]
+    private let rawWords: [UUID: Int]
+    /// Words for each day that has any.
+    private let wordsByDay: [Date: Int]
+    private let activeDays: Set<Date>
+    let totalWords: Int
+    /// One point per word, plus 50 for every day you talked.
+    let xp: Int
+    let level: Int
+
     init(history: [HistoryEntry], goal: Int) {
         self.history = history
         self.goal = goal
+        var cleaned: [UUID: Int] = [:], raw: [UUID: Int] = [:], byDay: [Date: Int] = [:]
+        cleaned.reserveCapacity(history.count); raw.reserveCapacity(history.count)
+        var total = 0
+        let cal = Calendar.current
+        for entry in history {
+            let c = Self.words(entry.cleaned)
+            cleaned[entry.id] = c
+            raw[entry.id] = Self.words(entry.raw)
+            byDay[cal.startOfDay(for: entry.date), default: 0] += c
+            total += c
+        }
+        cleanedWords = cleaned
+        rawWords = raw
+        wordsByDay = byDay
+        activeDays = Set(byDay.keys)
+        totalWords = total
+        xp = total + byDay.count * 50
+        var lv = 1
+        while xp >= Self.xpFor(level: lv + 1) { lv += 1 }
+        level = lv
     }
 
     static func words(_ text: String) -> Int {
         text.split { $0.isWhitespace || $0.isNewline }.count
     }
 
+    /// Words in one dictation (from the counts above when it's in this history).
+    func words(of entry: HistoryEntry) -> Int { cleanedWords[entry.id] ?? Self.words(entry.cleaned) }
+    private func rawWords(of entry: HistoryEntry) -> Int { rawWords[entry.id] ?? Self.words(entry.raw) }
+
     // MARK: Days
 
-    func words(on day: Date) -> Int {
-        history.filter { calendar.isDate($0.date, inSameDayAs: day) }
-            .reduce(0) { $0 + Self.words($1.cleaned) }
-    }
+    func words(on day: Date) -> Int { wordsByDay[calendar.startOfDay(for: day)] ?? 0 }
 
     var wordsToday: Int { words(on: Date()) }
     var goalProgress: Double { goal > 0 ? min(Double(wordsToday) / Double(goal), 1) : 0 }
-
-    private var activeDays: Set<Date> {
-        Set(history.map { calendar.startOfDay(for: $0.date) })
-    }
 
     /// Days in a row with at least one dictation, counting today or yesterday as the latest.
     var streak: Int {
@@ -92,9 +123,9 @@ struct Stats {
         let list = entries(in: days)
         var w = Week()
         for entry in list {
-            let cleaned = Self.words(entry.cleaned)
+            let cleaned = words(of: entry)
             w.words += cleaned
-            w.removed += max(0, Self.words(entry.raw) - cleaned)
+            w.removed += max(0, rawWords(of: entry) - cleaned)
             // Older entries have no recorded speaking time, so estimate from typical talking speed.
             w.speakMinutes += (entry.speakSeconds ?? Double(cleaned) / 2.5) / 60
         }
@@ -105,18 +136,8 @@ struct Stats {
 
     // MARK: Levels
 
-    var totalWords: Int { history.reduce(0) { $0 + Self.words($1.cleaned) } }
-    /// One point per word, plus 50 for every day you talked.
-    var xp: Int { totalWords + activeDays.count * 50 }
-
     /// Each level needs a bit more than the last.
     static func xpFor(level: Int) -> Int { level <= 1 ? 0 : Int(500 * pow(Double(level - 1), 1.4)) }
-
-    var level: Int {
-        var level = 1
-        while xp >= Self.xpFor(level: level + 1) { level += 1 }
-        return level
-    }
 
     var levelProgress: Double {
         let low = Self.xpFor(level: level), high = Self.xpFor(level: level + 1)
@@ -131,7 +152,7 @@ struct Stats {
         return titles[min(level - 1, titles.count - 1)]
     }
 
-    // MARK: Badges
+// MARK: Badges
 
     struct Badge: Identifiable {
         let id: String
@@ -141,7 +162,7 @@ struct Stats {
     }
 
     var badges: [Badge] {
-        let cleanRun = history.contains { Self.words($0.cleaned) >= 60 && Self.words($0.raw) == Self.words($0.cleaned) }
+        let cleanRun = history.contains { words(of: $0) >= 60 && rawWords(of: $0) == words(of: $0) }
         return [
             Badge(id: "first", title: "First words", icon: "hi-mic", earned: !history.isEmpty),
             Badge(id: "week", title: "7-day streak", icon: "hi-fire", earned: bestStreak >= 7),

@@ -66,7 +66,7 @@ struct MainWindow: View {
     }
 
     private var mainContent: some View {
-        let stats = Stats(history: state.history, goal: state.dailyGoal)
+        let stats = state.stats
         return ZStack {
             VStack(spacing: 0) {
                 header(stats)

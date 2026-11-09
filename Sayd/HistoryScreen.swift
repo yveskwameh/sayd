@@ -56,7 +56,7 @@ struct HistoryScreen: View {
     // MARK: List
 
     private var list: some View {
-        let stats = Stats(history: state.history, goal: state.dailyGoal)
+        let stats = state.stats
         let week = stats.summary()
         return VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .lastTextBaseline) {
@@ -194,12 +194,21 @@ struct HistoryScreen: View {
     private var groups: [(label: String, entries: [HistoryEntry])] {
         let calendar = Calendar.current
         var result: [(label: String, entries: [HistoryEntry])] = []
+        // One label per day, worked out once (formatting a date for every dictation was slow).
+        var labels: [Date: String] = [:]
         for entry in filtered {
+            let day = calendar.startOfDay(for: entry.date)
             let label: String
-            if calendar.isDateInToday(entry.date) { label = "Today" }
-            else if calendar.isDateInYesterday(entry.date) { label = "Yesterday" }
-            else { label = entry.date.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
-            if let index = result.firstIndex(where: { $0.label == label }) {
+            if let known = labels[day] { label = known } else {
+                if calendar.isDateInToday(day) { label = "Today" }
+                else if calendar.isDateInYesterday(day) { label = "Yesterday" }
+                else { label = day.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+                labels[day] = label
+            }
+            // History is newest first, so a day's dictations sit together.
+            if result.last?.label == label {
+                result[result.count - 1].entries.append(entry)
+            } else if let index = result.firstIndex(where: { $0.label == label }) {
                 result[index].entries.append(entry)
             } else {
                 result.append((label, [entry]))

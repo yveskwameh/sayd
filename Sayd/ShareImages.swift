@@ -840,7 +840,7 @@ struct ShareStudio: View {
     @State private var founding: (seat: Int, total: Int)?
     @FocusState private var focused: Bool
 
-    private var stats: Stats { Stats(history: state.history, goal: state.dailyGoal) }
+    private var stats: Stats { state.stats }
 
     private var places: [SharePlace] {
         var list: [SharePlace] = [.week]

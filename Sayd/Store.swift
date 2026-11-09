@@ -47,6 +47,14 @@ enum Store {
         return try? decoder.decode(type, from: data)
     }
 
+    /// One queue, so saves land in order; the newest list always wins.
+    private static let saving = DispatchQueue(label: "sayd.store.save", qos: .utility)
+
+    /// Like save, but off the main thread, for big files like the history (written after every dictation).
+    static func saveInBackground<T: Encodable & Sendable>(_ value: T, to file: String) {
+        saving.async { save(value, to: file) }
+    }
+
     static func save<T: Encodable>(_ value: T, to file: String) {
         let url = folder.appendingPathComponent(file)
         let encoder = JSONEncoder()

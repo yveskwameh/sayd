@@ -97,7 +97,10 @@ final class AppState: ObservableObject {
     @Published var recordingStartedAt: Date?
     /// Words a day you aim for. Hitting it keeps your streak going.
     @Published var dailyGoal: Int = UserDefaults.standard.object(forKey: "dailyGoal") as? Int ?? 1500 {
-        didSet { UserDefaults.standard.set(dailyGoal, forKey: "dailyGoal") }
+        didSet {
+            UserDefaults.standard.set(dailyGoal, forKey: "dailyGoal")
+            stats = Stats(history: history, goal: dailyGoal)
+        }
     }
     /// How long the last recording lasted.
     private var lastSpeakSeconds: Double?
@@ -460,8 +463,15 @@ final class AppState: ObservableObject {
     }
     /// Past dictations, newest first.
     @Published var history: [HistoryEntry] = Store.load([HistoryEntry].self, from: "history.json") ?? [] {
-        didSet { Store.save(history, to: "history.json") }
+        didSet {
+            // Saved off the main thread, and the numbers worked out once (Yves, 9 Nov 2026: the app lagged).
+            Store.saveInBackground(history, to: "history.json")
+            stats = Stats(history: history, goal: dailyGoal)
+        }
     }
+    /// The numbers behind Home, Progress and the menu bar, made once per change of history or goal.
+    /// Views read this instead of building their own Stats on every redraw.
+    private(set) lazy var stats = Stats(history: history, goal: dailyGoal)
     /// Dictations that didn't go through, newest first, to try again (FailedDictation in Store.swift).
     /// With history switched off they stay in memory only, and their recordings are removed at the next start.
     @Published var failed: [FailedDictation] = FailedStore.loadList() {
@@ -540,6 +550,8 @@ final class AppState: ObservableObject {
 
     /// Plain-English state of the Right Option shortcut, shown in the menu and Settings.
     @Published var hotkeyStatus = "Shortcut: starting…"
+    /// Only sets the status when it changes, since every set redraws every open screen.
+    private func setHotkeyStatus(_ text: String) { if hotkeyStatus != text { hotkeyStatus = text } }
 
     var statusLine: String {
         switch phase {
@@ -563,7 +575,7 @@ final class AppState: ObservableObject {
         hotkey.key = pushKey
         pruneHistory()
         pruneFailed()
-        CelebrationCheck.seed(Stats(history: history, goal: dailyGoal))
+        CelebrationCheck.seed(stats)
         #if DEBUG
         LagWatch.start(self)
         #endif
@@ -640,7 +652,8 @@ final class AppState: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.refreshPermissions()
-                self.aiStatus = AIStatus.describe()
+                let ai = AIStatus.describe()
+                if ai != self.aiStatus { self.aiStatus = ai }
                 self.refreshMicrophones()
                 self.startHotkeyIfPossible()
             }
@@ -663,13 +676,13 @@ final class AppState: ObservableObject {
         guard accessibilityGranted else {
             if hotkeyRunning { hotkey.stop() }
             hotkeyRunning = false
-            hotkeyStatus = "Shortcut: needs Accessibility access"
+            setHotkeyStatus("Shortcut: needs Accessibility access")
             return
         }
         if hotkeyRunning {
             hotkey.reviveIfNeeded()
             if hotkey.isHealthy {
-                hotkeyStatus = "Shortcut: working"
+                setHotkeyStatus("Shortcut: working")
                 return
             }
             // Still off after reviving: rebuild it.
@@ -700,9 +713,11 @@ final class AppState: ObservableObject {
         if devices != microphones { microphones = devices }
     }
 
+    /// Only sets what changed: every set redraws every open screen, and this runs every 2 seconds.
     func refreshPermissions() {
-        micGranted = Permissions.microphoneGranted
-        accessibilityGranted = Permissions.accessibilityGranted
+        let mic = Permissions.microphoneGranted, ax = Permissions.accessibilityGranted
+        if mic != micGranted { micGranted = mic }
+        if ax != accessibilityGranted { accessibilityGranted = ax }
     }
 
     func requestMicrophone() {
@@ -1006,9 +1021,9 @@ final class AppState: ObservableObject {
 
     private func addToHistory(raw: String, cleaned: String, mode: WritingMode, seconds: Double?, engine: String?) {
         guard historyKeepDays != 0 else { return }
-        let before = Stats(history: history, goal: dailyGoal)
+        let before = stats
         defer {
-            celebrate(CelebrationCheck.newMoments(before: before, after: Stats(history: history, goal: dailyGoal)))
+            celebrate(CelebrationCheck.newMoments(before: before, after: stats))
         }
         let entry = HistoryEntry(
             date: Date(), raw: raw, cleaned: cleaned, appName: targetAppName,

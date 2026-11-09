@@ -176,7 +176,7 @@ struct MenuPanel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        let stats = Stats(history: state.history, goal: state.dailyGoal)
+        let stats = state.stats
         VStack(alignment: .leading, spacing: 6) {
             // Status and today's goal
             HStack(spacing: 12) {
