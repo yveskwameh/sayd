@@ -41,7 +41,27 @@ const step = (n: number, t: string) => (numbered ? `<span class="n">${n}</span>$
       <button type="button" role="radio" aria-checked="false" data-when="date">On a date</button>
     </div>
     <div class="when-date" data-date hidden>
-      <label class="field"><span>Send it on</span><input type="date" name="sendOn" data-day /></label>
+      <div class="field dp" data-dp>
+        <span id="dp-label">Send it on</span>
+        <button type="button" class="dp-btn" data-dp-btn aria-haspopup="dialog" aria-expanded="false" aria-labelledby="dp-label dp-value">
+          <b id="dp-value" data-dp-value>Tomorrow</b>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        </button>
+        <input type="hidden" name="sendOn" data-day />
+        <div class="dp-pop" role="dialog" aria-label="Pick a day" data-dp-pop hidden>
+          <div class="dp-head">
+            <button type="button" class="dp-nav" data-dp-prev aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <p class="dp-month" data-dp-month aria-live="polite"></p>
+            <button type="button" class="dp-nav" data-dp-next aria-label="Next month"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+          </div>
+          <div class="dp-grid" role="grid" data-dp-grid></div>
+          <div class="dp-quick">
+            <button type="button" data-dp-quick="1">Tomorrow</button>
+            <button type="button" data-dp-quick="7">In a week</button>
+            <button type="button" data-dp-quick="30">In a month</button>
+          </div>
+        </div>
+      </div>
       <p class="hint">It arrives at 9am your time. Their pass starts when they open it, not before.</p>
     </div>
   </fieldset>
@@ -71,6 +91,34 @@ const step = (n: number, t: string) => (numbered ? `<span class="n">${n}</span>$
   small { position: absolute; right: 12px; bottom: 10px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
   .hint { margin: 0; font-size: 13.5px; color: var(--muted); }
   .when-date { display: grid; gap: 10px; }
+  /* The day picker (Yves picked 1, Round): a black circle for the day picked, a green ring for today. */
+  .dp { position: relative; }
+  .dp-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); font: 400 15px/1.4 var(--sans); text-align: left; transition: box-shadow .2s; }
+  .dp-btn b { font-weight: 600; color: var(--ink); }
+  .dp-btn:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+  .dp-btn[aria-expanded='true'], .dp-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+  .dp-pop { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: min(340px, 100%); padding: 16px; border-radius: 20px; background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 16px 40px -16px rgba(11, 17, 13, .22), inset 0 0 0 1px var(--line); font-weight: 400; animation: dp-in .18s var(--ease); }
+  @keyframes dp-in { from { opacity: 0; transform: translateY(-4px); } }
+  .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .dp-month { margin: 0; font: 400 20px/1 var(--serif); letter-spacing: -0.01em; }
+  .dp-nav { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--soft); color: var(--ink); transition: background .15s; }
+  .dp-nav:hover { background: var(--line); }
+  .dp-nav:disabled { opacity: .35; cursor: default; background: var(--soft); }
+  .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .dp-grid :global(.wd) { padding: 8px 0; font: 500 12px/1 var(--sans); color: var(--muted); text-align: center; }
+  .dp-grid :global(.day) { display: grid; place-items: center; height: 40px; padding: 0; border: 0; background: none; }
+  .dp-grid :global(.day i) { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font: 500 14px/1 var(--sans); font-style: normal; color: var(--ink); transition: background .15s, color .15s; }
+  .dp-grid :global(.day:hover:not(:disabled) i) { background: var(--soft); }
+  .dp-grid :global(.day:focus-visible) { outline: none; }
+  .dp-grid :global(.day:focus-visible i) { box-shadow: 0 0 0 2px var(--accent); }
+  .dp-grid :global(.day[data-today] i) { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-text); }
+  .dp-grid :global(.day[aria-selected='true'] i) { background: var(--ink); color: var(--bg); box-shadow: none; }
+  .dp-grid :global(.day:disabled) { cursor: default; }
+  .dp-grid :global(.day:disabled i) { color: #C3CBC6; }
+  .dp-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .dp-quick button { padding: 8px 11px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink); font: 500 12.5px/1 var(--sans); transition: background .15s, color .15s; }
+  .dp-quick button:hover { background: var(--line); }
+  .dp-quick button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-text); }
   .bad { box-shadow: inset 0 0 0 2px #C2410C !important; }
   [hidden] { display: none !important; }
   @media (max-width: 420px) {
@@ -115,13 +163,81 @@ const step = (n: number, t: string) => (numbered ? `<span class="n">${n}</span>$
       q('[data-count]').forEach((e) => (e.textContent = `${t.value.length} / 300`));
     }));
 
-    // The day picker: today to a year ahead, tomorrow to start with.
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const today = new Date();
-    q<HTMLInputElement>('[data-day]').forEach((d) => {
-      d.min = iso(today);
-      d.max = iso(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
-      d.value = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+    // The day picker: today to a year ahead, tomorrow to start with. Our own calendar, not the browser's.
+    root.querySelectorAll<HTMLElement>('[data-dp]').forEach((dp) => {
+      const btn = dp.querySelector<HTMLButtonElement>('[data-dp-btn]')!;
+      const pop = dp.querySelector<HTMLElement>('[data-dp-pop]')!;
+      const grid = dp.querySelector<HTMLElement>('[data-dp-grid]')!;
+      const monthEl = dp.querySelector<HTMLElement>('[data-dp-month]')!;
+      const valueEl = dp.querySelector<HTMLElement>('[data-dp-value]')!;
+      const input = dp.querySelector<HTMLInputElement>('[data-day]')!;
+      const prev = dp.querySelector<HTMLButtonElement>('[data-dp-prev]')!;
+      const next = dp.querySelector<HTMLButtonElement>('[data-dp-next]')!;
+      const day0 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const add = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+      const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const same = (a: Date, b: Date) => a.getTime() === b.getTime();
+      const today = day0(new Date());
+      const max = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+      const clamp = (d: Date) => (d < today ? today : d > max ? max : d);
+      let picked = add(today, 1);
+      let focus = picked;
+      let view = new Date(picked.getFullYear(), picked.getMonth(), 1);
+      const fmtLong = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'long' });
+      const fmtMonth = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
+      const fmtAria = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const label = (d: Date) => (same(d, today) ? 'Today' : same(d, add(today, 1)) ? 'Tomorrow' : fmtLong.format(d));
+      const set = (d: Date) => {
+        picked = clamp(d); input.value = iso(picked); valueEl.textContent = label(picked);
+        dp.querySelectorAll<HTMLButtonElement>('[data-dp-quick]').forEach((q) => q.setAttribute('aria-pressed', String(same(add(today, Number(q.dataset.dpQuick)), picked))));
+      };
+      const draw = () => {
+        monthEl.textContent = fmtMonth.format(view);
+        prev.disabled = view <= new Date(today.getFullYear(), today.getMonth(), 1);
+        next.disabled = view >= new Date(max.getFullYear(), max.getMonth(), 1);
+        const lead = (view.getDay() + 6) % 7; // Monday first
+        const days = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+        let h = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<span class="wd" role="columnheader" aria-hidden="true">${d}</span>`).join('');
+        for (let i = 0; i < lead; i++) h += '<span></span>';
+        for (let n = 1; n <= days; n++) {
+          const d = new Date(view.getFullYear(), view.getMonth(), n);
+          const off = d < today || d > max;
+          h += `<button type="button" class="day" role="gridcell" data-iso="${iso(d)}" aria-label="${fmtAria.format(d)}" aria-selected="${same(d, picked)}" tabindex="${same(d, focus) ? 0 : -1}"${same(d, today) ? ' data-today' : ''}${off ? ' disabled' : ''}><i>${n}</i></button>`;
+        }
+        grid.innerHTML = h;
+      };
+      const fromIso = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+      const moveTo = (d: Date) => {
+        focus = clamp(d);
+        if (focus.getMonth() !== view.getMonth() || focus.getFullYear() !== view.getFullYear()) { view = new Date(focus.getFullYear(), focus.getMonth(), 1); }
+        draw();
+        grid.querySelector<HTMLButtonElement>(`[data-iso="${iso(focus)}"]`)?.focus();
+      };
+      const open = () => {
+        focus = picked; view = new Date(picked.getFullYear(), picked.getMonth(), 1); draw();
+        pop.hidden = false; btn.setAttribute('aria-expanded', 'true');
+        grid.querySelector<HTMLButtonElement>(`[data-iso="${iso(focus)}"]`)?.focus();
+      };
+      const close = (back = true) => { if (pop.hidden) return; pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus(); };
+      btn.addEventListener('click', () => (pop.hidden ? open() : close()));
+      prev.addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); draw(); });
+      next.addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); draw(); });
+      grid.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.day');
+        if (!b || b.disabled) return;
+        set(fromIso(b.dataset.iso!)); close();
+      });
+      grid.addEventListener('keydown', (e) => {
+        const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        if (e.key in steps) { e.preventDefault(); moveTo(add(focus, steps[e.key])); }
+        else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); const k = e.key === 'PageUp' ? -1 : 1; moveTo(new Date(focus.getFullYear(), focus.getMonth() + k, Math.min(focus.getDate(), 28))); }
+        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const dow = (focus.getDay() + 6) % 7; moveTo(add(focus, e.key === 'Home' ? -dow : 6 - dow)); }
+      });
+      dp.querySelectorAll<HTMLButtonElement>('[data-dp-quick]').forEach((q) => q.addEventListener('click', () => { set(add(today, Number(q.dataset.dpQuick))); close(); }));
+      pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+      document.addEventListener('pointerdown', (e) => { if (!dp.contains(e.target as Node)) close(false); });
+      dp.addEventListener('focusout', (e) => { if (e.relatedTarget && !dp.contains(e.relatedTarget as Node)) close(false); });
+      set(picked);
     });
 
     // Pay: checks the form, then asks Sayd's server for Polar's checkout and goes there.
@@ -154,7 +270,7 @@ const step = (n: number, t: string) => (numbered ? `<span class="n">${n}</span>$
         const res = await fetch(`${API}/v1/gift/checkout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const json = await res.json().catch(() => ({}));
         if (res.ok && json.url) { location.href = json.url; return; }
-        say(json.message || 'Something went wrong. Try again in a moment.', json.error === 'bad_email' ? field('toEmail') : json.error === 'bad_name' ? field('fromName') : json.error === 'bad_date' ? field('sendOn') : null);
+        say(json.message || 'Something went wrong. Try again in a moment.', json.error === 'bad_email' ? field('toEmail') : json.error === 'bad_name' ? field('fromName') : json.error === 'bad_date' ? root.querySelector<HTMLElement>('[data-dp-btn]') : null);
       } catch {
         say('Couldn’t reach Sayd. Check your connection and try again.');
       }

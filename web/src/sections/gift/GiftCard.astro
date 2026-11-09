@@ -31,6 +31,8 @@ const { months = 3, to = '', from = '', message = '', size = 'lg' } = Astro.prop
   .gc-k { margin: 0; font-size: 13px; color: #9FB7A7; }
   .gc-len { margin: 4px 0 0; font: 400 clamp(28px, 3.4vw, 40px)/1.05 var(--serif); letter-spacing: -0.02em; }
   .gc-msg { position: relative; z-index: 1; margin: 0; font-size: 14px; line-height: 1.45; color: #D5E3DA; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  /* No message, no quote marks: [hidden] has to win over the line clamp's display. */
+  .gc-msg[hidden] { display: none; }
   .gc-foot { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
   .gc-foot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gc-foot em { font-style: normal; color: #9FB7A7; margin-right: 4px; }
