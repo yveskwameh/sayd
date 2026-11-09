@@ -468,6 +468,9 @@ struct ShareSpec: Equatable {
 
 /// One share image at its exact pixel size. Render it with ShareImage.render.
 struct ShareImage: View {
+    /// The footer line on every share image (Yves picked it, 9 Nov 2026). Windows uses the same words (ShareImage.Slogan).
+    static let slogan = "Easier Sayd than typed"
+
     let content: ShareContent
     let spec: ShareSpec
 
@@ -516,7 +519,7 @@ private struct Footer: View {
         VStack(spacing: 0) {
             Rectangle().fill(SC.line).frame(height: 1.5)
             HStack {
-                Text("Said, not typed")
+                Text(ShareImage.slogan)
                 Spacer()
                 Text("Made with Sayd · \(Text("getsayd.xyz").font(.geist(m.foot, .semibold)).foregroundColor(SC.link))")
             }
@@ -715,7 +718,7 @@ private struct PaperDesign: View {
                 Spacer(minLength: m.gap * 0.5)
                 rows(m)
             }
-            HStack { Text("Said, not typed"); Spacer(); Text("getsayd.xyz").font(.geist(m.foot, .semibold)).foregroundStyle(SC.link) }
+            HStack { Text(ShareImage.slogan); Spacer(); Text("getsayd.xyz").font(.geist(m.foot, .semibold)).foregroundStyle(SC.link) }
                 .font(.geist(m.foot, .medium)).foregroundStyle(SC.muted).padding(.top, 26)
         }
         .padding(size == .wide ? 52 : (size == .square ? 76 : 84))
@@ -787,7 +790,7 @@ private struct BigDesign: View {
                 number
                 detail.padding(.top, 14)
             }
-            HStack { Text("Said, not typed"); Spacer(); Text("getsayd.xyz") }
+            HStack { Text(ShareImage.slogan); Spacer(); Text("getsayd.xyz") }
                 .font(.geist(m.foot, .semibold)).foregroundStyle(Color(0x0B2416)).padding(.top, 26)
         }
         .padding(size == .wide ? 46 : (size == .square ? 70 : 80))
