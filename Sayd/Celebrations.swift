@@ -112,6 +112,8 @@ enum CelebrationCheck {
 struct CelebrationModal: View {
     let celebration: Celebration
     let stats: Stats
+    /// Opens the share window for this moment (levels and streaks).
+    var share: (() -> Void)? = nil
     let close: () -> Void
     @State private var shown = false
     @State private var badgePop = false
@@ -132,11 +134,19 @@ struct CelebrationModal: View {
                     .scaleEffect(badgePop ? 1 : 0.3)
                     .rotationEffect(.degrees(badgePop ? 0 : -30))
                 content
-                Button { dismiss() } label: {
-                    Text("Keep going").frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    if let share {
+                        Button { share() } label: {
+                            HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share") }.frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+                    Button { dismiss() } label: {
+                        Text("Keep going").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButton())
+                    .keyboardShortcut(.defaultAction)
                 }
-                .buttonStyle(PrimaryButton())
-                .keyboardShortcut(.defaultAction)
             }
             .padding(32)
             .frame(width: 420)
@@ -317,75 +327,6 @@ struct CelebrationToast: View {
         guard shown else { return }
         withAnimation(.easeIn(duration: 0.2)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { close() }
-    }
-}
-
-// MARK: Share your week
-
-/// The card you share: only your numbers, never what you said.
-struct ShareCard: View {
-    let week: Stats.Week
-    let streak: Int
-    let fillerChange: Int?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack {
-                Image("Wordmark").resizable().scaledToFit().frame(height: 20)
-                Text("·  My week").font(.geist(14, .medium)).foregroundStyle(Color(nsColor: NSColor(hex: 0x4F5F56)))
-                Spacer()
-            }
-            Text("I saved \(HomeScreen.duration(week.savedMinutes)) by talking")
-                .font(.serif(44))
-                .tracking(-1.2)
-                .foregroundStyle(Color(nsColor: NSColor(hex: 0x0F1A14)))
-            HStack(spacing: 10) {
-                stat(week.words.formatted(), "words spoken")
-                stat("\(week.pace) wpm", "talking speed")
-                stat("\(streak) \(streak == 1 ? "day" : "days")", "streak")
-                if let fillerChange { stat("\(fillerChange)%", "fewer fillers") }
-            }
-        }
-        .padding(32)
-        .frame(width: 640)
-        .background(Color(nsColor: NSColor(hex: 0xF7FAF7)))
-        .environment(\.colorScheme, .light)
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(.geist(20, .semibold)).foregroundStyle(Color(nsColor: NSColor(hex: 0x0F1A14)))
-            Text(label).font(.geist(12)).foregroundStyle(Color(nsColor: NSColor(hex: 0x4F5F56)))
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: NSColor(hex: 0xDDF3E5))))
-    }
-
-    /// Saves the card as a PNG in Downloads and copies it, ready to paste into LinkedIn, X or a chat.
-    @MainActor
-    static func share(stats: Stats, weeksAgo: Int) -> Bool {
-        let week = stats.summary(weeksAgo)
-        let before = stats.summary(weeksAgo + 1)
-        var change: Int?
-        if before.fillersPerMinute > 0, week.fillersPerMinute < before.fillersPerMinute {
-            change = Int((before.fillersPerMinute - week.fillersPerMinute) / before.fillersPerMinute * 100)
-        }
-        let renderer = ImageRenderer(content: ShareCard(week: week, streak: stats.streak, fillerChange: change))
-        renderer.scale = 3
-        guard let image = renderer.nsImage,
-              let tiff = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiff),
-              let png = bitmap.representation(using: .png, properties: [:]) else { return false }
-
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
-
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        let url = folder.appendingPathComponent("Sayd week \(formatter.string(from: Date())).png")
-        return (try? png.write(to: url)) != nil
     }
 }
 

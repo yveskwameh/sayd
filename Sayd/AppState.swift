@@ -1157,6 +1157,13 @@ final class AppState: ObservableObject {
     @Published var enteringGiftCode = false
     /// A gift that was just opened, shown over the window until closed.
     @Published var giftOpened: Account.GiftOpened?
+    /// The share window, when open (ShareImages.swift).
+    @Published var sharing: ShareRequest?
+
+    /// Opens the share window on one of Sayd's moments.
+    func share(_ place: SharePlace, weeksAgo: Int = 0, gift: Account.GiftOpened? = nil) {
+        sharing = ShareRequest(place: place, weeksAgo: weeksAgo, gift: gift)
+    }
     /// The "Add an app" picker is open.
     @Published var pickingApp = false
     /// The celebration on screen in the window, if any. More can wait in the queue.

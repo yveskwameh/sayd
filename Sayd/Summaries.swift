@@ -185,6 +185,7 @@ struct WeekSummaryCard: View {
     let entries: [HistoryEntry]
     let monday: Date
     let isThisWeek: Bool
+    var weeksAgo = 0
 
     @State private var summary: WeekSummary?
     @State private var working = false
@@ -245,6 +246,11 @@ struct WeekSummaryCard: View {
                     HStack(spacing: 6) { HugeIcon("hi-copy", size: 14); Text("Copy") }
                 }
                 .buttonStyle(SecondaryButton())
+                Button { state.share(.brief, weeksAgo: weeksAgo) } label: {
+                    HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share") }
+                }
+                .buttonStyle(SecondaryButton())
+                .tip("Share it as an image. Your to-dos stay off unless you add them")
                 Button { make() } label: {
                     HStack(spacing: 6) { HugeIcon("hi-refresh", size: 14); Text("Refresh") }
                 }

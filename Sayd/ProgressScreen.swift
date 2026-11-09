@@ -20,7 +20,8 @@ struct ProgressScreen: View {
                 WeekSummaryCard(state: state,
                                 entries: stats.entries(in: stats.week(weeksAgo)),
                                 monday: stats.week(weeksAgo).first ?? Date(),
-                                isThisWeek: weeksAgo == 0)
+                                isThisWeek: weeksAgo == 0,
+                                weeksAgo: weeksAgo)
                     .rise(0.1)
                 HStack(alignment: .top, spacing: 14) {
                     coach(week, lastWeek).rise(0.12)
@@ -49,9 +50,7 @@ struct ProgressScreen: View {
                 }
                 Spacer()
                 Button {
-                    if ShareCard.share(stats: stats, weeksAgo: weeksAgo) {
-                        state.flash("Saved to Downloads and copied. Paste it anywhere.")
-                    }
+                    state.share(.week, weeksAgo: weeksAgo)
                 } label: {
                     HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share your week").font(.geist(12, .semibold)) }
                         .padding(.horizontal, 12)

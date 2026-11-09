@@ -981,6 +981,13 @@ struct PlanAccountPane: View {
                     ProBadge(large: true)
                     yourPlanTag
                     Spacer()
+                    if account.plan == .founder, account.founderSeat != nil {
+                        Button { state.share(.founder) } label: {
+                            HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share my card") }
+                        }
+                        .buttonStyle(SecondaryButton())
+                        .tip("Your founding member card as an image")
+                    }
                     if account.plan != .founder && !account.onPass {
                         Button {
                             Task {
@@ -1554,6 +1561,8 @@ struct GiftCodeDialog: View {
 /// Shown when a gift is opened: who it's from and how long Pro runs (Blue Apron's "redeemed" moment on Mobbin).
 struct GiftOpenedModal: View {
     let opened: Account.GiftOpened
+    /// Opens the share window with this gift.
+    var share: (() -> Void)? = nil
     let close: () -> Void
     @State private var shown = false
     @State private var lifted = false
@@ -1618,9 +1627,17 @@ struct GiftOpenedModal: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
 
-                Button { dismiss() } label: { Text("Start talking").frame(maxWidth: .infinity) }
-                    .buttonStyle(PrimaryButton())
-                    .padding(.top, 22)
+                HStack(spacing: 10) {
+                    if let share {
+                        Button { share() } label: {
+                            HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share") }.frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+                    Button { dismiss() } label: { Text("Start talking").frame(maxWidth: .infinity) }
+                        .buttonStyle(PrimaryButton())
+                }
+                .padding(.top, 22)
             }
             .padding(32)
             .frame(width: 420)

@@ -51,6 +51,20 @@ struct MainWindow: View {
         .floatingLayer()
     }
 
+    /// Levels and streaks can be shared from their celebration.
+    private func shareAction(_ moment: Celebration) -> (() -> Void)? {
+        let place: SharePlace
+        switch moment {
+        case .levelUp: place = .level
+        case .streak: place = .streak
+        default: return nil
+        }
+        return {
+            state.celebrationDone()
+            state.share(place)
+        }
+    }
+
     private var mainContent: some View {
         let stats = Stats(history: state.history, goal: state.dailyGoal)
         return ZStack {
@@ -109,7 +123,10 @@ struct MainWindow: View {
         .animation(.easeOut(duration: 0.18), value: state.enteringGiftCode)
         .overlay {
             if let opened = state.giftOpened {
-                GiftOpenedModal(opened: opened) { state.giftOpened = nil }
+                GiftOpenedModal(opened: opened, share: {
+                    state.giftOpened = nil
+                    state.share(.gift, gift: opened)
+                }) { state.giftOpened = nil }
                     .transition(.opacity)
             }
         }
@@ -119,7 +136,7 @@ struct MainWindow: View {
                 ProWelcomeModal(founder: founder, seat: seat, tryPolish: { state.tryPolishAfterUpgrade() }) { state.celebrationDone() }
                     .transition(.opacity)
             } else if let moment = state.celebration, moment.isBig {
-                CelebrationModal(celebration: moment, stats: stats) { state.celebrationDone() }
+                CelebrationModal(celebration: moment, stats: stats, share: shareAction(moment)) { state.celebrationDone() }
                     .transition(.opacity)
             }
         }
@@ -130,6 +147,13 @@ struct MainWindow: View {
                     .padding(.trailing, 20)
             }
         }
+        .overlay {
+            if let request = state.sharing {
+                ShareStudio(state: state, request: request) { state.sharing = nil }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: state.sharing?.id)
         .overlay {
             if account.limitSheetShowing {
                 LimitSheet(state: state) { account.limitSheetShowing = false }
