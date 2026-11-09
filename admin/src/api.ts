@@ -1,4 +1,4 @@
-import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode } from '../shared/types'
+import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode, ProCodeRow, NewProCode } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -57,6 +57,8 @@ export const api = {
   codes: () => get<Codes>('/codes'),
   addCode: (c: NewCode) => send<CodeRow>('POST', '/codes', c),
   endCode: (id: string) => send<{ ok: true }>('POST', `/codes/${id}/off`),
+  addProCode: (c: NewProCode) => send<ProCodeRow>('POST', '/pro-codes', c),
+  endProCode: (id: string) => send<{ ok: true }>('POST', `/pro-codes/${id}/off`),
   checkFounders: () => send<FounderCheck>('POST', '/founders/check'),
   finance: (q: { plan?: Plan | 'test'; sort?: PeopleSort; limit: number; offset: number }) =>
     get<Finance>('/finance', { ...(q.plan ? { plan: q.plan } : {}), ...(q.sort ? { sort: q.sort } : {}), limit: String(q.limit), offset: String(q.offset) }),

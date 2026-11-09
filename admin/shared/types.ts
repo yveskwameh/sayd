@@ -314,7 +314,8 @@ export type Finance = {
 export type PeopleSort = 'cost' | 'profit'
 
 // Discount codes (Finance > Codes, 7 Nov 2026). Made on Polar through the backend; amounts in cents.
-export type CodeKind = 'student' | 'creator' | 'test' | 'other'
+export type CodeKind = 'student' | 'creator' | 'test' | 'custom' | 'other'
+export type CodePlan = 'monthly' | 'yearly' | 'founder' | 'pass3' | 'pass12'
 export type CodeRow = {
   id: string
   code: string | null
@@ -331,6 +332,7 @@ export type CodeRow = {
   startsAt: number | null
   createdAt: number
   products: string[]
+  note?: string | null // who it's for
   off: boolean // ended or used up
   commissionPct: number | null
   sales: { thisMonth: number; lastMonth: number; total: number; orders: number } | null // creator codes, after discounts and refunds, before tax
@@ -350,5 +352,30 @@ export type GiftRow = {
   openedBy: string | null
   refundedAt: number | null
 }
-export type Codes = { codes: CodeRow[]; gifts: GiftRow[]; canEdit: boolean; error?: string }
-export type NewCode = { kind: 'student' | 'creator' | 'test'; name?: string; code?: string; endsAt?: number | null }
+// Free Pro codes (9 Nov 2026): kept by Sayd's server, entered in the app's "Have a code?" box, once per person.
+export type ProCodeRow = {
+  id: string
+  code: string
+  months: number // 1, 3, 6 or 12
+  maxUses: number | null // null: no limit
+  used: number
+  endsAt: number | null
+  note: string | null
+  createdAt: number
+  off: boolean // turned off, past its last day, or used up
+  uses: { userId: string; name: string | null; email: string | null; at: number }[]
+}
+export type NewProCode = { code: string; months: number; maxUses?: number | null; endsAt?: number | null; note?: string }
+export type Codes = { codes: CodeRow[]; proCodes: ProCodeRow[]; gifts: GiftRow[]; canEdit: boolean; error?: string; proError?: string }
+export type NewCode = {
+  kind: 'student' | 'creator' | 'test' | 'custom'
+  name?: string
+  code?: string
+  endsAt?: number | null
+  // custom discount codes
+  percent?: number
+  plans?: CodePlan[]
+  duration?: 'once' | 'repeating' | 'forever'
+  months?: number | null
+  maxUses?: number | null
+}

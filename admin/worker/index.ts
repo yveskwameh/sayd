@@ -5,7 +5,7 @@ import { getTeam, invite, remove, resend, setAccess } from './team'
 import { checkFounders, emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { changePlaces, changePrice, getPricing } from './pricing'
-import { addCode, getCodes, turnOffCode } from './codes'
+import { addCode, addProCode, getCodes, turnOffCode, turnOffProCode } from './codes'
 import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
 import { getUser, listUsers, runUserAction, setTestAccount } from './users'
 import { addDevice, getAlerts, healthCheck, removeDevice, saveAlertSetting, testAlert } from './alerts'
@@ -63,6 +63,8 @@ api.post('/pricing/places', ownerOnly, changePlaces)
 api.get('/codes', need('money'), async (c) => c.json(await getCodes(c)))
 api.post('/codes', ownerOnly, addCode)
 api.post('/codes/:id/off', ownerOnly, turnOffCode)
+api.post('/pro-codes', ownerOnly, addProCode)
+api.post('/pro-codes/:id/off', ownerOnly, turnOffProCode)
 // Finance: costs and profit. Anyone with Money can look; owners change services and settings.
 api.get('/finance', need('money'), async (c) => c.json(await getFinance(c)))
 api.post('/finance/services', ownerOnly, addService)

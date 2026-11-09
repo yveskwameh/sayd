@@ -1,21 +1,23 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { FinanceTabs } from '../shell'
 import { Icon, type IconName } from '../ui/icons'
 import { dayYear, money, n, plural } from '../ui/format'
-import type { CodeKind, CodeRow, Codes, GiftRow, NewCode } from '../../shared/types'
+import type { CodeKind, CodeRow, Codes, GiftRow, NewCode, ProCodeRow } from '../../shared/types'
+import { MakerFields, ready, sentence, useMakeCode, useMakerState, type MakerType } from './CodeMaker'
 import { Link } from '@tanstack/react-router'
 
 // Finance > Codes (Yves, 7 Nov 2026): student, creator and test discount codes, made on Polar from here.
 // Student: 30% off Pro for the first 12 months, one use. Creator: 20% off the first Pro payment, and the
 // creator earns 20% of what Sayd receives from it, paid by hand each month. Test: 100% off one purchase.
 
-type MakeKind = NewCode['kind']
+type MakeKind = Exclude<NewCode['kind'], 'custom'>
 const KIND: Record<CodeKind, { label: string; icon: IconName; pill: string }> = {
   creator: { label: 'Creator', icon: 'star', pill: 'pro' },
   student: { label: 'Student', icon: 'user', pill: 'free' },
   test: { label: 'Test', icon: 'laptop', pill: 'test' },
+  custom: { label: 'Discount', icon: 'tag', pill: 'free' },
   other: { label: 'Other', icon: 'tag', pill: 'free' },
 }
 const PRESET: Record<MakeKind, { title: string; what: string; button: string }> = {
@@ -130,6 +132,191 @@ function MakeForm({ kind, onDone, compact }: { kind: MakeKind; onDone?: (r: Code
         </div>
       )}
     </form>
+  )
+}
+
+
+// MARK: New code (Yves, 9 Nov 2026): free Pro codes and discount codes he sets up himself
+
+// Yves picked option A (9 Nov 2026): New code opens a panel from the right (from Whop and Eventbrite on Mobbin).
+
+function TypeSwitch({ type, set }: { type: MakerType; set: (t: MakerType) => void }) {
+  const opt = (t: MakerType, title: string, sub: string, icon: 'gift' | 'tag') => (
+    <button type="button" className={`mk-type${type === t ? ' on' : ''}`} onClick={() => set(t)}>
+      <span className="lrow-ic"><Icon name={icon} size={16} /></span>
+      <span><b>{title}</b><span className="sub">{sub}</span></span>
+    </button>
+  )
+  return (
+    <div className="mk-types">
+      {opt('free', 'Free Pro', 'Pro for a while, no card', 'gift')}
+      {opt('discount', 'Discount', 'Money off in the checkout', 'tag')}
+    </div>
+  )
+}
+
+function Maker({ type, explain, onClose }: { type: MakerType; explain: boolean; onClose?: () => void }) {
+  const s = useMakerState(type)
+  const [made, setMade] = useState<string | null>(null)
+  const make = useMakeCode(type, s, (code) => { setMade(code); s.setCode('') })
+  const ok = ready(type, s)
+  return (
+    <form className={`mk-form${explain ? ' explain' : ''}`} onSubmit={(e) => { e.preventDefault(); if (ok) make.mutate() }}>
+      <div className="mk-fields"><MakerFields type={type} s={s} explain={explain} /></div>
+      <div className="mk-foot">
+        <p className="mk-say">{sentence(type, s)}</p>
+        {make.error && <div className="sub warn-t">{make.error.message}</div>}
+        {made && !make.error && (
+          <div className="made"><span className="sub">Made. Ready to send:</span><CopyCode code={made} big /></div>
+        )}
+        <div className="mk-btns">
+          {onClose && <button type="button" className="btn" onClick={onClose}>Close</button>}
+          <button className="btn pri" disabled={!ok || make.isPending}>
+            {make.isPending ? 'Making it…' : type === 'free' ? 'Make the free Pro code' : 'Make the discount code'}
+          </button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function NewCodeSheet({ onClose }: { onClose: () => void }) {
+  const [type, setType] = useState<MakerType>('free')
+  return (
+    <div className="mk-dim" onClick={onClose}>
+      <aside className="mk-sheet" onClick={(e) => e.stopPropagation()} aria-label="New code">
+        <div className="mk-head">
+          <b className="serif" style={{ fontSize: 22, fontWeight: 400 }}>New code</b>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
+        </div>
+        <TypeSwitch type={type} set={setType} />
+        <Maker key={type} type={type} explain={false} onClose={onClose} />
+      </aside>
+    </div>
+  )
+}
+
+function usedText(used: number, max: number | null) {
+  return max === null ? `${n(used)} used, no limit` : `${n(used)} of ${n(max)} used`
+}
+
+function ProOff({ r }: { r: ProCodeRow }) {
+  const qc = useQueryClient()
+  const end = useMutation({
+    mutationFn: () => api.endProCode(r.id),
+    onSuccess: () => qc.setQueryData<Codes>(['codes'], (d) => (d ? { ...d, proCodes: d.proCodes.map((c) => (c.id === r.id ? { ...c, off: true } : c)) } : d)),
+  })
+  const [sure, setSure] = useState(false)
+  if (r.off) return <span className="pill free">Ended</span>
+  if (!sure) return <button className="link" onClick={(e) => { e.stopPropagation(); setSure(true) }}>Turn off</button>
+  return (
+    <span className="off-confirm" onClick={(e) => e.stopPropagation()}>
+      <button className="btn dng sm" disabled={end.isPending} onClick={() => end.mutate()}>{end.isPending ? 'Turning off…' : 'Turn off'}</button>
+      <button className="link" onClick={() => setSure(false)}>Keep</button>
+    </span>
+  )
+}
+
+function FreeProCodes({ d }: { d: Codes }) {
+  const [open, setOpen] = useState<string | null>(null)
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <div className="ucard-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="lrow-ic"><Icon name="gift" size={16} /></div>
+          <div>
+            <b style={{ fontWeight: 600 }}>Free Pro codes</b>
+            <div className="sub">Pro for 1 to 12 months with no card. People enter them in Sayd, under Have a code?</div>
+          </div>
+        </div>
+      </div>
+      {d.proError && <div className="sub warn-t" style={{ marginTop: 10 }}>{d.proError}</div>}
+      {d.proCodes.length === 0 ? (
+        <div className="sub" style={{ marginTop: 14 }}>No free Pro codes yet.</div>
+      ) : (
+        <table className="codes-tbl" style={{ marginTop: 10 }}>
+          <thead>
+            <tr><th>Code</th><th className="hide-xs">Pro for</th><th>Used</th><th className="hide-s">Last day</th><th /></tr>
+          </thead>
+          <tbody>
+            {d.proCodes.map((r) => (
+              <Fragment key={r.id}>
+                <tr className={`${r.off ? 'dim ' : ''}clickable`} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                  <td>
+                    <CopyCode code={r.code} />
+                    {r.note && <div className="sub" style={{ marginTop: 6 }}>{r.note}</div>}
+                  </td>
+                  <td className="hide-xs">{r.months === 1 ? '1 month' : `${r.months} months`}</td>
+                  <td className="num">{usedText(r.used, r.maxUses)}</td>
+                  <td className="hide-s">{r.endsAt ? dayYear(r.endsAt) : 'None'}</td>
+                  <td className="c-act">{d.canEdit ? <ProOff r={r} /> : r.off ? <span className="pill free">Ended</span> : null}</td>
+                </tr>
+                {open === r.id && (
+                  <tr className="who-row">
+                    <td colSpan={5}>
+                      {r.uses.length === 0 ? (
+                        <span className="sub">Nobody has used it yet.</span>
+                      ) : (
+                        <div className="who-list">
+                          {r.uses.map((u) => (
+                            <Link key={u.userId} to="/users/$id" params={{ id: u.userId }} className="chip">
+                              {u.name || u.email || 'Someone'}<span className="c">{dayYear(u.at)}</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
+function DiscountCodes({ d }: { d: Codes }) {
+  const list = d.codes.filter((r) => r.kind === 'custom')
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <div className="ucard-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="lrow-ic"><Icon name="tag" size={16} /></div>
+          <div>
+            <b style={{ fontWeight: 600 }}>Discount codes</b>
+            <div className="sub">Money off in the checkout, set up by you.</div>
+          </div>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <div className="sub" style={{ marginTop: 14 }}>No discount codes yet.</div>
+      ) : (
+        <table className="codes-tbl" style={{ marginTop: 10 }}>
+          <thead>
+            <tr><th>Code</th><th className="hide-xs">What it gives</th><th>Used</th><th className="hide-s">Last day</th><th /></tr>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.id} className={r.off ? 'dim' : ''}>
+                <td>
+                  <CopyCode code={r.code} />
+                  {r.note && <div className="sub" style={{ marginTop: 6 }}>{r.note}</div>}
+                </td>
+                <td className="hide-xs">
+                  <div>{r.name}</div>
+                  <div className="sub">{r.products.map((p) => p.replace(/^Sayd /, '')).join(', ')}</div>
+                </td>
+                <td className="num">{usedText(r.used, r.maxUses)}</td>
+                <td className="hide-s">{r.endsAt ? dayYear(r.endsAt) : 'None'}</td>
+                <td className="c-act">{r.off ? <span className="pill free">Ended</span> : d.canEdit && <TurnOff r={r} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   )
 }
 
@@ -299,20 +486,27 @@ function Gifts({ gifts }: { gifts: GiftRow[] }) {
 
 export function CodesPage() {
   const { data: d, error } = useCodes()
+  const [sheet, setSheet] = useState(false)
   return (
     <>
       <div className="top">
         <h1 className="serif">Finance</h1>
+        {d?.canEdit && (
+          <button className="btn pri" onClick={() => setSheet(true)}><Icon name="plus" size={16} />New code</button>
+        )}
       </div>
       <FinanceTabs />
       <p className="sub" style={{ margin: '0 0 16px', maxWidth: 640 }}>
-        Discount codes for students, creators and your test accounts, made on Polar and working in Sayd's checkout straight away. Gifts bought on the website are listed at the bottom.
+        Free Pro codes and discount codes you set up yourself, plus the student, creator and test presets. Gifts bought on the website are listed at the bottom.
         {d && !d.canEdit ? ' Only owners can make or turn off a code.' : ''}
       </p>
       {error && !d && <div className="card err">Couldn't load codes. {error.message}</div>}
       {d?.error && <div className="card warn-card" style={{ marginBottom: 14 }}>{d.error}</div>}
       {!d && !error && <div className="card"><div className="skel" style={{ height: 160 }} /></div>}
+      {d && <FreeProCodes d={d} />}
+      {d && !d.error && <DiscountCodes d={d} />}
       {d && !d.error && <ByKind d={d} />}
+      {sheet && <NewCodeSheet onClose={() => setSheet(false)} />}
       {d && <Gifts gifts={d.gifts ?? []} />}
     </>
   )
