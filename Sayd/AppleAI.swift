@@ -6,9 +6,9 @@ import FoundationModels
 /// behind availability checks. On older macOS, `available` is false and Sayd writes with Qwen or the cloud.
 @MainActor
 final class AppleAI {
-    /// One session per writing style, kept between dictations so the instructions are read once.
+    /// One session per set of instructions (a writing style), kept between dictations so the instructions are read once.
     /// Stored as AnyObject because LanguageModelSession doesn't exist before macOS 26.
-    private var sessions: [WritingMode: AnyObject] = [:]
+    private var sessions: [String: AnyObject] = [:]
 
     var available: Bool {
         guard #available(macOS 26, *) else { return false }
@@ -16,16 +16,16 @@ final class AppleAI {
         return false
     }
 
-    func prewarm(_ mode: WritingMode) {
+    func prewarm(_ instructions: String) {
         guard #available(macOS 26, *) else { return }
-        session(for: mode).prewarm()
+        session(for: instructions).prewarm()
     }
 
     /// Rewrites with the style's own session, then drops it so dictations never mix.
-    func rewrite(_ mode: WritingMode, prompt: String) async throws -> String {
+    func rewrite(_ instructions: String, prompt: String) async throws -> String {
         guard #available(macOS 26, *) else { throw AIWriter.Failure.unavailable }
-        let session = session(for: mode)
-        defer { sessions[mode] = nil }
+        let session = session(for: instructions)
+        defer { sessions[instructions] = nil }
         return try await session.respond(to: prompt, options: GenerationOptions(samplingMode: .greedy)).content
     }
 
@@ -37,10 +37,10 @@ final class AppleAI {
     }
 
     @available(macOS 26, *)
-    private func session(for mode: WritingMode) -> LanguageModelSession {
-        if let existing = sessions[mode] as? LanguageModelSession, !existing.isResponding { return existing }
-        let session = LanguageModelSession(instructions: mode.instructions)
-        sessions[mode] = session
+    private func session(for instructions: String) -> LanguageModelSession {
+        if let existing = sessions[instructions] as? LanguageModelSession, !existing.isResponding { return existing }
+        let session = LanguageModelSession(instructions: instructions)
+        sessions[instructions] = session
         return session
     }
 

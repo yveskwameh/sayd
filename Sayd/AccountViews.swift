@@ -72,12 +72,16 @@ private enum PlanCopy {
     static let free = [
         "Unlimited private dictation on this Mac",
         "\(Pricing.freeCloudWordsText) cloud words a week",
-        "Pidgin, streaks, coach and Dictionary",
+        "Streaks, coach and Dictionary",
         "Instant writing style",
+        "1,000 Pro words a week to try Pro",
+        "Pidgin to English",
     ]
     static let pro = [
         "Unlimited cloud words",
         "Polish, Structure and your own writing styles",
+        "Restyle any past dictation",
+        "A Dictionary that fills itself",
         "AI summary of your week and your notes",
         "Priority speed on the fastest models",
     ]
@@ -792,6 +796,25 @@ struct PlanAccountPane: View {
                     }
                     .foregroundStyle(Palette.muted)
                     .padding(.top, 2)
+
+                    // The weekly taste of Pro (Yves, 9 Nov 2026).
+                    Rectangle().fill(Palette.line).frame(height: 1).padding(.vertical, 4)
+                    HStack {
+                        Text(tasteLine).font(.geist(13))
+                        Spacer()
+                        Text(account.tasteLeft == 0 ? "Back on Monday" : "\(account.tasteLeft.grouped) left")
+                            .font(.geist(13))
+                            .foregroundStyle(Palette.muted)
+                    }
+                    WordTrack(fraction: min(1, Double(account.tasteWords) / Double(Account.weeklyProTaste)), color: Palette.gold)
+                    HStack(spacing: 8) {
+                        HugeIcon("hi-sparkles", size: 15)
+                        Text("A taste of Polish, Structure and Pidgin written like Pro. Then Instant until Monday.")
+                            .font(.geist(12.5))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .padding(.top, 2)
                 }
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Palette.bg))
@@ -802,6 +825,12 @@ struct PlanAccountPane: View {
                 CheckGrid(items: PlanCopy.free)
             }
         }
+    }
+
+    private var tasteLine: AttributedString {
+        var used = AttributedString(min(account.tasteWords, Account.weeklyProTaste).grouped)
+        used.font = .geist(13, .semibold)
+        return used + AttributedString(" of \(Account.weeklyProTaste.grouped) Pro words this week")
     }
 
     private var meterLine: AttributedString {
@@ -1404,17 +1433,44 @@ struct LimitSheet: View {
 struct ProStyleNote: View {
     @ObservedObject var state: AppState
     let mode: WritingMode
+    /// Home: one centred line under the styles, with See Pro as a link.
+    var compact = false
+    @ObservedObject private var account = Account.shared
+
+    /// Free's weekly taste of Pro (Yves, 9 Nov 2026): how many Pro words are left, or what happens until Monday.
+    private var text: String {
+        let left = account.tasteLeft
+        let after = mode == .pidgin ? "plain Pidgin to English" : "Instant"
+        if left > 0 {
+            return "\(left.grouped) of \(Account.weeklyProTaste.grouped) Pro words left this week, then \(after) until Monday."
+        }
+        return mode == .pidgin ? "Pro words used for this week. Pidgin is a plain translation until Monday."
+                               : "\(mode.shortTitle) is part of Pro. Your Pro words for this week are used, so Sayd writes with Instant until Monday."
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            ProBadge()
-            Text("\(mode.shortTitle) is part of Pro. On Free, Sayd writes with Instant.")
-                .font(.geist(12))
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("See Pro") { state.openSettings(.account) }
-                .buttonStyle(SecondaryButton())
+        if compact {
+            HStack(spacing: 8) {
+                ProBadge()
+                Text(text).font(.geist(12)).foregroundStyle(Palette.muted).lineLimit(1)
+                    .contentTransition(.numericText())
+                    .animation(.spring(duration: 0.4), value: account.tasteLeft)
+                Button { state.openSettings(.account) } label: {
+                    Text("See Pro").font(.geist(12, .semibold)).foregroundStyle(Palette.accentText)
+                }
+                .buttonStyle(.pointer)
+            }
+        } else {
+            HStack(spacing: 8) {
+                ProBadge()
+                Text(text)
+                    .font(.geist(12))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("See Pro") { state.openSettings(.account) }
+                    .buttonStyle(SecondaryButton())
+            }
         }
     }
 }

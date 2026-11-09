@@ -424,7 +424,7 @@ struct SettingsScreen: View {
                               selection: $state.writingMode)
                         .fixedSize()
                     Text(state.writingMode.summary).font(.geist(12)).foregroundStyle(Palette.muted)
-                    if !Account.shared.allows(state.writingMode) {
+                    if !Account.shared.isPro && state.writingMode != .instant {
                         ProStyleNote(state: state, mode: state.writingMode).padding(.top, 2)
                     } else if state.writingMode.usesAI && !state.aiAvailable {
                         Text("This style needs an AI model. Set one up in AI and privacy. Until then Sayd uses Instant.")
@@ -778,6 +778,17 @@ struct SettingsScreen: View {
                         state.giftOpened = Account.GiftOpened(months: 3, endsAt: Date().addingTimeInterval(92 * 86_400), fromName: "Tunde", extended: false)
                     }
                     .buttonStyle(SecondaryButton())
+                }
+                SettingRow(icon: "hi-user", title: "See Sayd as Free", sub: accountState.viewAsFree ? "On. Styles, Pro chips and the taste of Pro show as on Free. Nothing changes on your account" : "Check the Free plan's styles, Pro chips and the weekly taste of Pro") {
+                    SaydSwitch(isOn: $accountState.viewAsFree)
+                }
+                SettingRow(icon: "hi-sparkles", title: "Taste of Pro", sub: "\(accountState.tasteWords) of \(Account.weeklyProTaste) Pro words used this week (Free only)") {
+                    HStack(spacing: 8) {
+                        Button("Almost used") { Account.shared.resetTaste(used: Account.weeklyProTaste - 30) }
+                            .buttonStyle(SecondaryButton())
+                        Button("Reset") { Account.shared.resetTaste() }
+                            .buttonStyle(SecondaryButton())
+                    }
                 }
                 SettingRow(icon: "hi-mic", title: "Make the next dictation fail", sub: state.failNextDictation ? "On. Dictate once to see Try again in the pill and in History" : "Tests Try again without switching the internet off") {
                     Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }

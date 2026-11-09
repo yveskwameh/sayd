@@ -44,6 +44,32 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Pidgin on Pro (and Free's weekly taste of Pro), Yves 9 Nov 2026: translated, then written to Structure quality.
+    /// Free Pidgin stays a plain translation (`instructions`).
+    static let richPidginReminder = "Translate the dictation below from Nigerian Pidgin into clear, natural standard English, then lay it out like a well written message: short paragraphs where the topic changes, and any list of three or more things as lines starting with \"- \". Delete fillers, repeats and corrected parts. Keep every point. Output only the English text."
+
+    static var richPidginInstructions: String {
+        WritingMode.pidgin.instructions + """
+
+
+        Then make it read like a well written message, the way the Structure style does.
+        Choose clear, natural English words, not word for word translations ("I go come" becomes "I'll be back", "e don do" becomes "that's enough").
+        Split it into short paragraphs where the topic changes.
+        When the speaker lists three or more items, options or steps, write them as a list, one per line, starting with "- ".
+        Do not add headings, greetings or sign-offs the speaker didn't say.
+
+        Example input:
+        Oga abeg I wan remind you say the client go come tomorrow, we never finish the slides, the logo still dey for draft, and una never send the invoice. Make we see for office by nine.
+        Example output:
+        I want to remind you that the client is coming tomorrow, and we still have work to do:
+        - The slides aren't finished
+        - The logo is still a draft
+        - The invoice hasn't been sent
+
+        Let's meet at the office by nine.
+        """
+    }
+
     /// Instructions for the AI model (Apple's or Qwen). Small models follow examples better than rules,
     /// so each style shows one before and after.
     var instructions: String {
@@ -149,7 +175,7 @@ final class AIWriter {
     func prewarm(_ mode: WritingMode) {
         guard mode.usesAI else { return }
         switch engine {
-        case .apple: apple.prewarm(mode)
+        case .apple: apple.prewarm(instructions(for: mode))
         case .qwen: Task { await qwen.load() }
         case .cloud: cloud.warmUp()
         case nil: break
@@ -166,7 +192,10 @@ final class AIWriter {
         guard words <= 1200 else { throw Failure.tooLong }
 
         let tuning = tuning ?? StyleTuning.standard(for: mode)
-        let prompt = mode.taskReminder + tuning.promptNote(for: mode) + Self.vocabularyHint(vocabulary) + "\n\n<text>\n\(text)\n</text>"
+        let rich = mode == .pidgin && Account.shared.richPidgin
+        let reminder = rich ? WritingMode.richPidginReminder : mode.taskReminder
+        let instructions = self.instructions(for: mode)
+        let prompt = reminder + tuning.promptNote(for: mode) + Self.vocabularyHint(vocabulary) + "\n\n<text>\n\(text)\n</text>"
         let result: String
 
         switch engine {
@@ -175,12 +204,11 @@ final class AIWriter {
             let timeout = min(8.0, 2.0 + Double(words) * 0.03)
             let apple = self.apple
             result = try await race(timeout: timeout) {
-                try await apple.rewrite(mode, prompt: prompt)
+                try await apple.rewrite(instructions, prompt: prompt)
             }
 
         case .cloud:
             let cloud = self.cloud
-            let instructions = mode.instructions
             let maxTokens = words * 2 + 150
             result = try await race(timeout: min(12.0, 5.0 + Double(words) * 0.02)) {
                 try await cloud.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
@@ -193,7 +221,6 @@ final class AIWriter {
             let slowness = qwen.size.slowness
             let timeout = min(15.0 * slowness, (3.0 + Double(words) * 0.06) * slowness)
             let maxTokens = words * 2 + 150
-            let instructions = mode.instructions
             let qwen = self.qwen
             result = try await race(timeout: timeout) {
                 try await qwen.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
@@ -203,6 +230,11 @@ final class AIWriter {
         let cleaned = Self.stripWrapping(result)
         guard Self.looksLikeAnEdit(of: text, result: cleaned, mode: mode, loose: tuning.changesALot) else { throw Failure.suspicious }
         return cleaned
+    }
+
+    /// The style's instructions, with Pidgin written to Structure quality on Pro and during Free's weekly taste.
+    func instructions(for mode: WritingMode) -> String {
+        mode == .pidgin && Account.shared.richPidgin ? WritingMode.richPidginInstructions : mode.instructions
     }
 
     /// A free-form answer, such as a summary, instead of an edit of the user's text.

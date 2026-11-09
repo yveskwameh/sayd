@@ -12,6 +12,9 @@ final class Account: ObservableObject {
 
     /// Free plan: cloud words per week. Resets every Monday.
     static let weeklyCloudWords = Pricing.freeCloudWords
+    /// Free plan: a weekly taste of Pro (Yves, 9 Nov 2026). Polish, Structure and Pidgin written to Pro quality,
+    /// for this many words a week, then Instant (and plain Pidgin) until Monday.
+    static let weeklyProTaste = 1_000
 
     enum Method: String, Codable {
         case google, email
@@ -65,6 +68,8 @@ final class Account: ObservableObject {
     @Published private(set) var billing: Billing
     @Published private(set) var proSince: Date?
     @Published private(set) var cloudWords: Int
+    /// Words written with Pro styles this week on Free (the weekly taste of Pro).
+    @Published private(set) var tasteWords: Int
     /// Shown over the main window once per week, the first time the limit is reached.
     @Published var limitSheetShowing = false
     /// Renewal date from the server (Polar), when there is one.
@@ -98,6 +103,7 @@ final class Account: ObservableObject {
         proSince = d.object(forKey: "account.proSince") as? Date
         weekKey = d.string(forKey: "account.weekKey") ?? ""
         cloudWords = d.integer(forKey: "account.cloudWords")
+        tasteWords = d.integer(forKey: "account.tasteWords")
         refreshWeek()
     }
 
@@ -105,7 +111,19 @@ final class Account: ObservableObject {
 
     /// Signed in and finished: someone who still has to give their name (email sign-ups) isn't done yet.
     var signedIn: Bool { user != nil && !needsName }
-    var isPro: Bool { plan != .free }
+    var isPro: Bool { plan != .free && !(viewAsFree && Self.developerOptionsOn) }
+
+    /// Developer options, Testing: see Sayd as a Free account sees it (styles, the taste of Pro, Pro chips).
+    /// Changes nothing on the server.
+    @Published var viewAsFree = UserDefaults.standard.bool(forKey: "dev.viewAsFree") {
+        didSet { UserDefaults.standard.set(viewAsFree, forKey: "dev.viewAsFree") }
+    }
+
+    /// Developer options, Testing: start this week's taste of Pro again.
+    func resetTaste(used: Int = 0) {
+        tasteWords = used
+        defaults.set(used, forKey: "account.tasteWords")
+    }
 
     var cloudLeft: Int { max(0, Self.weeklyCloudWords - cloudWords) }
     var usedFraction: Double { min(1, Double(cloudWords) / Double(Self.weeklyCloudWords)) }
@@ -120,8 +138,32 @@ final class Account: ObservableObject {
     var canUseCloud: Bool { !limitReached }
 
     /// Polish, Structure and your own style settings are part of Pro. Pidgin to English and Instant stay free.
+    /// Free gets a weekly taste: Pro styles work until this week's taste words are used.
     func allows(_ mode: WritingMode) -> Bool {
-        isPro || mode == .instant || mode == .pidgin
+        isPro || mode == .instant || mode == .pidgin || tasteLeft > 0
+    }
+
+    /// Pro taste words left this week (Free only).
+    var tasteLeft: Int { isPro ? 0 : max(0, Self.weeklyProTaste - tasteWords) }
+
+    /// Pidgin written to Structure quality (paragraphs and lists, better word choice): Pro, or Free with taste left.
+    /// Otherwise Pidgin is a plain translation.
+    var richPidgin: Bool { isPro || tasteLeft > 0 }
+
+    /// A dictation in this style uses the weekly taste of Pro (Free only).
+    func usesTaste(_ mode: WritingMode) -> Bool {
+        !isPro && (mode == .polish || mode == .structure || mode == .pidgin) && tasteLeft > 0
+    }
+
+    /// Counts words written with a Pro style on Free. Returns true when this one used up the week's taste.
+    @discardableResult
+    func addTasteWords(_ words: Int) -> Bool {
+        refreshWeek()
+        guard !isPro, words > 0 else { return false }
+        let wasUnder = tasteWords < Self.weeklyProTaste
+        tasteWords += words
+        defaults.set(tasteWords, forKey: "account.tasteWords")
+        return wasUnder && tasteWords >= Self.weeklyProTaste
     }
 
     /// Pro from a pass that's still running: paid once, ends on serverEndsAt.
@@ -171,8 +213,10 @@ final class Account: ObservableObject {
         guard key != weekKey else { return false }
         weekKey = key
         cloudWords = 0
+        tasteWords = 0
         defaults.set(key, forKey: "account.weekKey")
         defaults.set(0, forKey: "account.cloudWords")
+        defaults.set(0, forKey: "account.tasteWords")
         return true
     }
 

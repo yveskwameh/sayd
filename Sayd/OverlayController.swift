@@ -154,6 +154,7 @@ struct OverlayView: View {
             case .some(.nothingHeard): return "nothing"
             case .some(.celebrate(let text, _)): return "celebrate-\(text)"
             case .some(.limitReached): return "limit"
+            case .some(.tasteUsed): return "taste"
             case .some(.update): return "update"
             case .some(.failed(let id)): return "failed-\(id)"
             case .none: return "idle"
@@ -278,6 +279,10 @@ struct OverlayView: View {
                 Text("Update Sayd to keep dictating").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                 Text("Getting it now").font(.geist(12)).foregroundStyle(Palette.muted).lineLimit(1)
             }
+        case .tasteUsed:
+            HugeIcon("hi-sparkles", size: 18).foregroundStyle(Palette.gold)
+            Text("Pro words used until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            PillAction(label: "Upgrade", icon: "hi-sparkles") { state.openSettings(.account) }
         case .limitReached:
             HugeIcon("hi-laptop", size: 18).foregroundStyle(Palette.accentText)
             Text("Private mode until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)

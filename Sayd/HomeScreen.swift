@@ -82,6 +82,11 @@ struct HomeScreen: View {
             }
 
             Segmented(options: WritingMode.allCases.map { (value: $0, label: $0.shortTitle, icon: Optional($0.icon)) }, selection: $state.writingMode)
+            // Free: the weekly taste of Pro, counted down under the styles.
+            if !Account.shared.isPro && state.writingMode != .instant {
+                ProStyleNote(state: state, mode: state.writingMode, compact: true)
+                    .transition(.opacity)
+            }
         }
     }
 

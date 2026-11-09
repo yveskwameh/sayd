@@ -34,6 +34,8 @@ enum PillNotice: Equatable {
     case celebrate(String, icon: String)
     /// This week's cloud words just ran out: private mode until Monday.
     case limitReached
+    /// This week's taste of Pro just ran out (Free): Instant and plain Pidgin until Monday.
+    case tasteUsed
     /// An important update is ready, or this version is too old to dictate (Updates.swift).
     case update
     /// A dictation didn't go through. Its recording is kept, so Try again sends it again (FailedDictation).
@@ -159,7 +161,7 @@ final class AppState: ObservableObject {
     func style(for bundleID: String?) -> WritingMode {
         if practicing, let practiceStyle { return practiceStyle }
         let chosen = bundleID.flatMap { appStyles[$0] } ?? writingMode
-        // Polish and Structure are part of Pro. On Free, Sayd writes with Instant.
+        // Polish and Structure are part of Pro. On Free, Sayd writes with them while the weekly taste lasts, then Instant.
         return Account.shared.allows(chosen) ? chosen : .instant
     }
 
@@ -238,7 +240,7 @@ final class AppState: ObservableObject {
         if handsFree && phase == .listening { return true }
         switch notice {
         case .some(.pasted(_, _, let copied)): return !copied
-        case .some(.nothingHeard), .some(.limitReached), .some(.update), .some(.failed): return true
+        case .some(.nothingHeard), .some(.limitReached), .some(.tasteUsed), .some(.update), .some(.failed): return true
         default: return false
         }
     }
@@ -942,6 +944,8 @@ final class AppState: ObservableObject {
             var final = instant
             var usedMode = mode
             var usedEngine: String? = engineLabel
+            // Free: decided before writing, so a dictation that ends the taste still counts in full.
+            let tasting = Account.shared.usesTaste(mode)
             do {
                 // Your own style settings are part of Pro.
                 let tuning = Account.shared.isPro ? StyleTuning.load(mode) : StyleTuning.standard(for: mode)
@@ -956,6 +960,16 @@ final class AppState: ObservableObject {
                 usedEngine = nil
             }
             self.deliver(id: id, raw: raw, text: final, mode: usedMode, engine: usedEngine)
+            // The weekly taste of Pro (Free): count what a Pro style wrote. When it runs out, say so in the pill.
+            if tasting, usedMode != .instant, !self.practicing,
+               Account.shared.addTasteWords(Stats.words(final)) {
+                Telemetry.count("limit", "taste_used")
+                // After the Pasted pill, so Undo stays reachable.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) { [weak self] in
+                    guard let self, self.phase == .idle else { return }
+                    self.showNotice(.tasteUsed, seconds: 6)
+                }
+            }
         }
     }
 
