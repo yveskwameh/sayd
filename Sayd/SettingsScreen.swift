@@ -773,6 +773,10 @@ struct SettingsScreen: View {
                     Button("Play") { state.previewCelebrations() }
                         .buttonStyle(SecondaryButton())
                 }
+                SettingRow(icon: "hi-mic", title: "Make the next dictation fail", sub: state.failNextDictation ? "On. Dictate once to see Try again in the pill and in History" : "Tests Try again without switching the internet off") {
+                    Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }
+                        .buttonStyle(SecondaryButton())
+                }
                 SettingRow(icon: "hi-refresh", title: "Run setup again", sub: "Walk through access, your key, practice and styles") {
                     Button("Start") { setupDone = false }
                         .buttonStyle(SecondaryButton())

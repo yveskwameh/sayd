@@ -156,6 +156,7 @@ struct OverlayView: View {
             case .some(.celebrate(let text, _)): return "celebrate-\(text)"
             case .some(.limitReached): return "limit"
             case .some(.update): return "update"
+            case .some(.failed(let id)): return "failed-\(id)"
             case .none: return "idle"
             }
         case .listening: return state.handsFree ? "handsfree" : "listening"
@@ -282,6 +283,10 @@ struct OverlayView: View {
             HugeIcon("hi-laptop", size: 18).foregroundStyle(Palette.accentText)
             Text("Private mode until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             PillAction(label: "Upgrade", icon: "hi-sparkles") { state.openSettings(.account) }
+        case .failed(let id):
+            HugeIcon("hi-refresh", size: 18).foregroundStyle(Palette.warnText)
+            Text("Didn't go through").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            PillAction(label: "Try again", icon: "hi-refresh", primary: true) { state.retry(id, fromPill: true) }
         case .nothingHeard:
             HugeIcon("hi-mic", size: 18).foregroundStyle(Palette.muted)
             HStack(spacing: 3) {

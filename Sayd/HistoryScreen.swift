@@ -39,7 +39,7 @@ struct HistoryScreen: View {
             Divider().overlay(Palette.line)
             detail.frame(width: 440)
         }
-        .onAppear { openFocus() }
+        .onAppear { openFocus(); state.pruneFailed() }
         .onChange(of: state.historyFocus) { openFocus() }
     }
 
@@ -93,11 +93,16 @@ struct HistoryScreen: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Palette.sunken))
             }
 
-            if filtered.isEmpty {
+            if filtered.isEmpty && failedShown.isEmpty {
                 empty
             } else {
                 SaydScroll {
                     LazyVStack(alignment: .leading, spacing: 2) {
+                        // Dictations that didn't go through come first, so they're easy to try again.
+                        if !failedShown.isEmpty {
+                            SectionLabel(text: "Didn't go through").padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+                            ForEach(failedShown) { item in failedRow(item) }
+                        }
                         ForEach(groups, id: \.label) { group in
                             SectionLabel(text: group.label).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
                             ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
@@ -128,6 +133,62 @@ struct HistoryScreen: View {
         }
         .buttonStyle(.pointer)
         .tip(app ?? "All apps")
+    }
+
+    /// Failed dictations, hidden while you search or filter by app, since they have no text to match.
+    private var failedShown: [FailedDictation] {
+        query.isEmpty && appFilter == nil ? state.failed : []
+    }
+
+    private func failedRow(_ item: FailedDictation) -> some View {
+        HStack(spacing: 12) {
+            AppIconView(bundleID: item.bundleID, name: item.appName, size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.heard.isEmpty ? "Your \(Self.length(item.speakSeconds)) recording" : item.heard)
+                    .font(.geist(13))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text("\(item.reason). Kept on this Mac for 24 hours so you can try again.")
+                    .font(.geist(11.5))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.date.shortTime)
+                .font(.geist(12))
+                .foregroundStyle(Palette.muted)
+            Button { state.retry(item.id, fromPill: false) } label: {
+                HStack(spacing: 5) {
+                    HugeIcon("hi-refresh", size: 14)
+                    Text("Try again").font(.geist(12, .semibold))
+                }
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Capsule().fill(Palette.accentSoft))
+            }
+            .buttonStyle(.pointer)
+            .disabled(state.phase != .idle)
+            Button { state.removeFailed(item.id) } label: {
+                HugeIcon("hi-trash", size: 15)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pointer)
+            .tip("Delete the recording")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.warnBg.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.warnText.opacity(0.18)))
+        .padding(.bottom, 4)
+    }
+
+    /// "0:12" for a recording's length.
+    static func length(_ seconds: Double?) -> String {
+        let total = Int((seconds ?? 0).rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     private var groups: [(label: String, entries: [HistoryEntry])] {
