@@ -1,183 +1,172 @@
 ---
-// Home page section 5, "How it compares" (Yves chose option C, The offer, 5 Nov 2026).
-// A grid of ticks for the three points people weigh (Sayd is the only one with all three, and every "no"
-// shows its honest reason), a year of each paid plan as a bar, the facts line under the grid, then the
-// offer card written with Hormozi's value equation, with the 30-day money-back guarantee.
-// Facts: data.ts (review every quarter). Prices: web/src/data/pricing.ts.
+// Home page section 5, "How it compares": Words that land (Yves picked it in round 3, 9 Nov 2026; options 1 and 4 together).
+// From Microin's comparison on Dribbble: Sayd's points drop into the brand card as neat word blocks while the
+// other apps' limits tumble into a pile on the plain card, with each rival's name and price under the pile
+// (from option 1). Yves asked for the pile scattered rather than one straight stack, and more upsides and downsides.
+// Sayd's words wrap inside their card and the pile is laid out by the script to fit its card, so nothing is ever cut off.
 import '../motion/motion.css';
-import { UPDATED, POINTS, SHORT, MATRIX, OFFER } from './data';
+import { UPDATED, LAND } from './data';
+import { price } from '../../data/pricing';
+import { patternSvg } from '../../lib/pattern';
+const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xMinYMin slice" ');
 ---
-<section class="cmp-sec" id="compare" data-cmp>
+<section class="cl-sec" id="compare" data-land>
   <div class="wrap">
-    <h2>How Sayd<br />compares.</h2>
+    <div class="head">
+      <h2>How Sayd<br />compares.</h2>
+      <p class="side">Sayd is the only one that's free with no limit, cleans up your words for free and keeps nothing.</p>
+    </div>
 
-      <div class="offer-wrap" data-offer>
-        <div class="mx-col">
-        <div class="mx" role="table" aria-label="Sayd compared with Wispr Flow, Superwhisper and Apple Dictation">
-          <div class="mx-row mx-head" role="row">
-            <span role="columnheader"></span>
-            {POINTS.map((p) => <span class="mx-h" role="columnheader">{p}</span>)}
-            <span class="mx-h" role="columnheader">A year of the paid plan</span>
-          </div>
-          {MATRIX.map((m) => (
-            <div class:list={['mx-row', { us: m.id === 'sayd' }]} role="row" data-mrow>
-              <span class="mx-name" role="rowheader">{m.name}{m.id === 'sayd' && <em class="stamp" data-stamp>The only one with all three</em>}</span>
-              {m.marks.map(([yes, why], k) => (
-                <span class:list={['mk', yes ? 'yes' : 'no']} role="cell" data-mk={k}>
-                  <i aria-hidden="true">{yes
-                    ? <svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" /></svg>
-                    : <svg viewBox="0 0 20 20"><path d="M6.5 10h7" /></svg>}</i>
-                  <span class="mk-t"><span class="mk-lab">{SHORT[k]}</span><span class="sr">{yes ? 'Yes' : 'No'}</span>{why && <span class="mk-why">{why}</span>}</span>
-                </span>
-              ))}
-              <span class="mx-price" role="cell" data-v={m.yearly}>
-                <span class="mx-track"><i></i></span>
-                <b data-num>{m.yearly ? `$${m.yearly}` : 'Free'}</b>{m.yearly > 0 && <span class="per"> a year</span>}
-              </span>
-            </div>
-          ))}
-        </div>
-        <p class="facts">Facts from each app's own site, checked in <b>{UPDATED}</b>. Full comparisons: <a href="/vs/wispr-flow">Wispr Flow</a>, <a href="/vs/superwhisper">Superwhisper</a> and <a href="/vs/apple-dictation">Apple Dictation</a>.</p>
-        </div>
-
-        <aside class="deal" data-deal>
-          <h3>{OFFER.title}</h3>
-          <ul>
-            {OFFER.free.map((f) => <li data-item><i aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" /></svg></i>{f}</li>)}
+    <div class="duo">
+      <div class="card us">
+        <div class="art" aria-hidden="true" set:html={art}></div>
+        <div class="in">
+          <div class="top"><img src="/brand/sayd-logo-dark.svg" alt="Sayd" width="72" height="28" /><span class="tag">The only one with all three</span></div>
+          <ul class="words neat" aria-label="What Sayd gives you">
+            {LAND.sayd.map((w, i) => <li class="blk" style={`--i:${i}`} data-w>{w}</li>)}
           </ul>
-          <p class="d-pro" data-item>{OFFER.pro}</p>
-          <p class="d-found" data-item><b>{OFFER.founding}</b> <span>{OFFER.anchor}</span></p>
-          <p class="d-guar" data-item><i aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 2.5l6 2.2v4.6c0 3.9-2.6 6.9-6 8.2-3.4-1.3-6-4.3-6-8.2V4.7l6-2.2z" /><path d="M7.4 10l1.9 1.9 3.4-3.6" /></svg></i><span>{OFFER.guarantee}</span></p>
-          <a class="d-btn" href="/download" data-item>Download free</a>
-        </aside>
+          <div class="foot">
+            <div class="price"><b>{price.yearly}</b><span>a year for Pro</span><small>Or {price.founding} once as a founding member. {price.places} places.</small></div>
+            <a class="btn" href="/download">Download free</a>
+          </div>
+        </div>
       </div>
+
+      <div class="card them">
+        <div class="in">
+          <div class="top"><span class="tag plain">Wispr Flow, Superwhisper, Apple Dictation</span></div>
+          <ul class="words pile" aria-label="Where the others stop">
+            {LAND.others.map((o, i) => <li class="blk" style={`--i:${i};--r:${[-5, 4, -3, 6, -7, 3, -2, 7][i % 8]}deg`} data-w>{o.w}<em>{o.app}</em></li>)}
+          </ul>
+          <ul class="prices">
+            {LAND.prices.map((p) => <li><span>{p.name}</span><b>{p.v}</b><small>{p.per}</small></li>)}
+          </ul>
+        </div>
+      </div>
+    </div>
+    <p class="facts">Facts from each app's own site, checked in <b>{UPDATED}</b>. {price.guarantee} on Pro. Full comparisons: <a href="/vs/wispr-flow">Wispr Flow</a>, <a href="/vs/superwhisper">Superwhisper</a> and <a href="/vs/apple-dictation">Apple Dictation</a>.</p>
   </div>
 </section>
 
 <style>
-  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
-  .cmp-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(40px, 4.5vw, 80px) 0; }
-  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0 0 clamp(24px, 3vw, 40px); }
+  .cl-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(32px, 3.5vw, 56px) 0; }
   .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
-  /* The facts line sits under the grid (Yves, 5 Nov 2026). */
-  .facts { margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); max-width: 52ch; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin: 0 0 clamp(24px, 3vw, 36px); }
+  h2 { font: 400 clamp(34px, 4.4vw, 60px)/1 var(--serif); letter-spacing: -0.03em; margin: 0; }
+  .side { margin: 0 0 6px; max-width: 38ch; font-size: 16px; line-height: 1.5; color: var(--muted); }
+
+  .duo { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: clamp(12px, 1.6vw, 20px); }
+  .card { position: relative; overflow: hidden; border-radius: 24px; min-height: 380px; }
+  .in { position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: clamp(20px, 2.4vw, 32px); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .tag { font: 600 12.5px/1 var(--sans); padding: 8px 12px; border-radius: 99px; background: #4ADE80; color: #13301F; }
+  .tag.plain { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+
+  .us { background: #13301F; color: #EEF6F0; }
+  .art { position: absolute; inset: 0; }
+  .art :global(svg) { width: 100%; height: 100%; display: block; }
+  .art::after { content: ''; position: absolute; inset: 0; background: rgba(19, 48, 31, .8); }
+  .them { background: var(--soft); }
+
+  .words { list-style: none; margin: 0; padding: 0; flex: 1; display: flex; flex-wrap: wrap; gap: 10px; }
+  .neat { align-content: center; padding: 18px 0; gap: 9px; }
+  .blk { font: 400 clamp(18px, 1.6vw, 23px)/1.15 var(--serif); letter-spacing: -0.01em; padding: .32em .6em; border-radius: 12px; white-space: nowrap; }
+  .neat .blk { background: #F4F8F5; color: #0B110D; }
+  .pile { align-content: flex-end; justify-content: center; padding: 20px 0 20px; gap: 16px 10px; min-height: 290px; }
+  .pile .blk { font-size: clamp(15px, 1.25vw, 19px); }
+  /* Scattered: the script drops each word at a spread-out spot and lets it settle on the ones below, like a real pile. */
+  .pile.scat { position: relative; display: block; padding: 0; flex: 0 0 auto; margin: 18px 0 20px; min-height: 0; }
+  .pile.scat .blk { position: absolute; left: var(--x); top: var(--y); }
+  .pile .blk { position: relative; background: var(--bg); border: 1px solid var(--line); color: var(--muted); transform: rotate(var(--r)); display: inline-flex; flex-direction: column; }
+  .pile em { order: -1; font: 600 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--muted); opacity: .8; margin-bottom: 5px; }
+
+  .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .price b { font: 400 clamp(40px, 4vw, 54px)/1 var(--serif); letter-spacing: -0.02em; }
+  .price span { font: 500 15px var(--sans); color: #9FB7A7; margin-left: 8px; }
+  .price small { display: block; margin-top: 10px; font-size: 13.5px; color: #9FB7A7; }
+  .btn { display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border-radius: 12px; background: #4ADE80; color: #13301F; font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; }
+
+  .prices { list-style: none; margin: 0; padding: 18px 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .prices span { display: block; font-size: 13px; color: var(--muted); }
+  .prices b { display: block; margin-top: 4px; font: 400 clamp(24px, 2.2vw, 30px)/1.1 var(--serif); }
+  .prices small { font-size: 12px; color: var(--muted); }
+
+  .facts { margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); max-width: 70ch; }
   .facts b { font-weight: 600; color: var(--ink); }
   .facts a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; text-decoration-color: var(--line); }
-  .facts a:hover { text-decoration-color: var(--accent); }
 
-  /* C, round 2. The key points, then the offer */
-  .offer-wrap { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
-  .mx { border-top: 1.5px solid var(--ink); }
-  .mx-row { display: grid; grid-template-columns: minmax(118px, 1.05fr) repeat(3, minmax(0, 1fr)) minmax(96px, .95fr); column-gap: 12px; align-items: center; padding: 14px 10px; border-bottom: 1px solid var(--line); border-radius: 10px; transition: background .5s; }
-  .mx-head { padding-top: 12px; padding-bottom: 10px; align-items: end; border-radius: 0; }
-  .mx-h { font: 600 12px/1.3 var(--sans); color: var(--muted); }
-  .mx-name { position: relative; font: 600 15px/1.2 var(--sans); }
-  .us .mx-name { color: var(--accent-text); }
-  .mx-row.us.lit { background: var(--accent-soft); }
-  .stamp { display: block; margin-top: 6px; font: 600 11px/1.2 var(--sans); font-style: normal; color: var(--accent-text); opacity: 0; transform: translateY(4px); transition: opacity .4s, transform .4s var(--ease); }
-  .lit .stamp { opacity: 1; transform: none; }
-  .mk { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-  .mk i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; transform: scale(.4); opacity: 0; transition: transform .45s var(--ease), opacity .3s; }
-  .mk.on i { transform: none; opacity: 1; }
-  .mk svg { width: 16px; height: 16px; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-  .mk.yes i { background: var(--accent); }
-  .mk.yes svg { stroke: var(--bg); }
-  .mk.no i { border: 1.5px solid var(--line); }
-  .mk.no svg { stroke: var(--muted); }
-  .mk-t { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; min-width: 0; }
-  .mk-lab { display: none; font: 600 12px/1.2 var(--sans); }
-  .mk-why { font-size: 12px; line-height: 1.3; color: var(--muted); opacity: 0; transition: opacity .4s .15s; }
-  .mk.on .mk-why { opacity: 1; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .mx-price { display: flex; flex-direction: column; gap: 6px; }
-  .mx-price b { font: 600 15px/1 var(--sans); font-variant-numeric: tabular-nums; }
-  .per { display: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .us .mx-price b { color: var(--accent-text); }
-  .mx-track { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
-  .mx-track i { display: block; height: 100%; width: 0; background: var(--muted); opacity: .4; border-radius: inherit; transition: width 1s var(--ease); }
-  .us .mx-track i { background: var(--accent); opacity: 1; }
+  /* Motion: Sayd's words drop and land in rows; the others' words fall and tumble into the pile. */
+  [data-land] .blk { opacity: 0; }
+  [data-land].play .neat .blk { animation: cl-drop .5s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--i) * 110ms + 200ms); }
+  [data-land].play .pile .blk { animation: cl-fall .75s cubic-bezier(.45, 0, .55, 1.25) both; animation-delay: calc(var(--i) * 160ms + 1000ms); }
+  [data-land].done .words .blk { opacity: 1; animation: none; }
+  @keyframes cl-drop { from { opacity: 0; transform: translateY(-28px) rotate(-6deg); } to { opacity: 1; transform: none; } }
+  @keyframes cl-fall { 0% { opacity: 0; transform: translateY(-260px) rotate(0deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--r)); } }
 
-  .deal { border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 18px 20px 20px; background: var(--bg); }
-  .deal h3 { text-wrap: balance; margin: 0 0 12px; font: 400 clamp(22px, 2vw, 28px)/1.15 var(--serif); letter-spacing: -0.015em; }
-  .deal ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  .deal li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
-  .deal li i { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
-  .deal li svg { width: 13px; height: 13px; fill: none; stroke: var(--bg); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-  .d-pro { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--muted); }
-  .d-found { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; line-height: 1.5; }
-  .d-found b { color: var(--accent-text); font-weight: 600; }
-  .d-found span { color: var(--muted); }
-  .d-guar { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; font-size: 14px; line-height: 1.45; font-weight: 600; }
-  .d-guar i { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
-  .d-guar svg { width: 24px; height: 24px; fill: none; stroke: var(--accent-text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .d-btn { display: flex; align-items: center; justify-content: center; height: 48px; margin-top: 12px; border-radius: 12px; background: var(--accent); color: #fff; font: 600 16px/1 var(--sans); text-decoration: none; }
-  [data-theme='dark'] .d-btn { color: #06120B; }
-  .deal [data-item] { opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .4s var(--ease); }
-  .deal [data-item].on { opacity: 1; transform: none; }
-
+  @media (max-height: 820px) and (min-width: 901px) {
+    .head { margin-bottom: 18px; }
+    h2 { font-size: clamp(34px, 3.6vw, 50px); }
+    .card { min-height: 0; }
+    .neat { padding: 12px 0; gap: 7px; }
+    .blk { font-size: clamp(17px, 1.45vw, 21px); }
+    .pile .blk { font-size: clamp(14px, 1.15vw, 17px); }
+    .price b { font-size: clamp(36px, 3.4vw, 46px); }
+  }
   @media (max-width: 900px) {
-    .offer-wrap { grid-template-columns: 1fr; }
-    .deal { max-width: 560px; }
+    .head { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .duo { grid-template-columns: 1fr; }
+    .card { min-height: 0; }
   }
-  @media (max-width: 700px) {
-    .cmp-sec { padding: 40px 0 48px; }
-    .mx-head { display: none; }
-    .mx-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; padding: 14px 10px; align-items: start; }
-    .mx-name { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .stamp { margin-top: 0; }
-    .mk { flex-direction: column; gap: 6px; }
-    .mk-t { padding-top: 0; }
-    .mk-lab { display: block; }
-    .mx-price { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
-    .mx-track { flex: 1; }
-    .mx-price b { min-width: 56px; text-align: right; }
-    .per { display: inline; margin-left: -6px; }
-    .deal { padding: 18px 16px; }
+  @media (max-width: 480px) {
+    .blk { font-size: 19px; }
+    .prices { grid-template-columns: 1fr; gap: 0; }
+    .prices li { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .prices li:last-child { border-bottom: 0; }
+    .prices span { flex: 1; }
+    .prices b { margin: 0; font-size: 22px; }
+    .foot .btn { width: 100%; justify-content: center; }
   }
+  @media (prefers-reduced-motion: reduce) { [data-land] .blk { opacity: 1; animation: none !important; } }
 </style>
 
 <script>
-  import { timeline, reduced } from '../motion/typeset';
+  // Scatter the others' words: each tries a few spread-out spots and settles on whatever is below it (seeded,
+  // so the pile looks the same every visit). If they don't fit, the pile grows taller, so nothing is ever cut.
+  const rnd = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  document.querySelectorAll<HTMLElement>('[data-land] .pile').forEach((pile) => {
+    const chips = [...pile.querySelectorAll<HTMLElement>('.blk')];
+    const lay = () => {
+      pile.classList.remove('scat'); pile.style.height = '';
+      const avail = pile.offsetHeight;
+      const sizes = chips.map((c) => ({ w: c.offsetWidth, h: c.offsetHeight }));
+      pile.classList.add('scat');
+      // Spread the words over the whole card: a loose grid, each word nudged to a random spot inside its cell.
+      const W = pile.clientWidth - 16, maxW = Math.max(...sizes.map((z) => z.w)), maxH = Math.max(...sizes.map((z) => z.h));
+      const cols = Math.max(1, Math.min(3, Math.floor((W + 12) / (maxW + 12))));
+      const rows = Math.ceil(sizes.length / cols);
+      const H = Math.max(avail, rows * (maxH + 14));
+      const rh = H / rows, cw = W / cols, r = rnd(7);
+      pile.style.height = `${H}px`;
+      sizes.forEach((z, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        const x = col * cw + r() * Math.max(0, cw - z.w), y = row * rh + r() * Math.max(0, rh - z.h - 6) + 3;
+        chips[i].style.setProperty('--x', `${x + 8}px`); chips[i].style.setProperty('--y', `${y}px`);
+      });
+    };
+    document.fonts?.ready.then(lay); lay();
+    let w = pile.clientWidth;
+    new ResizeObserver(() => { if (Math.abs(pile.clientWidth - w) > 2) { w = pile.clientWidth; lay(); } }).observe(pile);
+  });
 
-  const watch = (el: Element, on: () => void, off: () => void) => new IntersectionObserver(([e]) => (e.isIntersecting ? on() : off()), { threshold: .4 }).observe(el);
-
-  document.querySelectorAll<HTMLElement>('[data-cmp]').forEach((root) => {
-    const T = timeline();
-    let manual = false, running = false;
-    const stop = () => { if (!manual) { T.clear(); running = false; } };
-      const rows = [...root.querySelectorAll<HTMLElement>('[data-mrow]')];
-      const items = [...root.querySelectorAll<HTMLElement>('.deal [data-item]')];
-      const sayd = rows[0];
-      const grow = (r: HTMLElement, on: boolean) => {
-        const pr = r.querySelector<HTMLElement>('.mx-price')!;
-        const v = +pr.dataset.v!, num = pr.querySelector<HTMLElement>('[data-num]')!;
-        pr.querySelector<HTMLElement>('.mx-track i')!.style.width = on ? `${Math.max(v ? 3 : 0, (v / 144) * 100)}%` : '0';
-        if (!v) return;
-        if (!on) { num.textContent = '$0'; return; }
-        const t0 = performance.now();
-        const step = (now: number) => { const p = Math.min(1, (now - t0) / 1000), e = 1 - Math.pow(1 - p, 3); num.textContent = p < 1 ? `$${Math.round(v * e)}` : `$${Number.isInteger(v) ? v : v.toFixed(2)}`; if (p < 1) requestAnimationFrame(step); };
-        requestAnimationFrame(step);
-      };
-      const reset = () => { root.querySelectorAll('.mk').forEach((m) => m.classList.remove('on')); sayd.classList.remove('lit'); rows.forEach((r) => grow(r, false)); items.forEach((i) => i.classList.remove('on')); };
-      const all = () => { root.querySelectorAll('.mk').forEach((m) => m.classList.add('on')); sayd.classList.add('lit'); rows.forEach((r) => grow(r, true)); items.forEach((i) => i.classList.add('on')); };
-      const loop = () => {
-        if (manual) return;
-        running = true; T.clear(); reset();
-        // One point at a time, down the column, Sayd first.
-        let t = 400;
-        for (let k = 0; k < 3; k++) {
-          rows.forEach((r, j) => T.later(t + j * 160, () => r.querySelector(`[data-mk="${k}"]`)!.classList.add('on')));
-          t += 4 * 160 + 500;
-        }
-        T.later(t, () => sayd.classList.add('lit'));
-        rows.forEach((r, j) => T.later(t + 500 + j * 200, () => grow(r, true)));
-        t += 1700;
-        items.forEach((it, j) => T.later(t + j * 260, () => it.classList.add('on')));
-        t += items.length * 260 + 9000;
-        T.later(t, loop);
-      };
-      root.querySelector('[data-offer]')!.addEventListener('click', () => { manual = true; T.clear(); all(); });
-      if (reduced()) all();
-      else { reset(); watch(root.querySelector('[data-offer]')!, () => { if (!running) loop(); }, stop); }
+  // Plays once each time the cards come half into view; a click shows the finished state.
+  document.querySelectorAll<HTMLElement>('[data-land]').forEach((root) => {
+    const duo = root.querySelector('.duo')!;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { root.classList.add('done'); return; }
+    duo.addEventListener('click', () => { root.classList.remove('play'); root.classList.add('done'); });
+    new IntersectionObserver(([e]) => {
+      if (root.classList.contains('done')) return;
+      if (e.isIntersecting) { root.classList.remove('play'); void root.offsetWidth; root.classList.add('play'); }
+      else root.classList.remove('play');
+    }, { threshold: .4 }).observe(duo);
   });
 </script>
