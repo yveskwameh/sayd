@@ -585,7 +585,7 @@ internal static class Overlays
 
     // MARK: Gifts (2c78ddb on the Mac, Yves 9 Nov 2026)
 
-    /// Plan and account, "Have a gift code?": type the code from the gift email and Pro starts (GiftCodeDialog).
+    /// Plan and account, "Have a code?": a gift code or a free Pro code from Sayd, and Pro starts (GiftCodeDialog).
     public static void GiftCode(Panel host)
     {
         var theme = (FrameworkElement)host;
@@ -597,14 +597,14 @@ internal static class Overlays
 
         var icon = new Border { Width = 60, Height = 60, CornerRadius = new CornerRadius(30), Background = Br("AccentSoft"), HorizontalAlignment = HorizontalAlignment.Center,
                                 Child = Ui.Icon("hi-gift", 26, Br("AccentText")) };
-        var title = Ui.Text("Open a gift", 28, "serif", Br("Ink"));
+        var title = Ui.Text("Enter a code", 28, "serif", Br("Ink"));
         title.CharacterSpacing = Ui.Tracking(-0.5, 28); title.HorizontalAlignment = HorizontalAlignment.Center;
-        var lead = Ui.Text("Type the code from your gift email. It looks like GIFT-7KQ4-M2XP.", 13, "regular", Br("Muted"), wrap: true);
+        var lead = Ui.Text("Type the code from your gift email, or a code someone gave you. Pro starts straight away.", 13, "regular", Br("Muted"), wrap: true);
         lead.TextAlignment = TextAlignment.Center; lead.HorizontalAlignment = HorizontalAlignment.Center;
 
         var field = new TextBox
         {
-            Style = Ui.Style("SaydField"), PlaceholderText = "GIFT-XXXX-XXXX", MaxLength = 19, Height = 46,
+            Style = Ui.Style("SaydField"), PlaceholderText = "Your code", MaxLength = 40, Height = 46,
             FontFamily = Ui.Font("GeistSemiBold"), FontSize = 17, CharacterSpacing = Ui.Tracking(1.5, 17), TextAlignment = TextAlignment.Center,
             CharacterCasing = CharacterCasing.Upper, HorizontalAlignment = HorizontalAlignment.Stretch,
         };
@@ -614,7 +614,7 @@ internal static class Overlays
 
         var cancel = new Button { Style = Ui.Style("SecondaryButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
         cancel.Click += (_, _) => close();
-        var openLabel = Ui.Row(7, Ui.Icon("hi-gift", 15, Br("OnAccent")), Ui.Text("Open gift", 13.5, "semibold", Br("OnAccent")));
+        var openLabel = Ui.Row(7, Ui.Icon("hi-gift", 15, Br("OnAccent")), Ui.Text("Use code", 13.5, "semibold", Br("OnAccent")));
         openLabel.HorizontalAlignment = HorizontalAlignment.Center;
         var open = new Button { Style = Ui.Style("PrimaryButton"), Content = openLabel, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = false };
         Motion.SetLift(open, true);
@@ -623,7 +623,7 @@ internal static class Overlays
         Grid.SetColumn(open, 1);
         buttons.Children.Add(cancel); buttons.Children.Add(open);
 
-        bool ready() => field.Text.Trim().Length >= 8;
+        bool ready() => field.Text.Trim().Length >= 3;
         field.TextChanged += (_, _) => { problem.Visibility = Visibility.Collapsed; open.IsEnabled = ready() && !opening; };
         async void go()
         {
@@ -646,7 +646,7 @@ internal static class Overlays
             cancel.IsEnabled = true; open.IsEnabled = ready();
             openLabel.Children.Clear();
             openLabel.Children.Add(Ui.Icon("hi-gift", 15, Br("OnAccent")));
-            openLabel.Children.Add(Ui.Text("Open gift", 13.5, "semibold", Br("OnAccent")));
+            openLabel.Children.Add(Ui.Text("Use code", 13.5, "semibold", Br("OnAccent")));
         }
         open.Click += (_, _) => go();
         field.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; go(); } };

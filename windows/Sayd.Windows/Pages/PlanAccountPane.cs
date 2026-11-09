@@ -75,7 +75,7 @@ internal sealed class PlanAccountPane : UserControl
                 Secondary("Give", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(Account.GiftPage))), divider: Account.SignedIn),
         };
         if (Account.SignedIn)
-            gifts.Add(Row(this, "hi-key", "Have a gift code?", "Open a gift someone gave you. Pro starts straight away",
+            gifts.Add(Row(this, "hi-key", "Have a code?", "A gift, or a free Pro code someone gave you. Pro starts straight away",
                 Secondary("Enter code", () => Overlays.GiftCode(overlay)), divider: false));
         col.Children.Add(Group(this, null, gifts.ToArray()));
 

@@ -151,7 +151,7 @@ internal static class Account
     public static async Task<GiftOpened> OpenGift(string code)
     {
         code = code.Trim();
-        if (code.Length == 0) throw new SaydApi.ApiError("empty", "Type the code from your gift email.");
+        if (code.Length == 0) throw new SaydApi.ApiError("empty", "Type your code.");
         giftOpenedAt = DateTime.Now;
         lastRefresh = DateTime.Now;
         var r = await SaydApi.Post("/v1/gift/redeem", new { code });
