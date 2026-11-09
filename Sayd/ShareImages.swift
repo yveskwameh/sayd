@@ -297,113 +297,37 @@ private struct Seeded {
     mutating func next() -> Double { s = s &* 1664525 &+ 1013904223; return Double(s) / 4294967296 }
 }
 
-/// Spoken rings: three quarter rings from two corners of each tile, every ring a line of words, a few lit green.
-private func drawSpokenRings(_ ctx: GraphicsContext, _ size: CGSize, seed: UInt32 = 11) {
-    let s: CGFloat = 168, sw: CGFloat = 9, period = 8
-    var r0 = Seeded(s: seed)
-    let flips = (0..<(period * period)).map { _ in r0.next() < 0.5 }
-    var r = Seeded(s: seed &* 7 &+ 1)
-    var cache: [String: [(CGFloat, CGFloat, Bool)]] = [:]
-    func lay(_ L: CGFloat) -> [(CGFloat, CGFloat)] {
-        let gap = sw * 1.5
-        var lens: [CGFloat] = [], t: CGFloat = 0
-        while lens.count < 40 {
-            let wl = sw * (1.4 + CGFloat(Int(r.next() * 4)) * 1.3)
-            if t + wl + gap > L && !lens.isEmpty { break }
-            lens.append(wl); t += wl + gap
-        }
-        let k = L / t
-        var p = gap * k / 2
-        return lens.map { wl in defer { p += (wl + gap) * k }; return (p, p + wl * k) }
-    }
-    var word = Path(), lit = Path()
-    var j = 0, ty: CGFloat = 0
-    while ty < size.height {
-        var i = 0, tx: CGFloat = 0
-        while tx < size.width {
-            let pi = i % period, pj = j % period
-            let corners: [(CGFloat, CGFloat, Double)] = flips[pj * period + pi]
-                ? [(tx, ty, 0), (tx + s, ty + s, 180)] : [(tx + s, ty, 90), (tx, ty + s, 270)]
-            for (ci, c) in corners.enumerated() {
-                for (ki, k) in [0.34, 0.5, 0.66].enumerated() {
-                    let rad = s * k, L = .pi / 2 * rad, key = "\(pi),\(pj),\(ci),\(ki)"
-                    if cache[key] == nil { cache[key] = lay(L).map { ($0.0, $0.1, r.next() < 0.07) } }
-                    let a0 = c.2 * .pi / 180
-                    for (p1, p2, on) in cache[key]! {
-                        let a1 = a0 + Double(p1 / rad + sw / 2 / rad), a2 = max(a1, a0 + Double(p2 / rad - sw / 2 / rad))
-                        var seg = Path()
-                        seg.addArc(center: CGPoint(x: c.0, y: c.1), radius: rad, startAngle: .radians(a1), endAngle: .radians(a2), clockwise: false)
-                        if on { lit.addPath(seg) } else { word.addPath(seg) }
-                    }
-                }
-            }
-            tx += s; i += 1
-        }
-        ty += s; j += 1
-    }
-    let style = StrokeStyle(lineWidth: sw, lineCap: .round)
-    ctx.stroke(word, with: .color(Color(0xEEF6F0, 0.12)), style: style)
-    ctx.stroke(lit, with: .color(SC.green), style: style)
-}
-
-/// Rings: the sound rings, cut into tiles and turned so they flow.
-private func drawRings(_ ctx: GraphicsContext, _ size: CGSize, seed: UInt32 = 11) {
-    let s: CGFloat = 110
-    var r = Seeded(s: seed)
-    var y: CGFloat = 0
-    while y < size.height {
-        var x: CGFloat = 0
-        while x < size.width {
-            let flip = r.next() < 0.5
-            let corners = flip ? [CGPoint(x: x, y: y), CGPoint(x: x + s, y: y + s)] : [CGPoint(x: x + s, y: y), CGPoint(x: x, y: y + s)]
-            var tile = ctx
-            tile.clip(to: Path(CGRect(x: x, y: y, width: s, height: s)))
-            var path = Path()
-            for c in corners { for k in [0.25, 0.5, 0.75] { path.addEllipse(in: CGRect(x: c.x - s * k, y: c.y - s * k, width: s * k * 2, height: s * k * 2)) } }
-            tile.stroke(path, with: .color(Color(0x4ADE80, 0.2)), lineWidth: 2)
-            x += s
-        }
-        y += s
-    }
-}
-
-/// Said: rows of word blocks; a few lit, the dashed ones are the ums Sayd takes out.
-private func drawSaid(_ ctx: GraphicsContext, _ size: CGSize, seed: UInt32 = 3) {
-    let row: CGFloat = 54, bh = row * 0.5
-    var r = Seeded(s: seed)
-    var quiet = Path(), lit = Path(), dashed = Path()
-    var y = row * 0.25
-    while y < size.height {
-        var x = -CGFloat(r.next()) * 80
-        while x < size.width {
-            let bw = 40 + CGFloat(Int(r.next() * 5)) * 28
-            let roll = r.next()
-            let rect = CGRect(x: x, y: y, width: bw, height: bh)
-            if roll < 0.07 { lit.addRoundedRect(in: rect, cornerSize: CGSize(width: bh / 2, height: bh / 2)) }
-            else if roll < 0.17 { dashed.addRoundedRect(in: rect.insetBy(dx: 1, dy: 1), cornerSize: CGSize(width: bh / 2 - 1, height: bh / 2 - 1)) }
-            else { quiet.addRoundedRect(in: rect, cornerSize: CGSize(width: bh / 2, height: bh / 2)) }
-            x += bw + 12
-        }
-        y += row
-    }
-    ctx.fill(quiet, with: .color(Color(0xEEF6F0, 0.08)))
-    ctx.fill(lit, with: .color(SC.green))
-    ctx.stroke(dashed, with: .color(Color(0x4ADE80, 0.35)), style: StrokeStyle(lineWidth: 2, dash: [6, 6]))
-}
-
+/// The pattern backgrounds are fixed images (Yves, 9 Nov 2026), made once from the brand pattern code
+/// (web/src/lib/pattern.ts) and kept in Assets.xcassets and Branding/patterns, so every image uses exactly
+/// the same pattern and nothing is drawn on the fly. 1200 x 1920, big enough for every size; each image
+/// shows the top-left part it needs.
 struct SharePattern: View {
     let background: ShareBackground
-    var seed: UInt32 = 11
+    /// Small swatches show the whole pattern scaled down.
+    var thumbnail = false
+
+    private var asset: String? {
+        switch background {
+        case .spoken: return "SharePatternSpoken"
+        case .rings: return "SharePatternRings"
+        case .said: return "SharePatternSaid"
+        case .evergreen: return nil
+        }
+    }
+
     var body: some View {
-        Canvas { ctx, size in
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(background == .rings ? Color(0x0E1C14) : SC.evergreen))
-            switch background {
-            case .spoken: drawSpokenRings(ctx, size, seed: seed)
-            case .rings: drawRings(ctx, size)
-            case .said: drawSaid(ctx, size)
-            case .evergreen: break
+        ZStack(alignment: .topLeading) {
+            background == .rings ? Color(0x0E1C14) : SC.evergreen
+            if let asset {
+                if thumbnail {
+                    Image(asset).resizable().interpolation(.high).scaledToFill()
+                } else {
+                    Image(asset).fixedSize()
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
     }
 }
 
@@ -673,8 +597,7 @@ private struct SaydCard: View {
         .padding(.horizontal, m.pad)
         .padding(.bottom, m.pad * 0.6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: m.radius).fill(SC.paper))
-        .shadow(color: .black.opacity(0.4), radius: 40, y: 24)
+        .background(RoundedRectangle(cornerRadius: m.radius).fill(SC.paper).shadow(color: .black.opacity(0.4), radius: 40, y: 24))
     }
 
     @ViewBuilder
@@ -841,8 +764,7 @@ private struct ReceiptDesign: View {
         .foregroundStyle(SC.ink)
         .padding(56 * s)
         .frame(width: w)
-        .background(Rectangle().fill(.white))
-        .shadow(color: SC.evergreen.opacity(0.35), radius: 30, y: 24)
+        .background(Rectangle().fill(.white).shadow(color: SC.evergreen.opacity(0.35), radius: 30, y: 24))
         .rotationEffect(.degrees(wide ? -1 : -1.5))
         ZStack { Color(0xDDF3E5); paper.scaleEffect(wide ? 0.62 : 1) }
     }
@@ -942,6 +864,7 @@ struct ShareStudio: View {
             .background(RoundedRectangle(cornerRadius: 26).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.line))
             .clipShape(RoundedRectangle(cornerRadius: 26))
+            .compositingGroup()
             .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.94)
             .opacity(shown ? 1 : 0)
@@ -976,6 +899,7 @@ struct ShareStudio: View {
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: px.width * scale, height: px.height * scale, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .compositingGroup()
                 .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .animation(.spring(duration: 0.35, bounce: 0.15), value: spec)
@@ -1003,7 +927,7 @@ struct ShareStudio: View {
                     HStack(spacing: 10) {
                         ForEach(ShareBackground.allCases) { bg in
                             Button { background = bg } label: {
-                                SharePattern(background: bg)
+                                SharePattern(background: bg, thumbnail: true)
                                     .frame(width: 44, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(background == bg ? Palette.accent : Palette.line, lineWidth: background == bg ? 2.5 : 1))
