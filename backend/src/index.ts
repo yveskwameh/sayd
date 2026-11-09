@@ -1,6 +1,7 @@
 import { adminInviteEmail, openPage, sendEmail } from "./emails";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import type { Env, User, Variables } from "./env";
@@ -21,6 +22,7 @@ import { CodeError, createCode, endCode, listCodes, type NewCode } from "./codes
 import { eraseDeleted, selfReason } from "./deleted";
 import { dollars } from "./util";
 import { FoundingError, foundingPlaces, setFoundingPlaces } from "./founding";
+import { buyerView, giftById, giftByCode, handleGiftOrder, listGifts, openGift, receiverView, sendDueGifts, startGiftCheckout, tidyGifts } from "./gifts";
 
 // Sayd's backend. The Mac app signs in here, asks for its plan and weekly cloud words,
 // and sends dictations to the AI through the Worker, which holds every key.
@@ -146,6 +148,42 @@ async function account(env: Env, user: User) {
     suspended: !!user.suspended_at,
   };
 }
+
+// MARK: Gift passes (Yves, 9 Nov 2026): bought on getsayd.xyz/gift without an account, opened in Sayd.
+
+// The website calls these from the visitor's browser.
+app.use("/v1/gift/*", async (c, next) => {
+  const site = c.env.SITE_URL || "https://getsayd.xyz";
+  return cors({ origin: (o) => (o === site || o === "https://www.getsayd.xyz" || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o) ? o : null), allowMethods: ["GET", "POST"], maxAge: 600 })(c, next);
+});
+
+/** Starts a gift: { months, how: "email" | "me", toName, toEmail, fromName, message, sendOn, tzOffset }. Returns { url } (Polar's checkout). */
+app.post("/v1/gift/checkout", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  return c.json(await startGiftCheckout(c.env, body));
+});
+
+/** For the thank-you page after paying: the gift's state, and its code once paid. */
+app.get("/v1/gift/status/:id", async (c) => {
+  const g = await giftById(c.env, c.req.param("id"));
+  return g ? c.json(buyerView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift." }, 404);
+});
+
+/** For the page the gift email opens: who it's from, the message and whether it can still be opened. */
+app.get("/v1/gift/open/:code", async (c) => {
+  const g = await giftByCode(c.env, c.req.param("code"));
+  return g ? c.json(receiverView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift code." }, 404);
+});
+
+/** Opens a gift for the signed-in person (the Sayd app). Returns { opened: { months, endsAt, fromName, extended }, account }. */
+app.post("/v1/gift/redeem", requireUser, async (c) => {
+  const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
+  const user = c.get("user");
+  const opened = await openGift(c.env, user, code);
+  c.executionCtx.waitUntil(notePlanEvent(c.env, "pass", 0));
+  const fresh = await loadUser(c.env, user.id);
+  return c.json({ opened, account: await account(c.env, fresh ?? user) });
+});
 
 // MARK: Billing (Polar)
 
@@ -303,10 +341,20 @@ app.post("/v1/polar/webhook", async (c) => {
   }
   const event = JSON.parse(raw) as PolarEvent;
   let userId: string | null, before: User | null, outcome: string;
+  // A gift is never given to the buyer: it waits for the receiver to open it (gifts.ts).
+  const giftId = (event.data.metadata as Record<string, unknown> | null | undefined)?.gift_id;
   try {
-    userId = await userIdFor(c.env, event);
-    before = userId ? await loadUser(c.env, userId) : null;
-    outcome = await handlePolar(c.env, event, before ? userId : null);
+    if (giftId && event.type.startsWith("order.")) {
+      const g = await giftById(c.env, String(giftId));
+      userId = event.type === "order.refunded" && g?.status === "opened" ? g.opened_by : null;
+      before = userId ? await loadUser(c.env, userId) : null;
+      outcome = await handleGiftOrder(c.env, event.type, event.data as Parameters<typeof handleGiftOrder>[2]);
+      if (outcome === "gift") c.executionCtx.waitUntil(notePlanEvent(c.env, "gift", typeof event.data.net_amount === "number" ? event.data.net_amount : 0));
+    } else {
+      userId = await userIdFor(c.env, event);
+      before = userId ? await loadUser(c.env, userId) : null;
+      outcome = await handlePolar(c.env, event, before ? userId : null);
+    }
   } catch (e) {
     // Polar retries, but someone may have paid and not got Pro yet.
     c.executionCtx.waitUntil(
@@ -466,7 +514,10 @@ export default {
     ctx.waitUntil(runChecks(env));
     // Pro passes that ran out end within 15 minutes of their end time.
     ctx.waitUntil(endExpiredPasses(env));
+    // Gifts dated for today go out (9am the buyer's time, within 15 minutes).
+    ctx.waitUntil(sendDueGifts(env));
     if (event.cron !== DAILY_CRON) return;
+    ctx.waitUntil(tidyGifts(env));
     ctx.waitUntil(endExpiredComps(env));
     // Accounts deleted more than 30 days ago are erased, leaving an anonymous record.
     ctx.waitUntil(eraseDeleted(env));

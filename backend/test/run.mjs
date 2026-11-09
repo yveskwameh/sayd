@@ -533,5 +533,105 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   sql(`DELETE FROM app_events_daily WHERE app_version = 'test 9'`);
 }
 
+// Gift passes: bought without an account, opened in Sayd by the receiver, never given to the buyer.
+{
+  const DAY = 86400;
+  const t0 = Math.floor(Date.now() / 1000);
+  const PASS12 = "6515bada-9a6b-47f7-b43c-321e34904785";
+  const signUp = async (e) => {
+    const s = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    const v = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: s.json.devCode } });
+    return { token: v.json.token, id: v.json.user.id };
+  };
+  const stamp = Date.now();
+  const ada = await signUp(`gift.ada+${stamp}@example.com`);
+  const buyerEmail = `gift.buyer+${stamp}@example.com`;
+  const buyer = await signUp(buyerEmail); // the buyer has a Sayd account too: the gift must not land on it
+  const me = async (tk) => (await call("GET", "/v1/me", { token: tk })).json?.plan;
+  sql(`DELETE FROM gifts WHERE id LIKE 'gtest%'`);
+  sql(`DELETE FROM pass_orders WHERE order_id LIKE 'ord_g%'`);
+  const make = (id, code, months, delivery, sendAt) =>
+    sql(`INSERT INTO gifts (id, code, months, delivery, to_name, to_email, from_name, message, send_at, status, created_at) VALUES ('${id}', '${code}', ${months}, '${delivery}', 'Ada', ${delivery === "email" ? `'ada@example.com'` : "NULL"}, 'Tunde', 'Talk instead of type.', ${sendAt ?? "NULL"}, 'pending', ${t0})`);
+  const pay = (id, order, product, extra = {}) => polarSend({ type: "order.paid", data: { id: order, status: "paid", product_id: product, net_amount: 1800, metadata: { gift_id: id, kind: "gift" }, customer: { email: buyerEmail, external_id: null }, ...extra } });
+  const gift = (id) => sqlRows(`SELECT * FROM gifts WHERE id = '${id}'`)[0];
+
+  // Starting a gift checks what it needs before going to Polar.
+  const start = (b) => call("POST", "/v1/gift/checkout", { body: { months: 3, how: "email", toName: "Ada", toEmail: "ada@example.com", fromName: "Tunde", ...b } });
+  check("gift: 3 or 12 months only", (await start({ months: 6 })).status === 400);
+  check("gift: emailing them needs their email", (await start({ toEmail: "nope" })).json?.error === "bad_email");
+  check("gift: needs the buyer's name", (await start({ fromName: " " })).json?.error === "bad_name");
+  check("gift: a day in the past is refused", (await start({ sendOn: "2020-01-01" })).json?.error === "bad_date");
+  check("gift: a day more than a year ahead is refused", (await start({ sendOn: "2099-01-01" })).json?.error === "bad_date");
+  check("gift: a day that doesn't exist is refused", (await start({ sendOn: "2027-02-30" })).json?.error === "bad_date");
+  check("gift: a good gift waits for Polar (opens soon without a token)", (await start({})).status === 503);
+  check("gift: the website may call it (CORS)", (await fetch(`${BASE}/v1/gift/open/GIFT-AAAA-AAAA`, { headers: { origin: "http://localhost:4321" } })).headers.get("access-control-allow-origin") === "http://localhost:4321");
+
+  // Emailed right after paying.
+  make("gtestgift1", "GIFT-AAAA-BBBB", 3, "email", null);
+  const p1 = await pay("gtestgift1", "ord_g1", PASS3);
+  check("gift: paid and emailed to them straight away", p1.json?.outcome === "gift" && gift("gtestgift1")?.status === "sent" && gift("gtestgift1")?.buyer_email === buyerEmail, JSON.stringify([p1.json, gift("gtestgift1")]));
+  check("gift: the buyer doesn't get Pro", (await me(buyer.token))?.plan === "free" && sqlRows(`SELECT COUNT(*) AS n FROM pass_orders WHERE order_id = 'ord_g1'`)[0]?.n === 0);
+  check("gift: the same payment twice changes nothing", (await pay("gtestgift1", "ord_g1", PASS3)).json?.outcome?.startsWith("ignored"));
+  const st = await call("GET", "/v1/gift/status/gtestgift1");
+  check("gift: the thank-you page sees it was sent, with the code", st.json?.status === "sent" && st.json?.code === "GIFT-AAAA-BBBB" && st.json?.toName === "Ada", JSON.stringify(st.json));
+  const view = await call("GET", "/v1/gift/open/gift-aaaa-bbbb");
+  check("gift: the gift page shows who it's from and the message", view.json?.state === "ready" && view.json?.fromName === "Tunde" && view.json?.message === "Talk instead of type." && view.json?.months === 3, JSON.stringify(view.json));
+  check("gift: an unknown code is not found", (await call("GET", "/v1/gift/open/GIFT-ZZZZ-ZZZZ")).status === 404);
+
+  // Opening it in Sayd.
+  const o1 = await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "aaaabbbb" } });
+  const a1 = await me(ada.token);
+  check("gift: opening it starts a 3-month pass (any case, no dashes)", o1.status === 200 && o1.json?.opened?.months === 3 && o1.json?.opened?.fromName === "Tunde" && a1?.plan === "pro" && a1?.billing === "pass" && a1.endsAt - t0 > 88 * DAY && a1.endsAt - t0 < 93 * DAY, JSON.stringify([o1.json, a1]));
+  check("gift: the reply carries the new account", o1.json?.account?.plan?.billing === "pass");
+  check("gift: it can't be opened twice", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
+  check("gift: the gift page says it's been opened, without the message", (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.state === "opened" && (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.message === null);
+  check("gift: someone else can't open it either", (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
+  check("gift: a code that can't be one is refused", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "hello" } })).json?.error === "bad_code");
+  check("gift: opening needs sign-in", (await call("POST", "/v1/gift/redeem", { body: { code: "GIFT-AAAA-BBBB" } })).status === 401);
+
+  // Given by the buyer: ready as soon as it's paid. A second gift adds its months on.
+  make("gtestgift2", "GIFT-CCCC-DDDD", 12, "me", null);
+  const p2 = await pay("gtestgift2", "ord_g2", PASS12, { net_amount: 5400 });
+  check("gift: handed over by the buyer, ready straight away", p2.json?.outcome === "gift" && gift("gtestgift2")?.status === "sent", JSON.stringify(gift("gtestgift2")));
+  const o2 = await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "GIFT-CCCC-DDDD" } });
+  const a2 = await me(ada.token);
+  check("gift: a second gift adds 12 months after the first", o2.json?.opened?.extended === true && a2.endsAt - a1.endsAt > 360 * DAY && a2.endsAt - a1.endsAt < 370 * DAY, JSON.stringify([o2.json, a1.endsAt, a2.endsAt]));
+
+  // On a date: waits, then goes out with the 15-minute job.
+  make("gtestgift3", "GIFT-EEEE-FFFF", 3, "email", t0 + 5 * DAY);
+  await pay("gtestgift3", "ord_g3", PASS3);
+  check("gift: a dated gift waits after paying", gift("gtestgift3")?.status === "paid", JSON.stringify(gift("gtestgift3")));
+  sql(`UPDATE gifts SET send_at = ${t0 - 60} WHERE id = 'gtestgift3'`);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  await new Promise((r) => setTimeout(r, 400));
+  check("gift: its day comes and it goes out", gift("gtestgift3")?.status === "sent" && gift("gtestgift3")?.sent_at > 0, JSON.stringify(gift("gtestgift3")));
+
+  // Who can't open one, and the code still works afterwards.
+  sql(`UPDATE users SET plan = 'founder' WHERE id = '${buyer.id}'`);
+  const f = await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-EEEE-FFFF" } });
+  check("gift: a founding member is told Pro is already theirs, and the code still works", f.json?.error === "already_pro" && gift("gtestgift3")?.status === "sent", JSON.stringify(f.json));
+  sql(`UPDATE users SET plan = 'pro', billing = 'monthly', subscription_id = 'sub_g' WHERE id = '${buyer.id}'`);
+  check("gift: someone on a Pro plan is told to wait or pass it on", (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-EEEE-FFFF" } })).json?.error === "already_pro");
+  sql(`UPDATE users SET plan = 'free', billing = NULL, subscription_id = NULL WHERE id = '${buyer.id}'`);
+
+  // Unpaid and refunded gifts.
+  make("gtestgift4", "GIFT-GGGG-HHHH", 3, "me", null);
+  check("gift: an unpaid gift can't be opened", (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-GGGG-HHHH" } })).json?.error === "no_gift");
+  const r3 = await polarSend({ type: "order.refunded", data: { id: "ord_g3", status: "refunded", product_id: PASS3, metadata: { gift_id: "gtestgift3" }, customer: { email: buyerEmail } } });
+  check("gift: refunding an unopened gift stops its code", r3.json?.outcome === "gift_refunded" && (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-EEEE-FFFF" } })).json?.error === "gift_refunded", JSON.stringify(r3.json));
+  const r2 = await polarSend({ type: "order.refunded", data: { id: "ord_g2", status: "refunded", product_id: PASS12, metadata: { gift_id: "gtestgift2" }, customer: { email: buyerEmail } } });
+  check("gift: refunding an opened gift takes its months back from the receiver", r2.json?.outcome === "pass_shortened" && (await me(ada.token))?.endsAt === a1.endsAt, JSON.stringify([r2.json, (await me(ada.token))?.endsAt, a1.endsAt]));
+  check("gift: a partial refund changes nothing", (await polarSend({ type: "order.refunded", data: { id: "ord_g1", status: "partially_refunded", product_id: PASS3, metadata: { gift_id: "gtestgift1" } } })).json?.outcome?.startsWith("ignored"));
+
+  // Privacy: their email and the message go 30 days after opening; unpaid checkouts go after 3 days.
+  sql(`UPDATE gifts SET opened_at = ${t0 - 31 * DAY} WHERE id = 'gtestgift1'`);
+  sql(`UPDATE gifts SET created_at = ${t0 - 4 * DAY} WHERE id = 'gtestgift4'`);
+  await fetch(`${BASE}/__scheduled?cron=17+3+*+*+*`);
+  await new Promise((r) => setTimeout(r, 600));
+  check("gift: their email and the message are cleared 30 days after it's opened", gift("gtestgift1")?.to_email === null && gift("gtestgift1")?.message === null && gift("gtestgift1")?.code === "GIFT-AAAA-BBBB", JSON.stringify(gift("gtestgift1")));
+  check("gift: unpaid checkouts are cleared after 3 days", !gift("gtestgift4"));
+  sql(`DELETE FROM gifts WHERE id LIKE 'gtest%'`);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -234,7 +234,8 @@ export function proStartedEmail(env: Env, name: string, billing: "monthly" | "ye
 }
 
 /** Sent when a Pro pass is paid: a new pass, or more months on one already running. Polar sends the receipt itself. */
-export function passStartedEmail(env: Env, name: string, months: number, endsAt: number, extended: boolean): Email {
+export function passStartedEmail(env: Env, name: string, months: number, endsAt: number, extended: boolean, giftFrom?: string): Email {
+  if (giftFrom !== undefined) return giftPassStartedEmail(env, name, months, endsAt, extended, giftFrom);
   const f = first(name);
   const length = months === 12 ? "12 months" : `${months} months`;
   const body = extended
@@ -258,6 +259,124 @@ export function passStartedEmail(env: Env, name: string, months: number, endsAt:
 }
 
 /** Sent 7 days before a Pro pass ends (once per end date). */
+// MARK: Gift passes (Yves, 9 Nov 2026)
+
+type GiftInfo = { code: string; months: number; to_name: string; from_name: string; message: string | null; send_at: number | null; delivery: "email" | "me" };
+const giftOpenUrl = (code: string) => `${SITE}/gift/open?c=${encodeURIComponent(code)}`;
+const giftMessage = (m: string | null) =>
+  m ? `<br><br><span class="t-ink" style="color:${INK};font-family:${SERIF};font-size:18px;line-height:1.5">&ldquo;${escapeHtml(m).replace(/\n/g, "<br>")}&rdquo;</span>` : "";
+const giftCodeLine = (code: string) =>
+  `<br><br>Your gift code: <span class="t-ink" style="color:${INK};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;letter-spacing:1px">${escapeHtml(code)}</span>`;
+const htmlToText = (h: string) =>
+  h.replace(/<br>/g, "\n").replace(/<[^>]+>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&ldquo;|&rdquo;/g, '"').replace(/&amp;/g, "&");
+const NEW_TO_SAYD = "New to Sayd? Download it free from getsayd.xyz, sign in, then press Open my gift. Pro starts when you open it.";
+const length = (months: number) => `${months} months`;
+
+/** To the person receiving the gift. */
+export function giftEmail(env: Env, g: GiftInfo): Email {
+  const from = g.from_name.trim() || "Someone";
+  const to = g.to_name.trim().split(/\s+/)[0];
+  const heading = to ? `A gift for you, ${to}` : "A gift for you";
+  const body = `${escapeHtml(from)} gave you ${length(g.months)} of Sayd Pro: unlimited cloud words, every writing style and the fastest models. Nothing to pay, and nothing renews.${giftMessage(g.message)}${giftCodeLine(g.code)}`;
+  return {
+    subject: `${from} gave you ${length(g.months)} of Sayd Pro`,
+    html: layout(env, {
+      title: `${from} gave you ${length(g.months)} of Sayd Pro`,
+      preheader: g.message ? g.message.slice(0, 90) : "Open it in Sayd whenever you're ready.",
+      fillers: [["um", -6, 6], ["so", 5, 8], ["like", -4, 6]],
+      art: blocks(["A", "gift", "for", "you"], { size: 22 }),
+      heading,
+      body,
+      button: { label: "Open my gift", url: giftOpenUrl(g.code) },
+      note: NEW_TO_SAYD,
+      why: `You're getting this because ${from} bought you a Sayd gift.`,
+    }),
+    text: plain([`${heading}.`, "", `${from} gave you ${length(g.months)} of Sayd Pro. Nothing to pay, and nothing renews.`, ...(g.message ? ["", `"${g.message}"`] : []), "", `Open my gift: ${giftOpenUrl(g.code)}`, `Your gift code: ${g.code}`, "", NEW_TO_SAYD]),
+  };
+}
+
+/** To the buyer at payment: the gift to hand over ("yours"), sent now ("sent"), or going out on a date ("scheduled"). */
+export function giftBuyerEmail(env: Env, g: GiftInfo, kind: "yours" | "sent" | "scheduled"): Email {
+  const to = g.to_name.trim() || "them";
+  const when = g.send_at ? date(g.send_at) : "";
+  const copy = {
+    yours: {
+      subject: `Your Sayd gift is ready to give`,
+      heading: "Your gift is ready to give",
+      body: `${length(g.months)} of Sayd Pro for ${escapeHtml(to)}. Forward this email, or send them the link or the code below. Pro starts when they open it in Sayd.${giftCodeLine(g.code)}<br>Gift link: <a href="${giftOpenUrl(g.code)}" style="color:#14804A">${escapeHtml(giftOpenUrl(g.code).replace("https://", ""))}</a>`,
+      button: { label: "See the gift", url: giftOpenUrl(g.code) },
+    },
+    sent: {
+      subject: `Your gift is on its way to ${to}`,
+      heading: "Your gift is on its way",
+      body: `We've emailed ${escapeHtml(to)} their ${length(g.months)} of Sayd Pro. When they open it, I'll let you know. If it lands in spam, send them the code below.${giftCodeLine(g.code)}`,
+      button: undefined,
+    },
+    scheduled: {
+      subject: `Your gift for ${to} goes out on ${when}`,
+      heading: "Your gift is all set",
+      body: `We'll email ${escapeHtml(to)} their ${length(g.months)} of Sayd Pro on ${when}, at 9am your time. When they open it, I'll let you know. Here's the code too, in case you'd rather hand it over yourself.${giftCodeLine(g.code)}`,
+      button: undefined,
+    },
+  }[kind];
+  return {
+    subject: copy.subject,
+    html: layout(env, {
+      title: copy.subject,
+      preheader: kind === "scheduled" ? `It goes out on ${when}.` : `${length(g.months)} of Sayd Pro for ${to}.`,
+      fillers: [["uh", -7, 6], ["so", 5, 8], ["like", -4, 6]],
+      art: blocks(["Thank", "you"], { size: 22 }),
+      heading: copy.heading,
+      body: copy.body,
+      button: copy.button,
+      note: "Your receipt comes from our payment partner. If the gift is never opened, ask within 30 days and you'll get every cent back.",
+      why: "You're getting this because you bought a Sayd gift.",
+    }),
+    text: plain([`${copy.heading}.`, "", htmlToText(copy.body), "", `Gift link: ${giftOpenUrl(g.code)}`]),
+  };
+}
+
+/** To the buyer when the gift is opened. */
+export function giftOpenedEmail(env: Env, g: GiftInfo): Email {
+  const to = g.to_name.trim() || "Your friend";
+  return {
+    subject: `${to} opened your Sayd gift`,
+    html: layout(env, {
+      title: `${to} opened your Sayd gift`,
+      preheader: `Their ${length(g.months)} of Pro start today.`,
+      fillers: [["um", -6, 6], ["so", 5, 8], ["like", -4, 6]],
+      art: blocks(["Gift", "opened"], { size: 22 }),
+      heading: `${to} opened your gift`,
+      body: `Their ${length(g.months)} of Sayd Pro start today. Thank you for sharing Sayd.`,
+      why: "You're getting this because you bought a Sayd gift.",
+    }),
+    text: plain([`${to} opened your gift.`, "", `Their ${length(g.months)} of Sayd Pro start today. Thank you for sharing Sayd.`]),
+  };
+}
+
+/** To the person who opened a gift: the pass, with who it's from. */
+function giftPassStartedEmail(env: Env, name: string, months: number, endsAt: number, extended: boolean, giftFrom: string): Email {
+  const f = first(name);
+  const from = giftFrom.trim() || "Someone";
+  const body = extended
+    ? `${escapeHtml(from)}'s gift added ${months} months to your pass. It now runs until ${date(endsAt)}.`
+    : `${escapeHtml(from)}'s gift is open. Unlimited cloud words, Polish, Structure, your own styles, your week in brief and the fastest models are all on now, until ${date(endsAt)}.`;
+  const after = "Nothing renews and nobody is charged. A week before it ends, I'll send you a reminder.";
+  return {
+    subject: `Your gift: Sayd Pro until ${date(endsAt)}`,
+    html: layout(env, {
+      title: `Your gift: Sayd Pro until ${date(endsAt)}`,
+      preheader: `Pro until ${date(endsAt)}, from ${from}.`,
+      fillers: [["uh", -7, 6], ["so", 5, 8], ["like", -4, 6]],
+      art: blocks([String(months), "months", "of", "Pro"], { size: 22 }),
+      heading: `Enjoy your gift, ${f}`,
+      body: `${body}<br><br>${after}`,
+      button: { label: "Open Sayd", url: openUrl(env) },
+    }),
+    text: plain([`Enjoy your gift, ${f}.`, "", body, "", after]),
+  };
+}
+
 export function passEndingEmail(env: Env, name: string, endsAt: number): Email {
   const f = first(name);
   const line = `Hi ${f}, your Sayd Pro pass ends on ${date(endsAt)}. After that you're back on Free, with private dictation and 4,000 cloud words a week.`;

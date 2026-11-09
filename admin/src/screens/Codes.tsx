@@ -4,7 +4,8 @@ import { api } from '../api'
 import { FinanceTabs } from '../shell'
 import { Icon, type IconName } from '../ui/icons'
 import { dayYear, money, n, plural } from '../ui/format'
-import type { CodeKind, CodeRow, Codes, NewCode } from '../../shared/types'
+import type { CodeKind, CodeRow, Codes, GiftRow, NewCode } from '../../shared/types'
+import { Link } from '@tanstack/react-router'
 
 // Finance > Codes (Yves, 7 Nov 2026): student, creator and test discount codes, made on Polar from here.
 // Student: 30% off Pro for the first 12 months, one use. Creator: 20% off the first Pro payment, and the
@@ -230,6 +231,72 @@ function ByKind({ d }: { d: Codes }) {
   )
 }
 
+// MARK: Gifts (9 Nov 2026): Pro passes bought as gifts on getsayd.xyz/gift. Nothing to make here; the list shows
+// who each one is for, from whom, and where it is: going out on a date, sent, opened, or refunded.
+
+function giftState(g: GiftRow): { label: string; pill: string } {
+  if (g.status === 'refunded') return { label: 'Refunded', pill: 'bad' }
+  if (g.status === 'opened') return { label: `Opened ${dayYear(g.openedAt!)}`, pill: 'pro' }
+  if (g.status === 'paid' && g.sendAt && g.sendAt * 1000 > Date.now()) return { label: `Goes out ${dayYear(g.sendAt)}`, pill: 'lim' }
+  if (g.delivery === 'me') return { label: 'With the buyer', pill: 'free' }
+  return { label: 'Sent, not opened', pill: 'free' }
+}
+
+function Gifts({ gifts }: { gifts: GiftRow[] }) {
+  const opened = gifts.filter((g) => g.status === 'opened').length
+  const live = gifts.filter((g) => g.status !== 'refunded')
+  const earned = live.reduce((s, g) => s + (g.cents ?? 0), 0)
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <div className="ucard-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="lrow-ic"><Icon name="gift" size={16} /></div>
+          <div>
+            <b style={{ fontWeight: 600 }}>Gifts</b>
+            <div className="sub">
+              {gifts.length ? `${plural(live.length, 'gift')}, ${money(earned)} paid. ${n(opened)} opened.` : 'Pro passes people bought for someone else on getsayd.xyz/gift.'}
+            </div>
+          </div>
+        </div>
+        <a className="btn" href="https://getsayd.xyz/gift" target="_blank" rel="noreferrer">Gift page</a>
+      </div>
+      {gifts.length === 0 ? (
+        <div className="sub" style={{ marginTop: 14 }}>No gifts yet. They show here as soon as one is paid.</div>
+      ) : (
+        <table className="codes-tbl gifts-tbl" style={{ marginTop: 10 }}>
+          <thead>
+            <tr>
+              <th>For</th>
+              <th className="hide-xs">From</th>
+              <th className="hide-s">Pass</th>
+              <th className="c-act">Where it is</th>
+            </tr>
+          </thead>
+          <tbody>
+            {gifts.map((g) => {
+              const st = giftState(g)
+              return (
+                <tr key={g.id} className={g.status === 'refunded' ? 'dim' : ''}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>
+                      {g.openedBy ? <Link to="/users/$id" params={{ id: g.openedBy }}>{g.toName || 'Someone'}</Link> : g.toName || 'Someone'}
+                    </div>
+                    <div className="sub show-xs">From {g.fromName || 'someone'}, {g.months} months</div>
+                    <div className="sub hide-xs">{g.paidAt ? `Paid ${dayYear(g.paidAt)}` : ''}</div>
+                  </td>
+                  <td className="hide-xs">{g.fromName || 'Someone'}</td>
+                  <td className="hide-s">{g.months} months, {money(g.cents ?? 0)}</td>
+                  <td className="c-act"><span className={`pill ${st.pill}`}>{st.label}</span></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
 export function CodesPage() {
   const { data: d, error } = useCodes()
   return (
@@ -239,13 +306,14 @@ export function CodesPage() {
       </div>
       <FinanceTabs />
       <p className="sub" style={{ margin: '0 0 16px', maxWidth: 640 }}>
-        Discount codes for students, creators and your test accounts. They're made on Polar and work in Sayd's checkout straight away.
+        Discount codes for students, creators and your test accounts, made on Polar and working in Sayd's checkout straight away. Gifts bought on the website are listed at the bottom.
         {d && !d.canEdit ? ' Only owners can make or turn off a code.' : ''}
       </p>
       {error && !d && <div className="card err">Couldn't load codes. {error.message}</div>}
       {d?.error && <div className="card warn-card" style={{ marginBottom: 14 }}>{d.error}</div>}
       {!d && !error && <div className="card"><div className="skel" style={{ height: 160 }} /></div>}
       {d && !d.error && <ByKind d={d} />}
+      {d && <Gifts gifts={d.gifts ?? []} />}
     </>
   )
 }

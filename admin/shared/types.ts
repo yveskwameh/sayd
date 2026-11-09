@@ -335,5 +335,20 @@ export type CodeRow = {
   commissionPct: number | null
   sales: { thisMonth: number; lastMonth: number; total: number; orders: number } | null // creator codes, after discounts and refunds, before tax
 }
-export type Codes = { codes: CodeRow[]; canEdit: boolean; error?: string }
+// Gift passes (9 Nov 2026): bought on getsayd.xyz/gift, opened in Sayd. Read straight from D1 (no Polar call).
+export type GiftRow = {
+  id: string
+  months: number
+  delivery: 'email' | 'me'
+  toName: string
+  fromName: string
+  status: 'paid' | 'sent' | 'opened' | 'refunded'
+  cents: number | null
+  sendAt: number | null
+  paidAt: number | null
+  openedAt: number | null
+  openedBy: string | null
+  refundedAt: number | null
+}
+export type Codes = { codes: CodeRow[]; gifts: GiftRow[]; canEdit: boolean; error?: string }
 export type NewCode = { kind: 'student' | 'creator' | 'test'; name?: string; code?: string; endsAt?: number | null }

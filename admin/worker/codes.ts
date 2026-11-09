@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import type { App } from './env'
 import { isLocal } from './auth'
 import { nowSec } from './time'
-import type { CodeRow, Codes, NewCode } from '../shared/types'
+import type { CodeRow, Codes, GiftRow, NewCode } from '../shared/types'
 
 // Finance > Codes. Polar holds the codes; only the backend has the Polar key, so every read and change goes
 // through AdminRPC. On localhost with DEV_SAMPLE_SERVICES=1 the screen uses made-up codes kept in memory.
@@ -43,13 +43,41 @@ function sampleCodes(): CodeRow[] {
   return samples
 }
 
+function sampleGifts(): GiftRow[] {
+  const t = nowSec()
+  const g = (id: string, months: number, toName: string, fromName: string, status: GiftRow['status'], delivery: GiftRow['delivery'], paidAgo: number, extra: Partial<GiftRow> = {}): GiftRow => ({
+    id, months, delivery, toName, fromName, status, cents: months === 12 ? 5400 : 1800, sendAt: t - paidAgo * DAY, paidAt: t - paidAgo * DAY,
+    openedAt: null, openedBy: null, refundedAt: null, ...extra,
+  })
+  return [
+    g('g1', 12, 'Ada Obi', 'Tunde', 'paid', 'email', 1, { sendAt: t + 46 * DAY }),
+    g('g2', 3, 'Kemi', 'Tolu', 'opened', 'email', 3, { openedAt: t - 2 * DAY, openedBy: 'u_sample_1' }),
+    g('g3', 3, 'Chidi', 'Ngozi Eze', 'sent', 'me', 5),
+    g('g4', 12, 'Mum', 'Sam', 'opened', 'email', 12, { openedAt: t - 11 * DAY, openedBy: 'u_sample_2' }),
+    g('g5', 3, 'Femi', 'Bola', 'refunded', 'email', 20, { refundedAt: t - 18 * DAY }),
+  ]
+}
+
+/** Paid gifts, newest first. The receiver's email and the message are never sent to the dashboard. */
+async function readGifts(c: Context<App>): Promise<GiftRow[]> {
+  const rows = await c.env.DB.prepare(
+    `SELECT id, months, delivery, to_name, from_name, status, cents, send_at, paid_at, opened_at, opened_by, refunded_at
+     FROM gifts WHERE status != 'pending' ORDER BY paid_at DESC LIMIT 200`
+  ).all<Record<string, any>>().catch(() => null)
+  return (rows?.results ?? []).map((r) => ({
+    id: r.id, months: r.months, delivery: r.delivery, toName: r.to_name, fromName: r.from_name, status: r.status, cents: r.cents,
+    sendAt: r.send_at, paidAt: r.paid_at, openedAt: r.opened_at, openedBy: r.opened_by, refundedAt: r.refunded_at,
+  }))
+}
+
 export async function getCodes(c: Context<App>): Promise<Codes> {
   const canEdit = c.get('me').role === 'owner'
-  if (sample(c)) return { codes: sampleCodes(), canEdit }
-  if (!c.env.ADMIN_RPC) return { codes: [], canEdit, error: "The dashboard can't reach Sayd's server right now." }
+  if (sample(c)) return { codes: sampleCodes(), gifts: sampleGifts(), canEdit }
+  const gifts = await readGifts(c)
+  if (!c.env.ADMIN_RPC) return { codes: [], gifts, canEdit, error: "The dashboard can't reach Sayd's server right now." }
   const r = await c.env.ADMIN_RPC.codes().catch(() => ({ error: "Sayd's server didn't answer." }))
-  if ('error' in r) return { codes: [], canEdit, error: r.error }
-  return { codes: r.codes, canEdit }
+  if ('error' in r) return { codes: [], gifts, canEdit, error: r.error }
+  return { codes: r.codes, gifts, canEdit }
 }
 
 const audit = (c: Context<App>, action: string, target: string, detail: Record<string, unknown>) =>

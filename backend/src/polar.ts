@@ -175,7 +175,7 @@ export type PolarEvent = {
     ends_at?: string | null;
     amount?: number | null;           // subscriptions: what this person pays each period, in cents
     net_amount?: number | null;       // orders: paid after discounts, before tax, in cents
-    metadata?: { user_id?: string } | null;
+    metadata?: { user_id?: string; gift_id?: string; kind?: string } | null;
     customer?: { external_id?: string | null; email?: string | null } | null;
   };
 };
