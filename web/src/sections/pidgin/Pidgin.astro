@@ -1,0 +1,114 @@
+---
+// Home page: Pidgin to English up front (Yves picked option 2, 9 Nov 2026). A short section on the Sayd pattern:
+// Pidgin is said as word blocks on the left card, then Sayd sets it in clear English. Three examples loop;
+// the dots pick one and hand control to the visitor. Sits between "Say it messy" and "Private by default".
+import '../motion/motion.css';
+import Pattern from '../brand/Pattern.astro';
+const EXAMPLES = [
+  { said: 'abeg tell oga say the money don enter since yesterday', wrote: 'Please tell the boss the payment came in yesterday.' },
+  { said: 'i dey come, make una no start the meeting without me', wrote: "I'm on my way. Please don't start the meeting without me." },
+  { said: 'wetin you wan make i bring for the party on saturday', wrote: 'What would you like me to bring to the party on Saturday?' },
+];
+---
+<section class="pg-sec" id="pidgin" data-pidgin>
+  <div class="wrap">
+    <div class="band">
+      <Pattern w={1400} h={700} shade={0.8} />
+      <div class="copy">
+        <span class="tag">Only in Sayd</span>
+        <h2>Speak Pidgin.<br /><em>Get clear English.</em></h2>
+        <p class="sub">Talk the way you talk. Sayd writes it in clear standard English, in any app. Free on every plan.</p>
+        <div class="dots" role="tablist" aria-label="Examples">
+          {EXAMPLES.map((_, i) => <button role="tab" aria-label={`Example ${i + 1}`} aria-selected={i === 0 ? 'true' : 'false'} data-dot={i}></button>)}
+        </div>
+      </div>
+      <div class="card">
+        <p class="l">You say</p>
+        <div class="tsline said" data-said></div>
+        <div class="rule"></div>
+        <p class="l">Sayd writes</p>
+        <div class="tsline wrote" data-wrote></div>
+        <ul class="sr">{EXAMPLES.map((e) => <li>{e.said}: {e.wrote}</li>)}</ul>
+      </div>
+    </div>
+  </div>
+  <script type="application/json" data-examples set:html={JSON.stringify(EXAMPLES)}></script>
+</section>
+
+<style>
+  /* Each section owns its screen, content centred (web/DESIGN-RULES.md). */
+  .pg-sec { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(40px, 5vw, 88px) 0; }
+  .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+  .band { position: relative; overflow: hidden; isolation: isolate; border-radius: 28px; background: #13301F; color: #EEF6F0; padding: clamp(28px, 4.5vw, 64px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+  .band > :not(.sp) { position: relative; z-index: 1; }
+  .tag { display: inline-block; margin-bottom: 18px; padding: 6px 12px; border-radius: 99px; background: rgba(74, 222, 128, .16); color: #6EE7A0; font: 600 13px/1 var(--sans); }
+  h2 { margin: 0; font: 400 clamp(36px, 4.6vw, 64px)/1.02 var(--serif); letter-spacing: -0.03em; }
+  h2 em { font-style: normal; color: #4ADE80; }
+  .sub { margin: 18px 0 0; max-width: 36ch; font-size: 16px; line-height: 1.55; color: #9FB7A7; }
+  .dots { display: flex; gap: 8px; margin-top: 26px; }
+  .dots button { width: 30px; height: 6px; border: 0; padding: 0; border-radius: 3px; background: rgba(238, 246, 240, .22); cursor: pointer; transition: background .3s, width .3s; }
+  .dots button[aria-selected='true'] { width: 44px; background: #4ADE80; }
+  .card { background: #F4F8F5; color: #0B110D; border-radius: 22px; padding: clamp(20px, 2.4vw, 30px); --ink: #0B110D; --muted: #5B6760; --accent-text: #126B3E; }
+  .l { margin: 0 0 10px; font: 600 12px/1 var(--sans); color: #5B6760; }
+  .said { font-size: clamp(18px, 1.7vw, 23px); color: #5B6760; }
+  .said :global(.wd) { color: #5B6760; }
+  .rule { height: 1px; background: #DCE5DF; margin: 20px 0 18px; }
+  .wrote { font-size: clamp(22px, 2.2vw, 30px); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; padding: 0; }
+  @media (max-width: 860px) { .band { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .pg-sec { padding: 40px 0 48px; } .band { border-radius: 22px; } }
+</style>
+
+<script>
+  import { Line, toks, timeline, reduced } from '../motion/typeset';
+
+  document.querySelectorAll<HTMLElement>('[data-pidgin]').forEach((root) => {
+    const EX = JSON.parse(root.querySelector('[data-examples]')!.textContent!) as { said: string; wrote: string }[];
+    const said = new Line(root.querySelector<HTMLElement>('[data-said]')!);
+    const wrote = new Line(root.querySelector<HTMLElement>('[data-wrote]')!);
+    const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-dot]')];
+    const T = timeline();
+    let manual = false, running = false, cur = 0;
+
+    // Reserve the tallest state of both lines, so the card never jumps between examples.
+    const size = () => {
+      for (const [line, key, mode] of [[said, 'said', 'blocks'], [wrote, 'wrote', 'set']] as const) {
+        const m = line.el.cloneNode(false) as HTMLElement;
+        Object.assign(m.style, { position: 'absolute', visibility: 'hidden', width: `${line.el.clientWidth}px`, minHeight: '0' });
+        m.dataset.mode = mode; line.el.parentElement!.append(m);
+        let h = 0;
+        for (const e of EX) { m.replaceChildren(...e[key].split(' ').map((w) => { const s = document.createElement('span'); s.className = 'wd'; s.textContent = w; return s; })); h = Math.max(h, m.offsetHeight); }
+        m.remove(); line.el.style.minHeight = `${h}px`;
+      }
+    };
+    const pick = (i: number) => { cur = i; dots.forEach((d, j) => d.setAttribute('aria-selected', String(j === i))); };
+    // "You say" stays as word blocks (that's how it was spoken); "Sayd writes" drops in and sets.
+    const sayBlocks = (i: number, start: number, step = 80) => {
+      const words = EX[i].said.split(' ');
+      T.later(start, () => { said.el.dataset.mode = 'blocks'; said.el.replaceChildren(); wrote.show([]); });
+      words.forEach((w, k) => T.later(start + 40 + k * step, () => {
+        const s = document.createElement('span'); s.className = 'wd drop'; s.textContent = w; s.style.setProperty('--r', `${((k * 37) % 7) - 3}deg`); said.el.append(s);
+      }));
+      return start + 40 + words.length * step + 450;
+    };
+    const play = (i: number, start: number) => {
+      T.later(start, () => pick(i));
+      const t = sayBlocks(i, start);
+      const w = wrote.dictate(EX[i].wrote.split(' ').map((x) => ({ w: x, f: false })), (ms, fn) => T.later(t + ms, fn), 60);
+      return t + w;
+    };
+    const loop = () => {
+      if (manual) return;
+      running = true; T.clear();
+      let t = 300;
+      EX.forEach((_, i) => { t = play(i, t) + 2400; });
+      T.later(t, loop);
+    };
+    const finished = (i: number) => { pick(i); said.show(toks(EX[i].said)); said.el.dataset.mode = 'blocks'; wrote.show(toks(EX[i].wrote)); };
+    dots.forEach((d, i) => d.addEventListener('click', () => { manual = true; T.clear(); if (reduced()) finished(i); else play(i, 0); }));
+    requestAnimationFrame(size); document.fonts?.ready.then(size); addEventListener('resize', size);
+    if (reduced()) { finished(0); return; }
+    finished(0);
+    new IntersectionObserver(([e]) => { if (e.isIntersecting) { if (!running) loop(); } else if (!manual) { T.clear(); running = false; } }, { threshold: .4 }).observe(root.querySelector('.card')!);
+  });
+</script>

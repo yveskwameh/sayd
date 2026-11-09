@@ -1,3 +1,4 @@
+import { price } from '../../data/pricing';
 // Section 5, "How it compares": facts only, checked on each company's own pages on 5 Nov 2026.
 // Review every quarter (competitor prices change). Sources:
 // Wispr Flow: wisprflow.ai/pricing (Pro $15 a month, $12 a month yearly), docs.wisprflow.ai Privacy Mode
@@ -24,9 +25,11 @@ export const LAND = {
     { w: 'Runs in the cloud', app: 'Wispr Flow' },
     { w: 'One style everywhere', app: 'Apple Dictation' },
   ],
+  // Option C with monthly prices (Yves, 9 Nov 2026): what each Pro costs billed monthly, Sayd first.
   prices: [
-    { name: 'Wispr Flow Pro', v: '$144', per: 'a year' },
-    { name: 'Superwhisper Pro', v: '$84.99', per: 'a year' },
+    { name: 'Sayd Pro', v: price.monthly, per: 'a month', me: true },
+    { name: 'Superwhisper Pro', v: '$8.49', per: 'a month' },
+    { name: 'Wispr Flow Pro', v: '$15', per: 'a month' },
     { name: 'Apple Dictation', v: 'Free', per: 'no cleanup' },
   ],
 };

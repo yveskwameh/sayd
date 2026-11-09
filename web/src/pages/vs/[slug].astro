@@ -28,7 +28,7 @@ export function getStaticPaths() {
 }
 const { r } = Astro.props;
 const others = RIVALS.filter((x) => x.slug !== r.slug);
-const max = Math.max(PRICING.proYearly, r.yearly, 1);
+const max = Math.max(PRICING.proMonthly, r.monthly, 1);
 const article = {
   '@context': 'https://schema.org', '@type': 'Article', headline: r.title, description: r.description,
   dateModified: '2026-11-09', author: { '@type': 'Organization', name: 'Sayd', url: 'https://getsayd.xyz' },
@@ -71,12 +71,12 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
     </section>
 
     <section class="year wrap" aria-labelledby="year">
-      <h2 id="year">A year of the paid plan</h2>
+      <h2 id="year">A month of Pro</h2>
       <div class="bars">
-        <div class="bar"><span class="b-name">Sayd Pro</span><span class="b-track"><i class="me" style={`--w:${PRICING.proYearly / max}`}></i></span><b>{price.yearly}</b></div>
-        <div class="bar"><span class="b-name">{r.yearlyNote}</span><span class="b-track"><i style={`--w:${r.yearly / max}`}></i></span><b>{r.yearly ? `$${r.yearly}` : 'Free'}</b></div>
+        <div class="bar"><span class="b-name">Sayd Pro</span><span class="b-track"><i class="me" style={`--w:${PRICING.proMonthly / max}`}></i></span><b>{price.monthly}</b></div>
+        <div class="bar"><span class="b-name">{r.monthlyNote}</span><span class="b-track"><i style={`--w:${r.monthly / max}`}></i></span><b>{r.monthly ? `$${r.monthly}` : 'Free'}</b></div>
       </div>
-      <p class="fine">Or pay {price.founding} once as one of Sayd's first {price.places} founding members (<FoundingLeft text="{left} places left" fallback="limited places" soldOut="all taken" />), with a {price.guarantee}.</p>
+      <p class="fine">Billed monthly. Sayd Pro is {price.yearlyPerMonth} a month billed yearly, or pay {price.founding} once as one of Sayd's first {price.places} founding members (<FoundingLeft text="{left} places left" fallback="limited places" soldOut="all taken" />), with a {price.guarantee}.</p>
     </section>
 
     <section class="pts wrap" aria-labelledby="diff">

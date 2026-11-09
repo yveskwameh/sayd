@@ -10,6 +10,8 @@ export interface Rival {
   pickSayd: string[]; pickThem: string[];
   rows: [string, Cell, Cell][];
   yearly: number; yearlyNote: string;
+  /** What Pro costs billed monthly (Yves, 9 Nov 2026: compare monthly prices), and its label. */
+  monthly: number; monthlyNote: string;
   points: { h: string; p: string }[];
   faq: { q: string; a: string }[];
   sources: { label: string; url: string }[];
@@ -47,10 +49,11 @@ export const RIVALS: Rival[] = [
       ['Pay once option', `${price.founding} for life, ${price.places} places`, false],
     ],
     yearly: 144, yearlyNote: 'Wispr Flow Pro, billed yearly',
+    monthly: 15, monthlyNote: 'Wispr Flow Pro',
     points: [
       { h: 'Free means free on your computer', p: `Wispr Flow's free plan stops after a set number of words each week. Sayd's free plan has no limit for dictation on your computer, and gives you ${price.freeWords} cloud words a week on top. When those run out, Sayd keeps working on your computer until Monday.` },
       { h: 'Private by default', p: 'Wispr Flow sends your voice to its servers, and its Privacy Mode is off unless you turn it on. Sayd writes on your computer by default. When you turn on Fast, your words pass through Sayd\'s server and are never kept.' },
-      { h: 'Less than half the price', p: `Wispr Flow Pro is $144 a year. Sayd Pro is ${price.yearly} a year, or ${price.founding} once for the first ${price.places} founding members. Sayd also comes with a ${PRICING.guaranteeDays}-day money-back guarantee, no questions asked.` },
+      { h: 'Less than half the price', p: `Wispr Flow Pro is $15 a month. Sayd Pro is ${price.monthly} a month, or ${price.yearlyPerMonth} billed yearly, or ${price.founding} once for the first ${price.places} founding members. Sayd also comes with a ${PRICING.guaranteeDays}-day money-back guarantee, no questions asked.` },
     ],
     faq: [
       { q: 'Is Sayd a good Wispr Flow alternative?', a: `Yes, if you work on a Mac or a Windows PC. Sayd does the same core job: you talk in any app and get clean text with filler removed and punctuation added. It's free with no word limit on your computer, and Pro is ${price.monthly} a month.` },
@@ -66,7 +69,7 @@ export const RIVALS: Rival[] = [
   {
     slug: 'superwhisper', name: 'Superwhisper', short: 'Superwhisper',
     title: 'Sayd vs Superwhisper: free AI cleanup for dictation on Mac and Windows',
-    description: `Sayd vs Superwhisper compared: free plans, AI cleanup, price and privacy. Sayd cleans up your words for free on your Mac or Windows PC, and Pro is ${price.yearly} a year instead of $84.99.`,
+    description: `Sayd vs Superwhisper compared: free plans, AI cleanup, price and privacy. Sayd cleans up your words for free on your Mac or Windows PC, and Pro is ${price.monthly} a month instead of $8.49.`,
     h1: 'Sayd vs Superwhisper',
     lede: `Both run dictation on your Mac or Windows PC for free. The difference is what happens to your words: Sayd removes filler, fixes punctuation and writes in each app's style on the free plan. Superwhisper's AI modes are part of Pro.`,
     pickSayd: [
@@ -95,10 +98,11 @@ export const RIVALS: Rival[] = [
       ['Pay once option', `${price.founding}, ${price.places} places`, '$249.99 lifetime'],
     ],
     yearly: 84.99, yearlyNote: 'Superwhisper Pro, billed yearly',
+    monthly: 8.49, monthlyNote: 'Superwhisper Pro',
     points: [
       { h: 'Clean writing on the free plan', p: 'Superwhisper\'s free plan types what you say. Its AI modes, like Super and Mail, need Pro. Sayd\'s free plan already takes out the ums, fixes punctuation and handles corrections like "three, no wait, four".' },
       { h: 'Built for writing, not settings', p: 'Superwhisper gives you many models and modes to tune. Sayd keeps it to one talk key and a writing style for each app, so Gmail gets an email and Slack gets a message without you switching anything.' },
-      { h: 'Cheaper to go Pro', p: `Sayd Pro is ${price.yearly} a year against $84.99. If you'd rather pay once, Sayd's founding membership is ${price.founding} against Superwhisper's $249.99 lifetime licence.` },
+      { h: 'Cheaper to go Pro', p: `Sayd Pro is ${price.monthly} a month against $8.49, or ${price.yearlyPerMonth} against $7.08 billed yearly. If you'd rather pay once, Sayd's founding membership is ${price.founding} against Superwhisper's $249.99 lifetime licence.` },
     ],
     faq: [
       { q: 'Is Sayd a good Superwhisper alternative?', a: 'Yes, if you want your dictation cleaned up without paying. Both run on your Mac or Windows PC for free, but Sayd removes filler, fixes punctuation and writes in each app\'s style on the free plan.' },
@@ -139,6 +143,7 @@ export const RIVALS: Rival[] = [
       ['Works on Windows too', true, false],
     ],
     yearly: 0, yearlyNote: 'Apple Dictation is free',
+    monthly: 0, monthlyNote: 'Apple Dictation',
     points: [
       { h: 'Free, like Apple Dictation', p: `Sayd's dictation on your computer is free with no word limit and keeps working offline, so you don't pay to switch. Pro adds unlimited cloud words and more writing styles for ${price.monthly} a month, only if you want them.` },
       { h: 'It writes what you meant', p: 'Apple Dictation types every word, including "um", "so" and the sentence you started twice. Sayd takes those out and keeps your correction when you say "Friday, no wait, Monday".' },
@@ -183,6 +188,7 @@ export const RIVALS: Rival[] = [
       ['Works on Mac too', true, false],
     ],
     yearly: 0, yearlyNote: 'Windows Voice Typing is free',
+    monthly: 0, monthlyNote: 'Windows Voice Typing',
     points: [
       { h: 'Free, like Voice Typing', p: `Sayd's dictation on your PC is free with no word limit, so you don't pay to switch. Pro adds unlimited cloud words and more writing styles for ${price.monthly} a month, only if you want them.` },
       { h: 'It writes what you meant', p: 'Voice Typing types every word on most PCs, including "um", "so" and the sentence you started twice. Sayd takes those out on any PC and keeps your correction when you say "Friday, no wait, Monday".' },
