@@ -6,6 +6,7 @@
 // email link until MAC.url is set. Phones get "Send to my computer". Addresses live in src/data/download.ts.
 import { MAC, WINDOWS } from '../../data/download';
 import { CONTACT_EMAIL } from '../../data/contact';
+import Pattern from '../brand/Pattern.astro';
 const macReady = Boolean(MAC.url);
 const notify = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Tell me when Sayd for Mac is ready')}`;
 const dl = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
@@ -13,10 +14,12 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
 ---
 <section class="get" data-get data-os="win">
   <div class="wrap">
+    <div class="stage"><Pattern w={1200} h={360} shade={0.72} />
     <span class="icon" aria-hidden="true">
       <img class="i-light" src="/brand/sayd-app-icon-light.svg" alt="" width="132" height="132" />
       <img class="i-dark" src="/brand/sayd-app-icon-dark.svg" alt="" width="132" height="132" />
     </span>
+    </div>
     <h1><span class="os-win">Sayd for Windows.</span><span class="os-mac">Sayd for Mac.</span></h1>
     <p class="line">Talk in any app and keep the words you meant. Free with no word limit on your computer.</p>
 
@@ -58,6 +61,13 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
 </section>
 
 <style>
+  /* The app icon on the Sayd pattern, like it sits in the brand's own world. */
+  .stage { position: relative; overflow: hidden; isolation: isolate; width: 100%; max-width: 720px; display: grid; place-items: center; padding: 34px 0; border-radius: 28px; background: #13301F; margin-bottom: 28px; }
+  .stage > :not(.sp) { position: relative; z-index: 1; }
+  .stage .icon { margin: 0 !important; }
+  /* On the dark stage the white icon reads best, in light and dark mode. */
+  .stage .i-dark { display: none !important; }
+  .stage .i-light { display: block !important; }
   .get { min-height: calc(100svh - 72px); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: clamp(32px, 5vw, 72px) 0; text-align: center; }
   .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-direction: column; align-items: center; }
   .icon { width: clamp(104px, 11vw, 140px); aspect-ratio: 1; filter: drop-shadow(0 14px 22px rgba(11, 17, 13, .12)); opacity: 0; transform: translateY(-40px) scale(.9); }

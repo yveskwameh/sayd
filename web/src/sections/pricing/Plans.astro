@@ -4,6 +4,7 @@
 // to yearly rolls Pro's price from $6 to $4.50 while "billed $54 a year" sets in. Every price comes from pricing.ts.
 import { hi } from '../../lib/icons';
 import { price } from '../../data/pricing';
+import Pattern from '../brand/Pattern.astro';
 // Pro passes (Yves picked C, 7 Nov 2026): two pass cards under the plans, for people who'd rather not subscribe.
 const passes = [{ m: 3, a: price.pass3, pm: price.pass3PerMonth }, { m: 12, a: price.pass12, pm: price.pass12PerMonth }];
 const shield = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4 5v4.5c0 3.7 2.6 6.6 6 8 3.4-1.4 6-4.3 6-8V5l-6-2.5Z"/><path d="m7.3 10 1.9 1.9 3.6-3.8"/></svg>';
@@ -39,6 +40,7 @@ const plans = [
     <div class="cards">
       {plans.map((p, k) => (
         <article class={`card c-${p.id}`} style={`--k:${k}`}>
+          {p.id === 'founding' && <Pattern w={700} h={900} shade={0.8} />}
           <div class="c-top">
             <h2>{p.name}</h2>
           </div>
@@ -101,7 +103,14 @@ const plans = [
   .on .card { animation: rise .7s var(--ease) both; animation-delay: calc(var(--k) * 110ms); }
   @keyframes rise { to { opacity: 1; transform: none; } }
   .c-pro { box-shadow: inset 0 0 0 1.5px var(--ink); }
-  .c-founding { background: var(--soft); box-shadow: none; }
+  /* Founding member: the premium plan sits on the Sayd pattern. */
+  .c-founding { position: relative; overflow: hidden; isolation: isolate; background: #13301F; color: #EEF6F0; box-shadow: none; }
+  .c-founding > :not(.sp) { position: relative; z-index: 1; }
+  .c-founding .blurb, .c-founding .per, .c-founding .sub, .c-founding .note { color: #9FB7A7; }
+  .c-founding .go-founding { background: #4ADE80; color: #13301F; box-shadow: none; }
+  .c-founding .go-founding:hover { background: #EEF6F0; color: #13301F; }
+  .c-founding ul { border-top-color: rgba(238, 246, 240, .14); }
+  .c-founding li i { color: #4ADE80; }
   .c-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   h2 { margin: 0; font: 600 18px/1.2 var(--sans); }
   .badge { font: 600 12px/1 var(--sans); padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }

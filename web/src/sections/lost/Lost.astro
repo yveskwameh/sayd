@@ -1,10 +1,11 @@
 ---
 // 404 page (Yves picked option B, 5 Nov 2026): a big serif 404 where the 0 is Sayd's listening ring,
 // "We didn't catch that.", and two ways back.
+import Pattern from '../brand/Pattern.astro';
 ---
 <section class="lost">
   <div class="wrap">
-    <div class="big" aria-hidden="true"><span>4</span><span class="ring"><i></i><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span><span>4</span></div>
+    <div class="big" aria-hidden="true"><span>4</span><span class="ring"><Pattern w={400} h={400} shade={0.55} seed={5} /><i></i><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span><span>4</span></div>
     <h1>We didn't catch that.</h1>
     <p class="line">This page doesn't exist. Try one of these.</p>
     <div class="acts"><a class="b-ink" href="/">Back to home</a><a class="b-ghost" href="/pricing">See pricing</a></div>
@@ -21,8 +22,10 @@
   .b-ink { background: var(--ink); color: var(--bg); } .b-ink:hover { background: var(--accent); transform: translateY(-2px); }
   .b-ghost { box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); } .b-ghost:hover { box-shadow: inset 0 0 0 1px var(--ink); }
   .big { display: flex; align-items: center; gap: clamp(8px, 2vw, 20px); font: 400 clamp(120px, 22vw, 260px)/1 var(--serif); letter-spacing: -0.04em; margin-bottom: 18px; }
-  .ring { position: relative; display: grid; place-items: center; width: .8em; height: .8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
-  .ring svg { width: 34%; height: 34%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .ring { position: relative; display: grid; place-items: center; width: .8em; height: .8em; border-radius: 50%; overflow: hidden; isolation: isolate; background: #13301F; color: #4ADE80; }
+  .ring > svg { position: relative; z-index: 1; }
+  .ring i { z-index: 2; }
+  .ring > svg { width: 34%; height: 34%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .ring i { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); animation: ping 2.2s ease-out infinite; }
   @keyframes ping { to { box-shadow: 0 0 0 .18em transparent; } }
   @media (prefers-reduced-motion: reduce) { .ring i { animation: none; } }

@@ -8,6 +8,7 @@ import { RIVALS, CHECKED } from '../../data/vs';
 import { PRICING, price } from '../../data/pricing';
 import { faqPage, breadcrumbs } from '../../data/seo';
 import { hi } from '../../lib/icons';
+import Pattern from '../../sections/brand/Pattern.astro';
 // A Hugeicon for each row of the side-by-side table (Yves, 9 Nov 2026).
 const iconFor = (name: string) => {
   const n = name.toLowerCase();
@@ -41,7 +42,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
       <h1>{r.h1}</h1>
       <p class="lede">{r.lede}</p>
       <div class="pick">
-        <div class="col sayd"><h2>Pick Sayd if</h2><ul>{r.pickSayd.map((t, k) => <li style={`--k:${k}`}><i class="tick" aria-hidden="true" set:html={hi('check', 22)} />{t}</li>)}</ul></div>
+        <div class="col sayd"><Pattern w={800} h={500} shade={0.8} /><h2>Pick Sayd if</h2><ul>{r.pickSayd.map((t, k) => <li style={`--k:${k}`}><i class="tick" aria-hidden="true" set:html={hi('check', 22)} />{t}</li>)}</ul></div>
         <div class="col them"><h2>Pick {r.short} if</h2><ul>{r.pickThem.map((t, k) => <li style={`--k:${k}`}><i class="dot" aria-hidden="true"></i>{t}</li>)}</ul></div>
       </div>
       <div class="acts">
@@ -102,7 +103,9 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   .lede { margin: 22px 0 0; max-width: 60ch; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.55; color: var(--muted); }
   .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: clamp(28px, 4vw, 44px); }
   .col { border-radius: 22px; padding: 22px 24px; }
-  .sayd { background: var(--accent-soft); }
+  .sayd { position: relative; overflow: hidden; isolation: isolate; background: #13301F; color: #EEF6F0; }
+  .sayd > :not(.sp) { position: relative; z-index: 1; }
+  .sayd .tick { color: #4ADE80; }
   .them { box-shadow: inset 0 0 0 1px var(--line); }
   .col h2 { margin: 0 0 14px; font: 600 16px/1.3 var(--sans); }
   .col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 15.5px; line-height: 1.45; }

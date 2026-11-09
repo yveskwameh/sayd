@@ -19,7 +19,7 @@ import { hi } from '../../lib/icons';
       <ol class="pills">
         {items.map((f, i) => (
           <li class="pill" data-item={i}>
-            <button class="p-q" aria-expanded="false" data-q><span>{f.q}</span><i class="p-plus" aria-hidden="true"></i></button>
+            <button class="p-q" aria-expanded="false" data-q><span>{f.q}</span><i class="p-plus" aria-hidden="true"><span class="pi-add" set:html={hi('plus', 22)} /><span class="pi-min" set:html={hi('dash', 22)} /></i></button>
             <div class="p-a"><div class="p-in"><p>{words(f.a).map((w, k) => <span class="aw" style={`--k:${k}`}>{w} </span>)}</p></div></div>
           </li>
         ))}
@@ -45,10 +45,13 @@ import { hi } from '../../lib/icons';
   .pill.open { background: var(--accent-soft); }
   .p-q { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 14px 14px 28px; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; text-decoration: none; font: 400 clamp(20px, 2.1vw, 30px)/1.2 var(--serif); letter-spacing: -0.01em; }
   .p-plus, .p-arrow { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: var(--bg); transition: transform .35s var(--ease), background .3s; }
-  .p-plus::before, .p-plus::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 1.6px; margin: -.8px 0 0 -6px; background: currentColor; border-radius: 1px; }
-  .p-plus::after { transform: rotate(90deg); transition: transform .35s var(--ease); }
+  .p-plus { display: grid; place-items: center; }
+  .p-plus span { grid-area: 1 / 1; display: grid; transition: opacity .25s, transform .35s var(--ease); }
+  .p-plus :global(svg) { width: 22px; height: 22px; }
+  .pi-min { opacity: 0; transform: rotate(-90deg); }
+  .open .pi-add { opacity: 0; transform: rotate(90deg); }
+  .open .pi-min { opacity: 1; transform: none; }
   .open .p-plus { background: var(--accent); }
-  .open .p-plus::after { transform: rotate(0); }
   .p-a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
   .p-in { overflow: hidden; min-height: 0; }
   .open .p-a { grid-template-rows: 1fr; }
