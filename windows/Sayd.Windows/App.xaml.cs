@@ -123,11 +123,11 @@ public partial class App : Application
     // MARK: Share images (ShareImages.swift)
 
     /// The share window waiting to open in the main window.
-    public ShareRequest? PendingShare { get; set; }
+    internal ShareRequest? PendingShare { get; set; }
     public event Action? ShareRequested;
 
     /// Opens the share window on a place (Your week, Streak, Level and so on).
-    public void Share(SharePlace place, int weeksAgo = 0, Account.GiftOpened? gift = null)
+    internal void Share(SharePlace place, int weeksAgo = 0, Account.GiftOpened? gift = null)
     {
         PendingShare = new ShareRequest(place, weeksAgo, gift);
         OpenWindow();
