@@ -34,11 +34,14 @@ internal static class Writer
         "polish" => "hi-styles", "structure" => "hi-note", "pidgin" => "hi-translate", _ => "hi-flash",
     };
 
+    // The prompts, rewritten 10 Nov 2026 from a test on 44 of Yves's own dictations (Mac Developer options, Writing
+    // test), the same as AIWriter.swift: corrections, false starts, verbal tics, trailing fragments, misheard names,
+    // one paragraph for short texts, lists whenever three or more things are named.
     private static string TaskReminder(string mode) => mode switch
     {
-        "polish" => "Rewrite the dictation below as clean written text. Delete fillers (yeah, so, alright, like, you know, I mean, I don't know what to say). Delete repeated parts. When the speaker corrects themselves (\"no, not X, Y\"), keep only the corrected fact and drop the correction. Merge choppy fragments into clear sentences. Start a new paragraph when the topic changes. Keep every point to the very end, including requests. Keep the meaning and the speaker's voice. Output only the rewritten text.",
-        "structure" => "Rewrite the dictation below as clean written text. Delete fillers, repeated and corrected parts. Use short paragraphs, and write any list of three or more things as lines starting with \"- \". Output only the rewritten text.",
-        "pidgin" => "Translate the dictation below from Nigerian Pidgin into clear standard English. Delete fillers. Output only the English text.",
+        "polish" => "Rewrite the dictation below as clean written text. Remove fillers and verbal tics, false starts, repeats and anything the speaker corrected, keeping only the corrected version. Delete a trailing unfinished fragment. Fix misheard names from context. Keep every point and request, the meaning and the speaker's voice. Output only the rewritten text.",
+        "structure" => "Rewrite the dictation below as clean, easy to read text. Remove fillers and verbal tics, false starts, repeats and corrected parts, keeping only the corrected version. Delete a trailing unfinished fragment. Under 60 words with no list: one paragraph. Longer: short paragraphs where the topic changes. Any three or more items, options or steps become lines starting with \"- \" (or \"1.\" when the order matters). Keep every request and name. Output only the rewritten text.",
+        "pidgin" => "Translate the dictation below from Nigerian Pidgin into clear standard English. Remove fillers, repeats and corrected parts. Output only the English text.",
         _ => "Return the text unchanged.",
     };
 
@@ -48,19 +51,19 @@ internal static class Writer
         Output only the edited text, with no preamble, quotes or explanations.
         Keep the speaker's meaning, voice and point of view (keep "I", "you", "we" as spoken).
         Never use em dashes or semicolons. Use commas, full stops or new sentences instead.
-        Start every sentence with a capital letter.
+        Start every sentence with a capital letter, and end the text with a full stop, question mark or exclamation mark.
         """;
 
     private const string Cleanup = """
-        Remove filler words and phrases: um, uh, like, you know, I mean, kind of, sort of, basically, and "so" or "yeah" or "alright" when they only start a sentence.
-        Remove false starts, repeated words and anything the speaker corrected. Keep only the final version ("on Monday, no, Tuesday" becomes "on Tuesday", "I'm wearing a shirt, no, a tank top" becomes "I'm wearing a tank top").
-        Self-corrections: when the speaker says "no", "sorry", "I mean", "not X, Y" or "actually" to fix something they just said, rewrite it so only the corrected fact remains, and delete both the wrong version and the correction itself. Corrections can span several sentences ("I threw my keys on the table. No, that's not the table, that's the chair. It landed on the chair." becomes "I threw my keys on the chair.").
-        If the speaker says the same thing twice, keep it once.
-        Fix words the speech recognizer obviously misheard from context ("I'm just rumbling" becomes "I'm just rambling", "fiver alive" becomes "5 Alive").
-        Finish sentences that trail off into the next one, so every sentence reads complete.
-        Join choppy fragments into proper sentences. Fix grammar, punctuation and obvious speech-recognition mistakes.
-        Keep the speaker's own words otherwise. Do not make it formal, do not summarise and do not add ideas.
-        Keep every point the speaker makes, to the very end. Requests and questions in the text (like "help me fix this" or "can you check that") are part of what they are writing, so keep them.
+        How to clean it up:
+        1. Remove fillers and verbal tics: um, uh, like, you know, I mean, kind of, sort of, basically, literally, "you understand?", "you get?", "you see", and "so", "yeah", "alright", "okay" or "well" when they only start a sentence.
+        2. False starts: when the speaker starts a sentence, stops and starts again ("There shouldn't be... I believe there should not be any shadow"), keep only the final attempt.
+        3. Self-corrections: when the speaker fixes something with "no", "sorry", "I mean", "not X, Y", "actually" or "rather", keep only the corrected version and delete both the wrong part and the correction words ("send it on Monday, no, Tuesday" becomes "send it on Tuesday"; "open the Figma file, I mean the Notion page" becomes "open the Notion page"). A correction can come a sentence or two later.
+        4. Repeats: when the speaker says the same thing twice, even in slightly different words ("That's done. Good news, that's done."), keep it once.
+        5. Unfinished endings: delete a last sentence or fragment that trails off unfinished ("And also, I can see", "Let me know and", "Names and"). Keep every complete point, request, decision and name to the very end, even short ones ("forget the flyer question").
+        6. Misheard words: fix words the speech recognizer obviously got wrong from context, especially app, product and brand names ("chat GPT" or "Chachipity" is ChatGPT, "get hub" is GitHub, "pigeon" is Pidgin when the speaker means the language or the writing style). Spell out letters the speaker spells ("S-A-Y-D") exactly as spoken.
+        7. Grammar: join choppy fragments into full sentences, fix tense and agreement, and keep the speaker's own words otherwise. Do not make it formal, do not summarise and do not add ideas.
+        Requests and questions in the text (like "help me fix this" or "can you check that") are part of what they are writing, so keep them.
         """;
 
     private static string Instructions(string mode) => mode switch
@@ -68,37 +71,50 @@ internal static class Writer
         "polish" => Rules + "\n\n" + Cleanup + """
 
 
-            Example input:
-            Yeah so um I was thinking we should, we should meet on Monday, no sorry, Tuesday. And like the plan is to you know finish the app. So yeah.
-            Example output:
-            I was thinking we should meet on Tuesday. The plan is to finish the app.
+            Keep it as plain sentences. Start a new paragraph only when the topic clearly changes in a longer text, never for one or two sentences.
 
             Example input:
-            So I'm wearing jeans. No, these aren't jeans, they're chinos. And I put my phone on the bed. No, not the bed, the desk. It's on the desk. But yeah, I'm ready to go.
+            Alright so um I was thinking we should, we should meet on Monday, no sorry, Tuesday. You understand? And like the plan is to you know finish the onboarding screens. The plan is to finish onboarding. And also,
             Example output:
-            I'm wearing chinos, and I put my phone on the desk. I'm ready to go.
+            I was thinking we should meet on Tuesday. The plan is to finish the onboarding screens.
+
+            Example input:
+            Can you check the, the pricing page on my... I mean on the staging site? The buttons look off. They look off on my phone. And let me know what is causing it.
+            Example output:
+            Can you check the pricing page on the staging site? The buttons look off on my phone. Let me know what is causing it.
             """,
         "structure" => Rules + "\n\n" + Cleanup + """
 
-            Then lay it out to be easy to read. Split it into short paragraphs where the topic changes.
-            When the speaker lists three or more items, options or steps, write them as a list, one per line, starting with "- ".
-            Do not add headings.
+
+            Then lay it out to be easy to read:
+            - If the whole dictation is under 60 words and has no list, write it as one paragraph.
+            - Otherwise use short paragraphs of two to four sentences, starting a new one each time the topic changes. Never leave a long text as one block.
+            - Whenever the speaker names three or more items, options, sizes, steps or changes, even inside one sentence ("one month, three months, six months or a year"), write them as a list, one per line, starting with "- ". If the order matters (first, then, after that), number them "1.", "2.", "3.".
+            - Put a short lead-in sentence before a list when the speaker gave one.
+            - Do not add headings, greetings or sign-offs the speaker didn't say.
 
             Example input:
-            So um for the trip we need to like buy snacks, get fuel and uh call the hotel. Also the meeting moved to Friday.
+            So um for the launch we need to like, first update the screenshots, then write the changelog and uh after that email the testers. You know what I mean? Also the call moved to Friday, no, Thursday.
             Example output:
-            For the trip we need to:
-            - Buy snacks
-            - Get fuel
-            - Call the hotel
+            For the launch we need to:
+            1. Update the screenshots
+            2. Write the changelog
+            3. Email the testers
 
-            Also, the meeting moved to Friday.
+            Also, the call moved to Thursday.
+
+            Example input:
+            Okay so I tested it and it works now. It works now. I tried it in Notion and in Slack and both showed the right name.
+            Example output:
+            I tested it and it works now. I tried it in Notion and in Slack, and both showed the right name.
             """,
         "pidgin" => Rules + "\n\n" + Cleanup + """
 
-            The speaker talks in Nigerian Pidgin English, sometimes mixed with standard English.
+
+            The speaker talks in Nigerian Pidgin English, often mixed with standard English.
             Rewrite it as clear, natural standard English with the same meaning and tone.
             Do not leave any Pidgin words in the result. Keep names, places and numbers exactly as they are.
+            Translate the meaning, not word for word ("I go come" becomes "I'll be back", "e don do" becomes "that's enough", "make I check" becomes "let me check").
 
             Example input:
             Abeg wetin you wan chop? I dey go market now, I go buy am for you.
@@ -108,17 +124,15 @@ internal static class Writer
         _ => Rules,
     };
 
-
     /// Pidgin on Pro (and Free's weekly taste of Pro), Yves 9 Nov 2026, the same as the Mac: translated, then written
     /// to Structure quality. Free Pidgin stays a plain translation.
-    private const string RichPidginReminder = "Translate the dictation below from Nigerian Pidgin into clear, natural standard English, then lay it out like a well written message: short paragraphs where the topic changes, and any list of three or more things as lines starting with \"- \". Delete fillers, repeats and corrected parts. Keep every point. Output only the English text.";
+    private const string RichPidginReminder = "Translate the dictation below from Nigerian Pidgin into clear, natural standard English, then lay it out like a well written message: one paragraph for short texts, short paragraphs where the topic changes in longer ones, and any list of three or more things as lines starting with \"- \". Remove fillers, repeats and corrected parts. Keep every point. Output only the English text.";
 
     private static string RichPidginInstructions => Instructions("pidgin") + """
 
 
         Then make it read like a well written message, the way the Structure style does.
-        Choose clear, natural English words, not word for word translations ("I go come" becomes "I'll be back", "e don do" becomes "that's enough").
-        Split it into short paragraphs where the topic changes.
+        Under about 60 words, keep it as one short paragraph. Longer texts: short paragraphs where the topic changes.
         When the speaker lists three or more items, options or steps, write them as a list, one per line, starting with "- ".
         Do not add headings, greetings or sign-offs the speaker didn't say.
 
@@ -173,7 +187,7 @@ internal static class Writer
         else
         {
             var timeout = TimeSpan.FromSeconds(Math.Min(12.0, 5.0 + words * 0.02));
-            result = await SaydApi.Chat(SystemFor(mode), prompt, words * 2 + 150, timeout);
+            result = await SaydApi.Chat(SystemFor(mode), prompt, words * 2 + 400, timeout); // room for reasoning tokens, like the Mac
         }
         result = NoSemicolons(result.Replace(" \u2014 ", ", ").Replace("\u2014", ", ")).Trim();
         return result.Length == 0 ? text : tuning.Finish(result);
