@@ -160,6 +160,8 @@ export function buyerView(g: Gift) {
     months: g.months,
     delivery: g.delivery,
     toName: g.to_name,
+    fromName: g.from_name,
+    message: paid && g.status !== "refunded" ? g.message : null, // for the gift image on the thank-you page
     sendAt: g.send_at,
     sentAt: g.sent_at,
     code: paid && g.status !== "refunded" ? g.code : null,
