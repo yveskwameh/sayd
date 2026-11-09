@@ -1,20 +1,5 @@
-import FoundationModels
-
 /// Asks macOS whether Apple's on-device AI model is ready on this Mac.
-/// Polish, Structure and Pidgin to English need this model.
+/// Polish, Structure and Pidgin to English use it when it is (macOS 26 and later); otherwise Qwen or the cloud.
 enum AIStatus {
-    static func describe() -> String {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            return "Apple AI: ready"
-        case .unavailable(.deviceNotEligible):
-            return "Apple AI: not supported on this Mac"
-        case .unavailable(.appleIntelligenceNotEnabled):
-            return "Apple AI: Apple Intelligence is off"
-        case .unavailable(.modelNotReady):
-            return "Apple AI: still downloading"
-        case .unavailable:
-            return "Apple AI: unavailable"
-        }
-    }
+    @MainActor static func describe() -> String { AppleAI.describe() }
 }

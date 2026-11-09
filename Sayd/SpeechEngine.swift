@@ -7,15 +7,17 @@ enum SpeechError: Error {
     case noAudio
 }
 
-/// Turns microphone audio into text with Apple's on-device speech engine (SpeechAnalyzer).
-/// Everything stays on the Mac. This is the only file that talks to Apple's speech API,
-/// so other engines (Parakeet, Whisper) can be added later behind the same `transcribe` call.
+/// Turns microphone audio into text with Apple's on-device speech engine.
+/// macOS 26 and later: the new engine (SpeechAnalyzer). macOS 14 and 15: the older one (SFSpeechRecognizer),
+/// kept on the Mac when the language supports it (Yves, 9 Nov 2026: Sayd runs on macOS 14 and later).
+/// This is the only file that talks to Apple's speech API, so other engines can be added behind `transcribe`.
 final class SpeechEngine {
     private var locale: Locale?
 
     /// Picks the language and downloads Apple's speech model for it if needed.
     /// Returns true once the model is installed and ready.
     func prepare() async -> Bool {
+        guard #available(macOS 26, *) else { return Self.legacyRecognizer() != nil }
         do {
             _ = try await makeTranscriber()
             return true
@@ -25,6 +27,59 @@ final class SpeechEngine {
         }
     }
 
+    /// The older engine for this language, or English if the Mac's own language isn't supported.
+    private static func legacyRecognizer() -> SFSpeechRecognizer? {
+        for id in [Locale.current.identifier, "en-GB", "en-US"] {
+            if let r = SFSpeechRecognizer(locale: Locale(identifier: id)), r.isAvailable { return r }
+        }
+        return nil
+    }
+
+    /// macOS 14 and 15: feeds the mic's audio to SFSpeechRecognizer, on the Mac when it can be.
+    private func transcribeLegacy(
+        stream: AsyncStream<AVAudioPCMBuffer>,
+        onPartial: @escaping (String) -> Void
+    ) async throws -> String {
+        guard let recognizer = Self.legacyRecognizer() else { throw SpeechError.unsupportedLanguage }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.addsPunctuation = true
+
+        final class Box: @unchecked Sendable { var text = ""; var done = false; var error: Error? }
+        let box = Box()
+        let finished = AsyncStream<Void>.makeStream()
+        let task = recognizer.recognitionTask(with: request) { result, error in
+            if let result {
+                box.text = result.bestTranscription.formattedString
+                onPartial(box.text)
+                if result.isFinal { box.done = true; finished.continuation.finish() }
+            }
+            if let error { box.error = error; box.done = true; finished.continuation.finish() }
+        }
+
+        var buffersReceived = 0
+        var loudest: Float = 0
+        for await buffer in stream {
+            buffersReceived += 1
+            loudest = max(loudest, Self.peak(of: buffer))
+            request.append(buffer)
+        }
+        request.endAudio()
+        if buffersReceived == 0 || loudest < 0.003 {
+            task.cancel()
+            throw SpeechError.noAudio
+        }
+        // Wait for the final words, at most a few seconds.
+        let timeout = Task { try? await Task.sleep(for: .seconds(6)); finished.continuation.finish() }
+        for await _ in finished.stream {}
+        timeout.cancel()
+        if !box.done { task.finish() }
+        if box.text.isEmpty, let error = box.error { throw error }
+        return box.text
+    }
+
+    @available(macOS 26, *)
     private func resolveLocale() async throws -> Locale {
         if let locale { return locale }
         let candidates = [Locale.current, Locale(identifier: "en-GB"), Locale(identifier: "en-US")]
@@ -37,6 +92,7 @@ final class SpeechEngine {
         throw SpeechError.unsupportedLanguage
     }
 
+    @available(macOS 26, *)
     private func makeTranscriber() async throws -> SpeechTranscriber {
         let locale = try await resolveLocale()
         let transcriber = SpeechTranscriber(
@@ -58,6 +114,7 @@ final class SpeechEngine {
         stream: AsyncStream<AVAudioPCMBuffer>,
         onPartial: @escaping (String) -> Void
     ) async throws -> String {
+        guard #available(macOS 26, *) else { return try await transcribeLegacy(stream: stream, onPartial: onPartial) }
         let transcriber = try await makeTranscriber()
         let analyzer = SpeechAnalyzer(modules: [transcriber])
 

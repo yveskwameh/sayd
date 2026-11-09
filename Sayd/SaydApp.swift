@@ -12,13 +12,18 @@ struct SaydApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        // Scenes can't check the macOS version, so whether the window shows at launch is decided in
+        // AppDelegate (it hides the window straight away when it shouldn't open), on every macOS from 14.
+        mainWindow
+    }
+
+    private var mainWindow: some Scene {
         Window("Sayd", id: "main") {
             MainWindow(state: appDelegate.state)
                 .ignoresSafeArea(.container, edges: .top)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1360, height: 900)
-        .defaultLaunchBehavior(Self.windowAtLaunch ? .presented : .suppressed)
     }
 }
 
@@ -26,6 +31,25 @@ struct SaydApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = AppState()
     private var windowObservers: [NSObjectProtocol] = []
+
+    /// The main window opens with the app; when Sayd should start in the menu bar only, it is hidden
+    /// before it can be seen (alpha 0 first, then closed once SwiftUI has made it).
+    private func hideWindowAtLaunch() {
+        hideObserver = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { note in
+            guard let window = note.object as? NSWindow, window.identifier?.rawValue == "main" else { return }
+            window.alphaValue = 0
+            window.close()
+            window.alphaValue = 1
+            MainActor.assumeIsolated { self.stopHidingWindow() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.stopHidingWindow() }
+    }
+
+    private var hideObserver: NSObjectProtocol?
+    private func stopHidingWindow() {
+        if let hideObserver { NotificationCenter.default.removeObserver(hideObserver) }
+        hideObserver = nil
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         CrashReports.update()
@@ -36,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.start()
         Updates.shared.start()
         watchWindows()
+        if !SaydApp.windowAtLaunch { hideWindowAtLaunch() }
         DockIcon.update()
         Task { await Account.shared.refresh() }
     }
@@ -452,6 +477,6 @@ struct MenuButton: ButtonStyle {
             .frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 7).fill(primary ? Palette.accent : Palette.sunken))
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .pointerStyle(.link)
+            .linkPointer()
     }
 }

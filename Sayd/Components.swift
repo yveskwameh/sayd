@@ -234,7 +234,7 @@ struct Springy: ViewModifier {
             .animation(.spring(duration: 0.3, bounce: 0.45), value: pressed)
             .animation(.spring(duration: 0.3, bounce: 0.35), value: hovering)
             .onHover { hovering = $0 }
-            .pointerStyle(.link)
+            .linkPointer()
     }
 }
 
@@ -321,8 +321,38 @@ extension ButtonStyle where Self == PointerButtonStyle {
 
 /// A scroll view with Sayd's own thin scrollbar. The bar sits in its own lane on the right,
 /// so it never covers rows or buttons. Drag it, or scroll as usual.
+/// Sayd's own bar needs macOS 15; on macOS 14 the window uses the system's thin scrollbar instead.
 struct SaydScroll<Content: View>: View {
     /// When true, content shorter than the window sits in the vertical middle instead of at the top.
+    var centered = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if #available(macOS 15, *) {
+            SaydScrollBar(centered: centered) { content }
+        } else if centered {
+            GeometryReader { geo in
+                ScrollView { content.frame(maxWidth: .infinity, minHeight: geo.size.height) }
+            }
+        } else {
+            ScrollView { content }
+        }
+    }
+}
+
+/// Pointing hand over links and link-like controls. pointerStyle needs macOS 15; older macOS sets the cursor on hover.
+extension View {
+    @ViewBuilder func linkPointer() -> some View {
+        if #available(macOS 15, *) {
+            self.pointerStyle(.link)
+        } else {
+            self.onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+        }
+    }
+}
+
+@available(macOS 15, *)
+private struct SaydScrollBar<Content: View>: View {
     var centered = false
     @ViewBuilder var content: Content
 

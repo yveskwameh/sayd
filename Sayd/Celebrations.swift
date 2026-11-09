@@ -287,7 +287,7 @@ struct CelebrationToast: View {
         .offset(x: shown ? 0 : 380)
         .contentShape(Rectangle())
         .onTapGesture { dismiss() }
-        .pointerStyle(.link)
+        .linkPointer()
         .onAppear {
             withAnimation(.spring(duration: 0.5, bounce: 0.3)) { shown = true }
             withAnimation(.spring(duration: 0.6, bounce: 0.55).delay(0.2)) { iconPop = true }

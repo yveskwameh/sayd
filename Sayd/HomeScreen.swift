@@ -133,7 +133,7 @@ struct HomeScreen: View {
                     .hoverRow(cornerRadius: 10)
                     // Click a dictation to read all of it in History. The copy button still just copies.
                     .onTapGesture { open(entry) }
-                    .pointerStyle(.link)
+                    .linkPointer()
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(entry.cleaned)
                     .accessibilityAddTraits(.isButton)

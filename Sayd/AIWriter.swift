@@ -1,5 +1,4 @@
 import Foundation
-import FoundationModels
 
 /// How Sayd writes up what you said.
 enum WritingMode: String, CaseIterable, Identifiable, Codable {
@@ -128,12 +127,10 @@ final class AIWriter {
 
     let qwen = QwenEngine()
     let cloud = CloudAI()
-    private var sessions: [WritingMode: LanguageModelSession] = [:]
+    let apple = AppleAI()
 
-    var appleAvailable: Bool {
-        if case .available = SystemLanguageModel.default.availability { return true }
-        return false
-    }
+    /// Apple's AI is used only on macOS 26 and later, when it's ready on this Mac.
+    var appleAvailable: Bool { apple.available }
 
     /// The engine Sayd would use right now, or nil if none is set up.
     /// False once the Free plan's weekly cloud words are used up, so polishing stays on this Mac.
@@ -152,7 +149,7 @@ final class AIWriter {
     func prewarm(_ mode: WritingMode) {
         guard mode.usesAI else { return }
         switch engine {
-        case .apple: session(for: mode).prewarm()
+        case .apple: apple.prewarm(mode)
         case .qwen: Task { await qwen.load() }
         case .cloud: cloud.warmUp()
         case nil: break
@@ -176,13 +173,9 @@ final class AIWriter {
         case .apple:
             // Short notes get a short wait, long ones a bit more.
             let timeout = min(8.0, 2.0 + Double(words) * 0.03)
-            let session = session(for: mode)
-            defer { sessions[mode] = nil }  // fresh session next time, so dictations never mix
+            let apple = self.apple
             result = try await race(timeout: timeout) {
-                try await session.respond(
-                    to: prompt,
-                    options: GenerationOptions(samplingMode: .greedy)
-                ).content
+                try await apple.rewrite(mode, prompt: prompt)
             }
 
         case .cloud:
@@ -219,9 +212,9 @@ final class AIWriter {
         let result: String
         switch engine {
         case .apple:
-            let session = LanguageModelSession(instructions: instructions)
+            let apple = self.apple
             result = try await race(timeout: timeout) {
-                try await session.respond(to: prompt, options: GenerationOptions(samplingMode: .greedy)).content
+                try await apple.answer(instructions: instructions, prompt: prompt)
             }
         case .cloud:
             let cloud = self.cloud
@@ -273,13 +266,6 @@ final class AIWriter {
                 once.resume(with: .failure(Failure.timedOut))
             }
         }
-    }
-
-    private func session(for mode: WritingMode) -> LanguageModelSession {
-        if let existing = sessions[mode], !existing.isResponding { return existing }
-        let session = LanguageModelSession(instructions: mode.instructions)
-        sessions[mode] = session
-        return session
     }
 
     /// Removes <text> tags or quotes the model sometimes copies back.

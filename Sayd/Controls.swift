@@ -173,7 +173,7 @@ struct SaydSwitch: View {
         @Binding var pressed: Bool
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .pointerStyle(.link)
+                .linkPointer()
                 .onChange(of: configuration.isPressed) { _, new in
                     withAnimation(.spring(duration: 0.25)) { pressed = new }
                 }
