@@ -23,6 +23,10 @@ internal sealed class HistoryPage : UserControl
     private Guid? selectedId;
     private bool showRaw;
     private bool risen;
+    /// A restyled version on show, not saved until you press Keep this (Pro).
+    private (Guid Id, string Mode, string Text)? restyled;
+    private (Guid Id, string Mode)? restyling;
+    private Guid? restyleFailed;
 
     /// Set by Home's Recent rows: the dictation to show when History opens (cdb74e3 on the Mac).
     public static Guid? OpenAt;
@@ -287,10 +291,11 @@ internal sealed class HistoryPage : UserControl
                                   showRaw ? 1 : 0, i => { showRaw = i == 1; PaintDetail(); }) { HorizontalAlignment = HorizontalAlignment.Left };
 
         var body = new TextBlock { FontFamily = Ui.Font("Geist"), FontSize = 15, LineHeight = 23, Foreground = Br("Ink"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        if (showRaw) Ui.Diff(body, entry.Raw, entry.Cleaned, this); else body.Text = entry.Cleaned;
+        var shown = restyled is { } r && r.Id == entry.Id ? r : ((Guid, string, string)?)null;
+        if (showRaw) Ui.Diff(body, entry.Raw, entry.Cleaned, this); else body.Text = shown?.Item3 ?? entry.Cleaned;
         var textBox = new Border
         {
-            CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Background = Br("Bg"), BorderBrush = Br("Line"),
+            CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Background = Br("Bg"), BorderBrush = Br(shown == null ? "Line" : "Accent"),
             Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new Border { Padding = new Thickness(18), Child = body } },
         };
 
@@ -317,7 +322,7 @@ internal sealed class HistoryPage : UserControl
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var copy = CopyButton("Copy", "hi-copy", true, () => entry.Cleaned);
+        var copy = CopyButton("Copy", "hi-copy", true, () => shown?.Item3 ?? entry.Cleaned);
         copy.HorizontalAlignment = HorizontalAlignment.Stretch;
         buttons.Children.Add(copy);
         var original = CopyButton("Copy original", "hi-mic", false, () => entry.Raw);
@@ -330,12 +335,85 @@ internal sealed class HistoryPage : UserControl
             () => { Store.Delete(entry); App.Shared.Flash("Dictation deleted"); });
         Grid.SetColumn(delete, 2); buttons.Children.Add(delete);
 
+        var partList = new List<UIElement> { head, toggle, textBox, RestyleBar(entry, shown) };
+        if (Summaries.WorthIt(entry)) partList.Add(new NoteSummaryView(entry));
+        partList.Add(stats);
+        partList.Add(buttons);
         var grid = new Grid { RowSpacing = 16, Padding = new Thickness(28) };
-        foreach (var _ in Enumerable.Range(0, 5)) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var _ in partList) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
-        UIElement[] parts = { head, toggle, textBox, stats, buttons };
+        var parts = partList.ToArray();
         for (int i = 0; i < parts.Length; i++) { Grid.SetRow((FrameworkElement)parts[i], i); grid.Children.Add(parts[i]); }
         detail.Child = grid;
+    }
+
+    // MARK: Restyle (Pro)
+
+    /// "Restyle" with the other styles. Picking one writes the dictation again from what you said (not from the old
+    /// result, so Pidgin can still be translated); Keep this saves it in History, Back shows the saved version again.
+    private FrameworkElement RestyleBar(HistoryEntry entry, (Guid, string, string)? shown)
+    {
+        if (shown is { } r)
+        {
+            var g = new Grid { ColumnSpacing = 8 };
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.Children.Add(Ui.Row(8, Ui.Icon(Writer.Icon(r.Item2), 15, Br("AccentText")), Ui.Text($"Restyled as {Writer.ShortTitle(r.Item2)}", 13, "semibold", Br("AccentText"))));
+            var back = new Button { Style = Ui.Style("SoftButton"), Content = "Back" };
+            Motion.SetLift(back, true);
+            back.Click += (_, _) => { restyled = null; PaintDetail(); };
+            Grid.SetColumn(back, 1); g.Children.Add(back);
+            var keep = new Button { Style = Ui.Style("PrimaryButton"), Content = Ui.Row(6, Ui.Icon("hi-check", 14, Br("OnAccent")), Ui.Text("Keep this", 13, "semibold", Br("OnAccent"))) };
+            Motion.SetLift(keep, true);
+            keep.Click += (_, _) =>
+            {
+                restyled = null;
+                bool cloud = Settings.Current.CloudEnabled && Account.CanUseCloud;
+                Store.Restyle(entry, r.Item3, r.Item2, Writer.UsesAI(r.Item2) && cloud ? "Sayd cloud" : null);
+                App.Shared.Flash($"Saved as {Writer.ShortTitle(r.Item2)}");
+            };
+            Grid.SetColumn(keep, 2); g.Children.Add(keep);
+            return g;
+        }
+
+        bool pro = Account.IsPro;
+        var row = Ui.Row(6, Ui.Text("Restyle", 12, "semibold", Br("Muted")));
+        foreach (var mode in Writer.Modes.Where(m => m != (entry.Mode ?? "instant")))
+        {
+            bool busy = restyling is { } w && w.Id == entry.Id && w.Mode == mode;
+            var content = Ui.Row(5, busy ? new Spinner { Color = Br("AccentText") } : (UIElement)Ui.Icon(Writer.Icon(mode), 13, Br("Ink")), Ui.Text(Writer.ShortTitle(mode), 12, "semibold", Br("Ink")));
+            var chip = new Border { Height = 28, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(14), Background = Br("Sunken"), Child = content };
+            var pick = mode;
+            var b = Ui.Plain(chip, () => Restyle(entry, pick), pro ? $"Write it again as {Writer.Title(mode)}" : "Restyling is part of Pro");
+            b.IsEnabled = restyling == null;
+            row.Children.Add(b);
+        }
+        if (!pro) row.Children.Add(new ProBadge { VerticalAlignment = VerticalAlignment.Center });
+        if (restyleFailed == entry.Id) row.Children.Add(Ui.Text("Couldn't restyle this time.", 12, "regular", Br("WarnText")));
+        return row;
+    }
+
+    private async void Restyle(HistoryEntry entry, string mode)
+    {
+        if (!Account.IsPro) { App.Shared.OpenPage("Settings", "account"); return; }
+        restyling = (entry.Id, mode);
+        restyleFailed = null;
+        PaintDetail();
+        try
+        {
+            var text = TextCleaner.Clean(entry.Raw);
+            if (Writer.UsesAI(mode))
+            {
+                bool cloud = Settings.Current.CloudEnabled && Account.CanUseCloud;
+                if (!cloud && !PrivateWriter.IsReady) throw new InvalidOperationException("No writing model");
+                text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, mode, onDevice: !cloud)));
+            }
+            restyled = (entry.Id, mode, text);
+        }
+        catch (Exception e) { App.Log(e); restyleFailed = entry.Id; }
+        restyling = null;
+        PaintDetail();
     }
 
     /// Copy and Copy original: the icon turns into a tick with a bounce and the label says Copied, then back.

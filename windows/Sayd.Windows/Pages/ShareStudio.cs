@@ -31,8 +31,11 @@ internal static class ShareStudio
         var size = ShareNames.Parse(s.ShareSize, ShareSize.Portrait);
         (int Seat, int Total)? founding = null;
         bool menuOpen = false;
+        bool todos = false;
+        var brief = Summaries.Week(stats.Week(request.WeeksAgo)[0]);
 
         var places = new List<SharePlace> { SharePlace.Week };
+        if (brief != null) places.Add(SharePlace.Brief);
         if (stats.Streak > 0 || stats.BestStreak > 0) places.Add(SharePlace.Streak);
         places.AddRange(new[] { SharePlace.Level, SharePlace.Words, SharePlace.Year });
         if (Account.Plan == "founder" && Account.FounderSeat != null) places.Add(SharePlace.Founder);
@@ -41,6 +44,7 @@ internal static class ShareStudio
 
         ShareContent content() => place switch
         {
+            SharePlace.Brief when brief != null => ShareContent.Brief(brief, stats, request.WeeksAgo, todos),
             SharePlace.Streak => ShareContent.Streak(stats),
             SharePlace.Level => ShareContent.Level(stats),
             SharePlace.Words => ShareContent.Words(stats),
@@ -238,7 +242,28 @@ internal static class ShareStudio
 
         addRow(new Grid(), star: true);
 
-        var lockLine = Ui.Row(8, Ui.Icon("hi-lock", 13, Br("Muted")), Ui.Text("Only your numbers are shared, never what you said.", 11.5, "regular", Br("Muted"), wrap: true));
+        // Week in brief: the to-dos stay off the picture unless they're added here.
+        var todoHost = new Grid();
+        void paintTodos()
+        {
+            todoHost.Children.Clear();
+            if (place != SharePlace.Brief || brief == null || brief.Todos.Count == 0) return;
+            var box = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1.5),
+                BorderBrush = Br(todos ? "Accent" : "Line"), Background = todos ? Br("Accent") : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                Child = todos ? Ui.Icon("hi-check", 11, Br("OnAccent")) : null,
+            };
+            var b = Ui.Plain(Ui.Row(10, box, Ui.Text("Add my to-dos", 13, "regular", Br("Ink"))), () => { todos = !todos; paintTodos(); redraw(); });
+            b.HorizontalAlignment = HorizontalAlignment.Left;
+            todoHost.Children.Add(b);
+        }
+        addRow(todoHost);
+
+        var lockText = Ui.Text("", 11.5, "regular", Br("Muted"), wrap: true);
+        void paintLock() => lockText.Text = place == SharePlace.Brief ? "Shares your summary and topics. Your to-dos only if you add them."
+                                                                     : "Only your numbers are shared, never what you said.";
+        var lockLine = Ui.Row(8, Ui.Icon("hi-lock", 13, Br("Muted")), lockText);
         addRow(lockLine);
 
         // Copy and Save
@@ -369,7 +394,7 @@ internal static class ShareStudio
             if (Account.FounderSeat is int seat) { founding = (seat, Pricing.FoundingPlaces); if (!closing) paintAll(); }
         }
 
-        void paintAll() { paintWhat(); paintLooks(); paintStyles(); paintSizes(); redraw(); }
+        void paintAll() { paintWhat(); paintLooks(); paintStyles(); paintSizes(); paintTodos(); paintLock(); redraw(); }
         paintAll();
 
         dim.KeyDown += (_, e) =>

@@ -36,6 +36,8 @@ internal sealed class DictionaryEntry
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Word { get; set; } = "";
     public List<string> HeardAs { get; set; } = new();
+    /// Added by Sayd from your dictations (WordLearner), not typed in. Null on words you added.
+    public bool? Learned { get; set; }
 }
 
 /// History and dictionary on this PC: %LOCALAPPDATA%\Sayd\history.json and dictionary.json.
@@ -126,7 +128,20 @@ internal static class Store
     public static void RemoveWord(DictionaryEntry entry)
     {
         Dictionary.RemoveAll(e => e.Id == entry.Id);
+        // A word you took out is never learned again (WordLearner).
+        WordLearner.Dismiss(entry.Word);
         SaveDictionary();
+    }
+
+    /// Restyle (Pro): a past dictation saved again in another style.
+    public static void Restyle(HistoryEntry entry, string text, string mode, string? engine)
+    {
+        var kept = History.FirstOrDefault(e => e.Id == entry.Id);
+        if (kept == null) return;
+        kept.Cleaned = text;
+        kept.Mode = mode;
+        kept.Engine = engine;
+        SaveHistory();
     }
 
     public static IEnumerable<string> Words => Dictionary.Select(e => e.Word);

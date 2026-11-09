@@ -49,6 +49,15 @@ internal sealed class ProgressPage : UserControl
         top.Children.Add(level);
         page.Children.Add(top);
 
+        // Your week in brief (Pro), for the week shown in the recap, so past weeks can be summed up too.
+        if (!firstWeek)
+        {
+            var days = stats.Week(weeksAgo);
+            var brief = new WeekBriefCard(stats.Entries(days), days[0], weeksAgo == 0, weeksAgo);
+            if (rise) Motion.SetRise(brief, 0.1);
+            page.Children.Add(brief);
+        }
+
         var middle = new Grid { ColumnSpacing = 14 };
         middle.ColumnDefinitions.Add(new ColumnDefinition());
         middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });

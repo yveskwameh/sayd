@@ -72,6 +72,10 @@ internal sealed class Settings
     public string ShareDesign { get; set; } = "sayd";
     public string ShareBackground { get; set; } = "spoken";
     public string ShareSize { get; set; } = "portrait";
+    /// The Dictionary fills itself (Pro): Sayd adds names and words you use often (the switch on the Dictionary page).
+    public bool LearnWords { get; set; } = true;
+    /// Words removed from the Dictionary, lowercased. Sayd never learns these again.
+    public List<string> LearnDismissed { get; set; } = new();
 
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");

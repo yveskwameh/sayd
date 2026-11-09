@@ -62,5 +62,6 @@
     <Content Include="Assets\Brand\*.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Store\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Share\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Words\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -17,9 +17,9 @@ namespace Sayd;
 
 // Share images, the same designs as ShareImages.swift on the Mac (1ecdd9e, 007aa57, 9f6f6f7, 6f8f67e, d258f34).
 // Every image is drawn at its exact pixel size in XAML and saved as a PNG with RenderTargetBitmap.
-// The Mac's Week in brief needs weekly summaries, which Windows doesn't have yet, so it isn't offered here.
+// Week in brief shares the week's summary and topics (Summaries.cs), and the to-dos only when the person adds them.
 
-internal enum SharePlace { Week, Streak, Level, Words, Year, Founder, Gift }
+internal enum SharePlace { Week, Brief, Streak, Level, Words, Year, Founder, Gift }
 internal enum ShareDesign { Sayd, Paper, Big, Receipt }
 internal enum ShareBackground { Spoken, Rings, Said, Evergreen }
 internal enum ShareSize { Square, Portrait, Story, Wide }
@@ -30,17 +30,17 @@ internal static class ShareNames
 {
     public static string Title(this SharePlace p) => p switch
     {
-        SharePlace.Week => "Your week", SharePlace.Streak => "Streak", SharePlace.Level => "Level", SharePlace.Words => "Words",
+        SharePlace.Week => "Your week", SharePlace.Brief => "Week in brief", SharePlace.Streak => "Streak", SharePlace.Level => "Level", SharePlace.Words => "Words",
         SharePlace.Year => "Your year", SharePlace.Founder => "Founding member", _ => "Your gift",
     };
     public static string Icon(this SharePlace p) => p switch
     {
-        SharePlace.Week => "hi-calendar", SharePlace.Streak => "hi-fire", SharePlace.Level => "hi-crown", SharePlace.Words => "hi-text",
+        SharePlace.Week => "hi-calendar", SharePlace.Brief => "hi-note", SharePlace.Streak => "hi-fire", SharePlace.Level => "hi-crown", SharePlace.Words => "hi-text",
         SharePlace.Year => "hi-trend", SharePlace.Founder => "hi-award", _ => "hi-gift",
     };
     public static string Detail(this SharePlace p) => p switch
     {
-        SharePlace.Week => "Words, speed and fillers this week", SharePlace.Streak => "Days in a row", SharePlace.Level => "Your level and XP",
+        SharePlace.Week => "Words, speed and fillers this week", SharePlace.Brief => "Your week's summary, in short", SharePlace.Streak => "Days in a row", SharePlace.Level => "Your level and XP",
         SharePlace.Words => "Every word, all time", SharePlace.Year => "The year in words", SharePlace.Founder => "Your founding member card",
         _ => "The gift you opened",
     };
@@ -85,6 +85,10 @@ internal sealed class ShareContent
     public string HeroLabel = "";
     public List<(string Value, string Label)> Stats = new();
     public (int Seat, int Total, string Name, string Since)? Founder;
+    /// Week in brief: the summary, its topics and (only if added) the to-dos.
+    public string? Body;
+    public List<string> Chips = new();
+    public List<string> Todos = new();
 
     /// The line as Sayd would write it, without the fillers.
     public string Title => string.Join(" ", Tokens.Where(t => t.Kind != Kind.Filler).Select(t => t.Text));
@@ -152,6 +156,18 @@ internal sealed class ShareContent
             Kicker = $"{FirstName} week · {Range(stats.Week(weeksAgo))}",
             Tokens = Line($"{{O}} I saved {{P}} {saved} {(weeksAgo == 0 ? "this" : "that")} week by talking", o, p),
             Hero = Sayd.Stats.Duration(w.SavedMinutes), HeroLabel = "saved by talking", Stats = list,
+        };
+    }
+
+    public static ShareContent Brief(WeekSummary s, Stats stats, int weeksAgo, bool todos)
+    {
+        var (o, p) = Fillers(stats);
+        return new ShareContent
+        {
+            Kicker = $"{FirstName} week in brief · {Range(stats.Week(weeksAgo))}",
+            Tokens = Line("{O} This was my week, {P} summed up", o, p),
+            Hero = $"{s.Dictations}", HeroLabel = "dictations, summed up by Sayd",
+            Body = s.Summary, Chips = s.Topics.Take(4).ToList(), Todos = todos ? s.Todos.Take(3).ToList() : new(),
         };
     }
 
@@ -476,6 +492,49 @@ internal static class ShareImage
         return g;
     }
 
+    /// Week in brief on the card: the summary in serif, the topics as chips, and the to-dos when they were added.
+    private static FrameworkElement Brief(ShareContent c, ShareNames.Metrics m, bool showTodos = true)
+    {
+        var col = new StackPanel();
+        if (c.Body is string body)
+        {
+            double size = m.Type * 0.34;
+            var t = T(body, size, "GeistSerif", Body, wrap: true);
+            t.LineHeight = size * 1.2 + m.Type * 0.1;
+            col.Children.Add(t);
+        }
+        if (c.Chips.Count > 0)
+        {
+            var flow = new FlowPanel { Spacing = 10, LineSpacing = 10, Margin = new Thickness(0, 20, 0, 0) };
+            foreach (var chip in c.Chips)
+                flow.Children.Add(new Border
+                {
+                    Padding = new Thickness(m.StatLabel * 0.9, m.StatLabel * 0.55, m.StatLabel * 0.9, m.StatLabel * 0.55), CornerRadius = new CornerRadius(999),
+                    Background = C(Mint), Child = T(chip, m.StatLabel, "GeistSemiBold", MintInk),
+                });
+            col.Children.Add(flow);
+        }
+        if (showTodos && c.Todos.Count > 0)
+        {
+            var list = new StackPanel { Spacing = 10, Margin = new Thickness(0, m.Gap * 0.5, 0, 0) };
+            list.Children.Add(T("I SAID I’D", m.StatLabel * 0.85, "GeistSemiBold", Muted, 1.5));
+            foreach (var todo in c.Todos)
+            {
+                double box = m.StatLabel * 0.9;
+                var text = T(todo, m.StatLabel * 1.1, "Geist", Ink);
+                text.TextTrimming = TextTrimming.CharacterEllipsis;
+                text.VerticalAlignment = VerticalAlignment.Center;
+                list.Children.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 14,
+                    Children = { new Rectangle { Width = box, Height = box, RadiusX = 5, RadiusY = 5, Stroke = C(Sage), StrokeThickness = 2, VerticalAlignment = VerticalAlignment.Center }, text },
+                });
+            }
+            col.Children.Add(list);
+        }
+        return col;
+    }
+
     private static FrameworkElement Seal(int seat, int total, double d)
     {
         var g = new Grid { Width = d, Height = d };
@@ -528,10 +587,17 @@ internal static class ShareImage
         if (c.Founder is { } f) main = FounderBody(f, m, size);
         else if (size == ShareSize.Wide)
         {
-            var row = Columns(40, VerticalAlignment.Bottom, Blocks(c.Tokens, m.Type), StatGrid(c.Stats, m));
+            var row = Columns(40, VerticalAlignment.Bottom, Blocks(c.Tokens, m.Type), c.Body != null ? Brief(c, m, showTodos: false) : StatGrid(c.Stats, m));
             row.VerticalAlignment = VerticalAlignment.Bottom;
             row.Margin = new Thickness(0, m.Gap, 0, 0);
             main = row;
+        }
+        else if (c.Body != null)
+        {
+            var blocks = Blocks(c.Tokens, m.Type);
+            var brief = Brief(c, m);
+            brief.Margin = new Thickness(0, m.Gap * 0.6, 0, 0);
+            main = new StackPanel { Margin = new Thickness(0, m.Gap, 0, 0), VerticalAlignment = VerticalAlignment.Top, Children = { blocks, brief } };
         }
         else
         {
@@ -612,7 +678,13 @@ internal static class ShareImage
 
         var heading = T(title, m.Type * (wide ? 1.2 : 1.3), "GeistSerif", Ink, -m.Type * 0.035, wrap: true);
         var rows = new StackPanel();
-        foreach (var (value, label) in c.Stats)
+        if (c.Body is string brief)
+        {
+            rows.Spacing = 16;
+            rows.Children.Add(T(brief, m.StatLabel * 1.3, "Geist", Body, wrap: true));
+            rows.Children.Add(T(string.Join("  ·  ", c.Chips), m.StatLabel, "GeistSemiBold", Link, wrap: true));
+        }
+        else foreach (var (value, label) in c.Stats)
         {
             rows.Children.Add(new Rectangle { Height = 1.5, Fill = C(0xCFDAD3) });
             var r = new Grid { Padding = new Thickness(0, wide ? 10 : 18, 0, wide ? 10 : 18) };
@@ -745,7 +817,8 @@ internal static class ShareImage
         var k2 = centered(T(parts.Length > 1 ? parts[1] : "getsayd.xyz", 18 * s, "Geist", Muted)); k2.Margin = new Thickness(0, 6, 0, 0);
         paper.Children.Add(k1); paper.Children.Add(k2);
         paper.Children.Add(dashes());
-        foreach (var (value, label) in c.Stats)
+        var lines = c.Body != null ? c.Chips.Select(chip => (Value: "✓", Label: chip)).ToList() : c.Stats.Select(x => (x.Value, x.Label)).ToList();
+        foreach (var (value, label) in lines)
         {
             var r = new Grid { Padding = new Thickness(0, 8 * s, 0, 8 * s) };
             r.Children.Add(T(label.ToUpperInvariant(), 24 * s, "GeistMedium", Ink, 1));
@@ -756,7 +829,7 @@ internal static class ShareImage
         }
         paper.Children.Add(dashes());
         var total = new Grid();
-        var tl = T("TOTAL", 22 * s, "GeistBold", Ink, 2); tl.VerticalAlignment = VerticalAlignment.Bottom; tl.Margin = new Thickness(0, 0, 0, 12 * s);
+        var tl = T(c.Body != null ? "DICTATIONS" : "TOTAL", 22 * s, "GeistBold", Ink, 2); tl.VerticalAlignment = VerticalAlignment.Bottom; tl.Margin = new Thickness(0, 0, 0, 12 * s);
         var tv = T(c.Hero, 68 * s, "GeistSerif", Ink); tv.HorizontalAlignment = HorizontalAlignment.Right;
         total.Children.Add(tl); total.Children.Add(tv);
         paper.Children.Add(total);

@@ -22,6 +22,8 @@ public partial class App : Application
     private PillWindow? pill;
     private readonly Recorder recorder = new();
     private DispatcherQueue queue = null!;
+    /// The UI thread's queue, for work that finishes in the background (WordLearner).
+    internal DispatcherQueue Queue => queue;
 
     /// Something changed that the window or the pill shows. Raised on the UI thread.
     public event Action? Changed;
@@ -78,6 +80,8 @@ public partial class App : Application
 
         if (talkKey != null) talkKey.Shortcut = vk => queue.TryEnqueue(() => ShortcutPressed(vk));
         recorder.Level += level => queue.TryEnqueue(() => PushLevel(level));
+        // New words from your dictations, once Sayd has settled in (the Dictionary fills itself, Pro).
+        _ = System.Threading.Tasks.Task.Delay(20_000).ContinueWith(_ => queue.TryEnqueue(() => WordLearner.Learn(force: true)));
         try { pill = new PillWindow(); } catch (Exception e) { Log(e); }
         Account.LimitCrossed += () => queue.TryEnqueue(() => { LimitSheetPending = true; LimitSheet?.Invoke(); });
         Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
@@ -699,6 +703,7 @@ public partial class App : Application
                     Raw = raw, Cleaned = text, AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
                     Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
                 });
+            queue.TryEnqueue(() => WordLearner.Learn());
             SetPhase(Phase.Idle);
             SetStatus($"{(copy ? "Copied" : "Pasted")} in {watch.Elapsed.TotalSeconds:0.0} s");
             ShowNotice(copy ? Notice.Copied : Notice.Pasted, "", 4, Stats.Words(text));

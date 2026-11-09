@@ -21,14 +21,15 @@ internal sealed class DictionaryPage : UserControl
     public DictionaryPage()
     {
         Content = root;
-        Loaded += (_, _) => { Build(); Store.Changed += Refresh; };
-        Unloaded += (_, _) => Store.Changed -= Refresh;
+        Loaded += (_, _) => { Build(); Store.Changed += Refresh; WordLearner.Changed += Refresh; WordLearner.Learn(force: true); };
+        Unloaded += (_, _) => { Store.Changed -= Refresh; WordLearner.Changed -= Refresh; };
         Ui.RebuildOnTheme(this, Build);
     }
 
     private Brush Br(string k) => Ui.Br(k, this);
     private static string CountText() => Store.Dictionary.Count == 1 ? "1 word" : $"{Store.Dictionary.Count} words";
-    private void Refresh() => DispatcherQueue.TryEnqueue(() => { countPill.Text = CountText(); PaintList(); });
+    private void Refresh() => DispatcherQueue.TryEnqueue(() => { countPill.Text = CountText(); PaintFound(); PaintList(); });
+    private readonly Grid foundArea = new();
 
     private int Usage(DictionaryEntry e) => Store.History.Count(h => h.Cleaned.Contains(e.Word, StringComparison.CurrentCultureIgnoreCase));
 
@@ -46,7 +47,18 @@ internal sealed class DictionaryPage : UserControl
         countPill.IconBrush = Br("AccentText");
         var head = new Grid();
         head.Children.Add(title);
-        head.Children.Add(countPill);
+        var right = Ui.Row(14, countPill);
+        right.HorizontalAlignment = HorizontalAlignment.Right; right.VerticalAlignment = VerticalAlignment.Bottom;
+        if (Account.IsPro)
+        {
+            // The Dictionary fills itself (Pro): Sayd adds names and words you use often.
+            var learn = new SaydSwitch { IsOn = Settings.Current.LearnWords, VerticalAlignment = VerticalAlignment.Center };
+            learn.Toggled += on => { Settings.Current.LearnWords = on; Settings.Current.Save(); if (on) WordLearner.Learn(force: true); PaintFound(); };
+            var learnRow = Ui.Row(8, Ui.Text("Learn my words", 13, "medium", Br("Muted")), learn);
+            ToolTipService.SetToolTip(learnRow, "Sayd adds names and words you use often, from your dictations on this PC");
+            right.Children.Insert(0, learnRow);
+        }
+        head.Children.Add(right);
         root.Children.Add(head);
 
         var fields = new Grid { ColumnSpacing = 8 };
@@ -63,11 +75,16 @@ internal sealed class DictionaryPage : UserControl
         fields.Children.Add(wordField); fields.Children.Add(heardField); fields.Children.Add(add);
         word.TextChanged += (_, _) => PaintAdd();
         PaintAdd();
-        Grid.SetRow(fields, 1);
-        root.Children.Add(fields);
+        // The found-words card sits under the fields, in the same row, so the gap only shows when it does.
+        var fieldsAndFound = new StackPanel();
+        fieldsAndFound.Children.Add(fields);
+        Ui.Attach(fieldsAndFound, foundArea);
+        Grid.SetRow(fieldsAndFound, 1);
+        root.Children.Add(fieldsAndFound);
 
         Grid.SetRow(listArea, 2);
         Ui.Attach(root, listArea);
+        PaintFound();
         PaintList();
     }
 
@@ -161,8 +178,16 @@ internal sealed class DictionaryPage : UserControl
         letter.HorizontalAlignment = HorizontalAlignment.Center;
         var badge = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Background = Br("AccentSoft"), Child = letter };
         var names = Ui.Column(1, Ui.Text(e.Word, 14, "semibold", Br("Ink")),
-                              Ui.Text(e.HeardAs.Count == 0 ? "Always spelled this way" : "Fixes " + string.Join(", ", e.HeardAs), 11, "regular", Br("Muted")));
-        var remove = Ui.Plain(Ui.Icon("hi-close", 13, Br("Muted")), () => Store.RemoveWord(e), $"Remove {e.Word}");
+                              Ui.Text(e.HeardAs.Count == 0 ? (e.Learned == true ? "Learned from your dictations" : "Always spelled this way")
+                                                           : "Fixes " + string.Join(", ", e.HeardAs), 11, "regular", Br("Muted")));
+        var removeButton = Ui.Plain(Ui.Icon("hi-close", 13, Br("Muted")), () => Store.RemoveWord(e), $"Remove {e.Word}");
+        FrameworkElement remove = removeButton;
+        if (e.Learned == true)
+        {
+            var spark = Ui.Icon("hi-sparkles", 13, Br("AccentText"));
+            ToolTipService.SetToolTip(spark, "Sayd learned this word");
+            remove = Ui.Row(8, spark, removeButton);
+        }
         var top = new Grid { ColumnSpacing = 10 };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition());
@@ -182,6 +207,59 @@ internal sealed class DictionaryPage : UserControl
         Grid.SetColumn(count, 1); bar.Children.Add(count);
 
         return Widgets.Card(Ui.Column(10, top, bar), padding: 14);
+    }
+
+    /// What Sayd found in your dictations. Free: the words with the Pro chip and See Pro.
+    /// Pro with learning switched off: click a word to add it, or turn learning on.
+    private void PaintFound()
+    {
+        foundArea.Children.Clear();
+        var found = WordLearner.FoundWords;
+        bool pro = Account.IsPro;
+        if (found.Count == 0 || (pro && Settings.Current.LearnWords)) return;
+
+        var title = Ui.Text(found.Count == 1 ? "Sayd found a word you use often" : $"Sayd found {found.Count} words you use often", 14, "semibold", Br("Ink"));
+        var titleRow = Ui.Row(8, title);
+        if (!pro) titleRow.Children.Add(new ProBadge { VerticalAlignment = VerticalAlignment.Center });
+        var note = Ui.Text(pro ? "Click a word to add it, or let Sayd add words like these by itself."
+                               : "With Pro, your Dictionary fills itself with the names and words you use, so they're always spelled right.", 12.5, "regular", Br("Muted"), wrap: true);
+        var chips = Ui.Row(6);
+        foreach (var f in found.Take(6))
+        {
+            var content = Ui.Row(5);
+            if (pro) content.Children.Add(Ui.Icon("hi-plus", 11, Br("Ink")));
+            content.Children.Add(Ui.Text(f.Word, 12, "semibold", Br("Ink")));
+            content.Children.Add(Ui.Text($"{f.Uses}×", 11, "regular", Br("Muted")));
+            var chip = new Border { Height = 26, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(13), Background = Br("Sunken"), Child = content };
+            if (pro) { var take = f; chips.Children.Add(Ui.Plain(chip, () => WordLearner.Take(take), $"Add {f.Word}")); }
+            else chips.Children.Add(chip);
+        }
+        if (found.Count > 6) chips.Children.Add(Ui.Text($"+{found.Count - 6} more", 12, "regular", Br("Muted")));
+
+        var action = new Button { Style = Ui.Style("SecondaryButton"), Content = pro ? "Turn on learning" : "See Pro", VerticalAlignment = VerticalAlignment.Center };
+        Motion.SetLift(action, true);
+        action.Click += (_, _) =>
+        {
+            if (!pro) { App.Shared.OpenPage("Settings", "account"); return; }
+            Settings.Current.LearnWords = true; Settings.Current.Save();
+            Build();
+            WordLearner.Learn(force: true);
+        };
+
+        var grid = new Grid { ColumnSpacing = 16 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var tile = Ui.Tile("hi-sparkles", 18, 40, 11, Br("AccentSoft"), Br("AccentText"));
+        tile.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(tile);
+        var text = Ui.Column(8, titleRow, note, chips);
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+        Grid.SetColumn(action, 2); grid.Children.Add(action);
+        var card = Widgets.Box(grid, this, "Surface", 16, new Thickness(16), line: true);
+        card.Margin = new Thickness(0, 20, 0, 0);
+        Motion.SetRise(card, 0);
+        foundArea.Children.Add(card);
     }
 
     private FrameworkElement Empty()
