@@ -32,6 +32,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
             <img class="logo light" src="/brand/sayd-logo-light.svg" alt="Sayd" width="66" height="26" />
             <img class="logo dark" src="/brand/sayd-logo-dark.svg" alt="" width="66" height="26" />
           </a>
+          <p class="slogan">Easier Sayd than typed.</p>
           <p>AI dictation for Mac and Windows. Talk in any app and keep the words you meant.</p>
         </div>
         <nav class="cols" aria-label="Footer">
@@ -56,6 +57,8 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   .wrap { width: 100%; box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
   svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 40px; }
+  .brand .slogan { margin: 18px 0 0; font: 400 26px/1.1 var(--serif); letter-spacing: -0.02em; color: var(--ink); max-width: none; }
+  .brand .slogan + p { margin-top: 10px; }
   .brand p { margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 30ch; }
   .logo { height: 26px; width: auto; display: block; }
   .logo.dark { display: none; }
