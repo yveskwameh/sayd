@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
@@ -120,6 +121,12 @@ final class HotkeyMonitor {
         get { lock.withLock { _key } }
         set { lock.withLock { _key = newValue; isDown = false; swallowUp = nil } }
     }
+    /// Sayd's ⌃⌥ shortcut keys that macOS already delivers as system hot keys (SaydShortcuts). The listener leaves
+    /// them alone, so a shortcut never fires twice.
+    var keysHandledElsewhere: Set<Int> {
+        get { lock.withLock { _keysHandledElsewhere } }
+        set { lock.withLock { _keysHandledElsewhere = newValue } }
+    }
     /// True while Esc should go to Sayd (hands-free is listening), so Esc never reaches the app underneath then.
     var claimsEscape: Bool {
         get { lock.withLock { _claimsEscape } }
@@ -134,6 +141,7 @@ final class HotkeyMonitor {
     private var _key: TalkKey = .rightOption
     private var _recorder: ((_ kind: KeyEventKind, _ code: Int, _ held: Set<Int>) -> Void)?
     private var _claimsEscape = false
+    private var _keysHandledElsewhere: Set<Int> = []
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -276,7 +284,7 @@ final class HotkeyMonitor {
             }
             let shortcut = flags.contains(.maskControl) && flags.contains(.maskAlternate)
                 && !flags.contains(.maskCommand) && !flags.contains(.maskShift)
-            guard shortcut, !repeating else { return false }
+            guard shortcut, !repeating, !_keysHandledElsewhere.contains(code) else { return false }
             switch code {
             case 9:
                 if let onPasteLast { onMain { onPasteLast() } }
@@ -339,3 +347,58 @@ final class HotkeyMonitor {
 }
 
 enum KeyEventKind { case down, repeatDown, up, flags }
+
+
+/// Sayd's own shortcuts, ⌃⌥V (paste the last dictation again) and ⌃⌥1 to 4 (writing style), registered with macOS
+/// as system hot keys. These work even while a password field or an app's secure keyboard entry hides ordinary key
+/// presses from Sayd's keyboard listener (only modifier keys get through then, which is why the talk key still worked).
+/// A shortcut another app already owns stays with the keyboard listener instead.
+@MainActor
+final class SaydShortcuts {
+    static let shared = SaydShortcuts()
+
+    var onPasteLast: (() -> Void)?
+    var onSwitchStyle: ((Int) -> Void)?
+    /// Key codes macOS accepted, for HotkeyMonitor.keysHandledElsewhere.
+    private(set) var keyCodes: Set<Int> = []
+
+    private var handler: EventHandlerRef?
+    private var refs: [EventHotKeyRef] = []
+    /// id 1 is V, ids 2 to 5 are the number keys 1 to 4.
+    private let keys: [(id: UInt32, code: Int)] = [(1, kVK_ANSI_V), (2, kVK_ANSI_1), (3, kVK_ANSI_2), (4, kVK_ANSI_3), (5, kVK_ANSI_4)]
+
+    func start() {
+        guard handler == nil else { return }
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let installed = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hotKey = EventHotKeyID()
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                           nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKey)
+            guard status == noErr, hotKey.signature == OSType(0x5341_5944) else { return OSStatus(eventNotHandledErr) }
+            let id = hotKey.id
+            DispatchQueue.main.async { MainActor.assumeIsolated { SaydShortcuts.shared.fire(id) } }
+            return noErr
+        }, 1, &spec, nil, &handler)
+        guard installed == noErr else {
+            debugLog("Sayd: couldn't listen for the ⌃⌥ shortcuts, status", installed)
+            return
+        }
+        let mods = UInt32(controlKey | optionKey)
+        for key in keys {
+            var ref: EventHotKeyRef?
+            let id = EventHotKeyID(signature: OSType(0x5341_5944), id: key.id) // "SAYD"
+            let status = RegisterEventHotKey(UInt32(key.code), mods, id, GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref {
+                refs.append(ref)
+                keyCodes.insert(key.code)
+            } else {
+                debugLog("Sayd: ⌃⌥ shortcut \(key.id) is taken by another app, status", status)
+            }
+        }
+    }
+
+    private func fire(_ id: UInt32) {
+        if id == 1 { onPasteLast?() }
+        else if (2...5).contains(id) { onSwitchStyle?(Int(id) - 2) }
+    }
+}
