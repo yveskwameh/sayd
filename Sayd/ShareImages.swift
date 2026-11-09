@@ -27,6 +27,18 @@ enum SharePlace: String, CaseIterable, Identifiable {
         case .gift: return "Your gift"
         }
     }
+    var icon: String {
+        switch self {
+        case .week: return "hi-calendar"
+        case .brief: return "hi-note"
+        case .streak: return "hi-fire"
+        case .level: return "hi-crown"
+        case .words: return "hi-text"
+        case .year: return "hi-trend"
+        case .founder: return "hi-award"
+        case .gift: return "hi-gift"
+        }
+    }
 }
 
 enum ShareDesign: String, CaseIterable, Identifiable {
@@ -38,6 +50,14 @@ enum ShareDesign: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         case .big: return "Big number"
         case .receipt: return "Receipt"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .sayd: return "hi-sparkles"
+        case .paper: return "hi-dictionary"
+        case .big: return "hi-target"
+        case .receipt: return "hi-note"
         }
     }
 }
@@ -157,7 +177,7 @@ struct ShareContent {
         let w = stats.summary(weeksAgo), before = stats.summary(weeksAgo + 1)
         let (o, p) = fillers(stats)
         let saved = HomeScreen.duration(w.savedMinutes).split(separator: " ").map { "*\($0)*" }.joined(separator: " ")
-        var stats4: [(String, String)] = [(w.words.formatted(), "words spoken"),
+        var stats4: [(String, String)] = [(shortNumber(w.words), "words spoken"),
                                           ("\(w.pace) wpm", w.pace >= 80 ? "about \(max(2, w.pace / 40))× my typing" : "talking speed"),
                                           ("\(stats.streak) \(stats.streak == 1 ? "day" : "days")", "streak")]
         if before.fillersPerMinute > 0, w.fillersPerMinute < before.fillersPerMinute {
@@ -187,7 +207,7 @@ struct ShareContent {
         return ShareContent(kicker: "\(firstName) streak",
                             tokens: line("{O} *\(days)* \(days == 1 ? "day" : "days") in a row of {P} talking instead of typing", opener: o, pause: p),
                             hero: "\(days)", heroLabel: days == 1 ? "day streak" : "day streak",
-                            stats: [("\(stats.bestStreak) days", "best streak"), (month.formatted(), "words this month"),
+                            stats: [("\(stats.bestStreak) days", "best streak"), (shortNumber(month), "words this month"),
                                     ("Level \(stats.level)", stats.levelTitle)])
     }
 
@@ -197,7 +217,7 @@ struct ShareContent {
         return ShareContent(kicker: "\(firstName) new level",
                             tokens: line("{O} I just hit Level *\(stats.level)*, {P} \(titleWords)", opener: o, pause: p),
                             hero: "\(stats.level)", heroLabel: stats.levelTitle,
-                            stats: [(stats.xp.formatted(), "XP earned"), ("\(stats.badges.filter(\.earned).count)", "badges"),
+                            stats: [(shortNumber(stats.xp), "XP earned"), ("\(stats.badges.filter(\.earned).count)", "badges"),
                                     ("\(stats.summary(0).pace) wpm", "talking speed")])
     }
 
@@ -215,8 +235,13 @@ struct ShareContent {
         return (words, Int(saved.rounded()), days, apps)
     }
 
+    /// Big numbers in short (Yves, 9 Nov 2026): 1.2M for millions, 125K from a hundred thousand, otherwise in full.
     static func shortNumber(_ n: Int) -> String {
-        if n >= 1_000_000 { return String(format: n % 1_000_000 == 0 ? "%.0fM" : "%.1fM", Double(n) / 1_000_000) }
+        if n >= 1_000_000 {
+            let m = Double(n) / 1_000_000
+            return m >= 10 || n % 1_000_000 == 0 ? "\(Int(m))M" : String(format: "%.1fM", m)
+        }
+        if n >= 100_000 { return "\(n / 1000)K" }
         return n.formatted()
     }
 
@@ -925,38 +950,70 @@ struct ShareStudio: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text("Share").font(.serif(26))
                 Spacer()
-                Button { dismiss() } label: { HugeIcon("hi-close", size: 16).frame(width: 30, height: 30) }
-                    .buttonStyle(.pointer)
+                Button { dismiss() } label: {
+                    HugeIcon("hi-close", size: 16).foregroundStyle(Palette.muted).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.pointer)
             }
             group("What") {
-                ChoiceFlow(items: places, selected: place, title: \.title) { place = $0 }
+                OptionGrid(items: places, columns: 2, selected: place, label: { ($0.title, $0.icon) }) { place = $0 }
             }
             group("Design") {
-                ChoiceFlow(items: ShareDesign.allCases, selected: design, title: \.title) { design = $0 }
+                OptionGrid(items: ShareDesign.allCases, columns: 2, selected: design, label: { ($0.title, $0.icon) }) { design = $0 }
             }
             if design == .sayd {
                 group("Background") {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 4) {
                         ForEach(ShareBackground.allCases) { bg in
+                            let on = background == bg
                             Button { background = bg } label: {
                                 SharePattern(background: bg, thumbnail: true)
-                                    .frame(width: 44, height: 44)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(background == bg ? Palette.accent : Palette.line, lineWidth: background == bg ? 2.5 : 1))
+                                    .frame(height: 34)
+                                    .frame(maxWidth: .infinity)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .padding(3)
+                                    .background(RoundedRectangle(cornerRadius: 9).fill(on ? Palette.surface : .clear)
+                                        .shadow(color: .black.opacity(on ? 0.1 : 0), radius: 1, y: 1))
                             }
                             .buttonStyle(.pointer)
                             .tip(bg.title)
                         }
                     }
+                    .padding(3)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.sunken))
                 }
             }
             group("Size") {
-                VStack(alignment: .leading, spacing: 6) {
-                    ChoiceFlow(items: ShareSize.allCases, selected: size, title: \.title) { size = $0 }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 4) {
+                        ForEach(ShareSize.allCases) { option in
+                            let on = size == option
+                            Button { size = option } label: {
+                                VStack(spacing: 5) {
+                                    let px = option.pixels
+                                    let k = 16 / max(px.width, px.height)
+                                    RoundedRectangle(cornerRadius: 2.5)
+                                        .strokeBorder(on ? Palette.ink : Palette.muted, lineWidth: 1.5)
+                                        .frame(width: px.width * k, height: px.height * k)
+                                        .frame(height: 18)
+                                    Text(option.title).font(.geist(12, .semibold))
+                                }
+                                .foregroundStyle(on ? Palette.ink : Palette.muted)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 50)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(on ? Palette.surface : .clear)
+                                    .shadow(color: .black.opacity(on ? 0.1 : 0), radius: 1, y: 1))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pointer)
+                        }
+                    }
+                    .padding(3)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.sunken))
                     Text(size.hint).font(.geist(11.5)).foregroundStyle(Palette.muted)
                 }
             }
@@ -975,9 +1032,13 @@ struct ShareStudio: View {
                 .buttonStyle(.pointer)
             }
             Spacer(minLength: 0)
-            Text(place == .brief ? "Shares your summary and topics. Your to-dos only if you add them."
-                                 : "Only your numbers are shared, never what you said.")
-                .font(.geist(11.5)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                HugeIcon("hi-lock", size: 13)
+                Text(place == .brief ? "Shares your summary and topics. Your to-dos only if you add them."
+                                     : "Only your numbers are shared, never what you said.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.geist(11.5)).foregroundStyle(Palette.muted)
             HStack(spacing: 10) {
                 Button { copy() } label: {
                     HStack(spacing: 6) { HugeIcon("hi-copy", size: 14); Text("Copy image") }.frame(maxWidth: .infinity)
@@ -990,12 +1051,12 @@ struct ShareStudio: View {
             }
         }
         .padding(24)
-        .frame(width: 330)
+        .frame(width: 340)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: title)
+            Text(title).font(.geist(12, .semibold)).foregroundStyle(Palette.muted)
             content()
         }
     }
@@ -1031,26 +1092,36 @@ struct ShareStudio: View {
     }
 }
 
-/// Small rounded choices that wrap, one selected.
-private struct ChoiceFlow<Item: Hashable & Identifiable>: View {
+/// Choices in the app's Segmented style (a sunken tray, the picked one raised in white), laid out in a grid.
+/// Nothing animates: a tap simply changes the pick.
+private struct OptionGrid<Item: Hashable & Identifiable>: View {
     let items: [Item]
+    let columns: Int
     let selected: Item
-    let title: KeyPath<Item, String>
+    let label: (Item) -> (String, String)
     let pick: (Item) -> Void
     var body: some View {
-        WordFlow(spacing: 6, lineSpacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
             ForEach(items) { item in
                 let on = item == selected
+                let (title, icon) = label(item)
                 Button { pick(item) } label: {
-                    Text(item[keyPath: title])
-                        .font(.geist(12.5, .semibold))
-                        .foregroundStyle(on ? Palette.onAccent : Palette.ink)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Capsule().fill(on ? Palette.accent : Palette.sunken))
+                    HStack(spacing: 7) {
+                        HugeIcon(icon, size: 14)
+                        Text(title).font(.geist(12.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(on ? Palette.ink : Palette.muted)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Palette.surface : .clear)
+                        .shadow(color: .black.opacity(on ? 0.1 : 0), radius: 1, y: 1))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.pointer)
             }
         }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 11).fill(Palette.sunken))
     }
 }

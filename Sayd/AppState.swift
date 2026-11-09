@@ -564,6 +564,9 @@ final class AppState: ObservableObject {
         pruneHistory()
         pruneFailed()
         CelebrationCheck.seed(Stats(history: history, goal: dailyGoal))
+        #if DEBUG
+        LagWatch.start(self)
+        #endif
         if lastTranscript.isEmpty { lastTranscript = history.first?.cleaned ?? "" }
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.pushLevel(CGFloat(level)) }
@@ -1304,3 +1307,63 @@ final class AppState: ObservableObject {
         }
     }
 }
+
+
+#if DEBUG
+/// Debug builds only (Yves, 9 Nov 2026: the app lags). Prints how long the numbers behind Home and Progress
+/// take, how often the window is asked to redraw, and every moment the main thread is stuck for over 100 ms.
+@MainActor
+enum LagWatch {
+    private static var changes = 0
+    private static var watcher: AnyCancellable?
+
+    static func start(_ state: AppState) {
+        // How heavy the numbers are with this history.
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let stats = Stats(history: state.history, goal: state.dailyGoal)
+        _ = stats.streak; let t1 = CFAbsoluteTimeGetCurrent()
+        _ = stats.level; let t2 = CFAbsoluteTimeGetCurrent()
+        _ = stats.levelTitle; _ = stats.levelProgress; _ = stats.xpToNext; let t3 = CFAbsoluteTimeGetCurrent()
+        _ = stats.summary(0); _ = stats.summary(1); let t4 = CFAbsoluteTimeGetCurrent()
+        _ = stats.topFillers(0); let t5 = CFAbsoluteTimeGetCurrent()
+        _ = stats.badges; let t6 = CFAbsoluteTimeGetCurrent()
+        let ms = { (a: Double, b: Double) in Int((b - a) * 1000) }
+        print("Sayd lag: history \(state.history.count) dictations, \(stats.totalWords) words")
+        print("Sayd lag: streak \(ms(t0, t1)) ms, level \(ms(t1, t2)) ms, level title+progress+xp \(ms(t2, t3)) ms, two week summaries \(ms(t3, t4)) ms, top fillers \(ms(t4, t5)) ms, badges \(ms(t5, t6)) ms")
+
+        // How often anything in AppState asks every open screen to redraw.
+        watcher = state.objectWillChange.sink { _ in changes += 1 }
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            Task { @MainActor in
+                if changes > 0 { print("Sayd lag: \(changes) redraw requests in the last 5 s (phase \(state.phase), page \(state.page))") }
+                changes = 0
+            }
+        }
+
+        // The main thread being stuck: a background clock checks every 50 ms.
+        let queue = DispatchQueue(label: "sayd.lagwatch")
+        var waiting = false
+        var sentAt = 0.0
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 2, repeating: .milliseconds(50))
+        timer.setEventHandler {
+            let now = CFAbsoluteTimeGetCurrent()
+            if waiting {
+                let stuck = Int((now - sentAt) * 1000)
+                return
+            }
+            waiting = true
+            sentAt = now
+            DispatchQueue.main.async {
+                let late = Int((CFAbsoluteTimeGetCurrent() - sentAt) * 1000)
+                let page = MainActor.assumeIsolated { "\(state.page)" }
+                if late >= 100 { print("Sayd lag: main thread was stuck \(late) ms (page \(page))") }
+                queue.async { waiting = false }
+            }
+        }
+        timer.resume()
+        lagTimer = timer
+    }
+    private static var lagTimer: DispatchSourceTimer?
+}
+#endif
