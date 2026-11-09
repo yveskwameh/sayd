@@ -44,6 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             if GoogleAuth.handle(url) { continue }
+            // sayd://gift?code=… from the gift page: open the gift (or keep it until sign-in).
+            if url.scheme == "sayd", url.host == "gift",
+               let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value {
+                NSApp.activate()
+                state.openMainWindow?()
+                if Account.shared.user == nil { state.flash("Sign in, and your gift opens straight away") }
+                Account.shared.receiveGift(code: code)
+                continue
+            }
             // sayd://upgraded from the checkout page: bring Sayd forward and pick up the new plan.
             if url.scheme == "sayd" {
                 NSApp.activate()

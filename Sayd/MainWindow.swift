@@ -101,6 +101,20 @@ struct MainWindow: View {
         }
         .animation(.easeOut(duration: 0.18), value: state.confirm?.id)
         .overlay {
+            if state.enteringGiftCode {
+                GiftCodeDialog { state.enteringGiftCode = false }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: state.enteringGiftCode)
+        .overlay {
+            if let opened = state.giftOpened {
+                GiftOpenedModal(opened: opened) { state.giftOpened = nil }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: state.giftOpened?.id)
+        .overlay {
             if let moment = state.celebration, case .pro(let founder, let seat) = moment {
                 ProWelcomeModal(founder: founder, seat: seat, tryPolish: { state.tryPolishAfterUpgrade() }) { state.celebrationDone() }
                     .transition(.opacity)

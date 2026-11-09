@@ -1429,3 +1429,218 @@ struct GuaranteeLine: View {
         .foregroundStyle(Palette.muted)
     }
 }
+
+
+// MARK: Gifts (Yves, 9 Nov 2026)
+
+/// Plan and account, "Have a gift code?": type the code from the gift email and Pro starts.
+/// Same look and motion as Sayd's confirm dialog (Lovable's redeem dialog on Mobbin for the shape).
+struct GiftCodeDialog: View {
+    let close: () -> Void
+    @ObservedObject private var account = Account.shared
+    @State private var shown = false
+    @State private var code = ""
+    @State private var opening = false
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.38 : 0)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { if !opening { dismiss() } }
+
+            VStack(spacing: 18) {
+                HugeIcon("hi-gift", size: 26)
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 60, height: 60)
+                    .background(Circle().fill(Palette.accentSoft))
+                    .scaleEffect(shown ? 1 : 0.4)
+                    .rotationEffect(.degrees(shown ? 0 : -25))
+
+                VStack(spacing: 8) {
+                    Text("Open a gift")
+                        .font(.serif(28))
+                        .tracking(-0.5)
+                    Text("Type the code from your gift email. It looks like GIFT-7KQ4-M2XP.")
+                        .font(.geist(13))
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("", text: $code, prompt: Text(verbatim: "GIFT-XXXX-XXXX").foregroundColor(Palette.muted))
+                        .textFieldStyle(.plain)
+                        .font(.geist(17, .semibold))
+                        .tracking(1.5)
+                        .multilineTextAlignment(.center)
+                        .focused($focused)
+                        .padding(.horizontal, 12)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.bg))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(problem != nil ? Palette.record : (focused ? Palette.accent : Palette.line), lineWidth: focused || problem != nil ? 2 : 1))
+                        .animation(.easeOut(duration: 0.15), value: focused)
+                        .onChange(of: code) { _, value in
+                            let up = String(value.uppercased().prefix(19))
+                            if up != value { code = up }
+                            if problem != nil { withAnimation(.snappy(duration: 0.2)) { problem = nil } }
+                        }
+                        .onSubmit(open)
+                    if let problem {
+                        Text(problem)
+                            .font(.geist(12.5))
+                            .foregroundStyle(Palette.record)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button { dismiss() } label: { Text("Cancel").frame(maxWidth: .infinity) }
+                        .buttonStyle(SecondaryButton())
+                        .disabled(opening)
+                    Button(action: open) {
+                        HStack(spacing: 7) {
+                            if opening { Spinner(color: Palette.onAccent) } else { HugeIcon("hi-gift", size: 15) }
+                            Text(opening ? "Opening…" : "Open gift")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButton())
+                    .disabled(opening || code.trimmingCharacters(in: .whitespaces).count < 8)
+                }
+                .padding(.top, 4)
+            }
+            .padding(28)
+            .frame(width: 400)
+            .background(RoundedRectangle(cornerRadius: 24).fill(Palette.surface))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line))
+            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
+            .scaleEffect(shown ? 1 : 0.88)
+            .offset(y: shown ? 0 : 24)
+            .opacity(shown ? 1 : 0)
+        }
+        .onKeyPress(.escape) { if !opening { dismiss() }; return .handled }
+        .onAppear {
+            withAnimation(.spring(duration: 0.42, bounce: 0.32)) { shown = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }
+        }
+    }
+
+    private func open() {
+        guard !opening, code.trimmingCharacters(in: .whitespaces).count >= 8 else { return }
+        opening = true
+        Task {
+            do {
+                // Success closes this dialog and shows the gift (AppState listens for Account.giftOpened).
+                try await account.openGift(code: code)
+            } catch {
+                withAnimation(.snappy(duration: 0.2)) { problem = error.localizedDescription }
+            }
+            opening = false
+        }
+    }
+
+    private func dismiss() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { close() }
+    }
+}
+
+/// Shown when a gift is opened: who it's from and how long Pro runs (Blue Apron's "redeemed" moment on Mobbin).
+struct GiftOpenedModal: View {
+    let opened: Account.GiftOpened
+    let close: () -> Void
+    @State private var shown = false
+    @State private var lifted = false
+
+    private var until: String { opened.endsAt.formatted(.dateTime.day().month(.wide).year()) }
+    private var from: String {
+        let f = opened.fromName.trimmingCharacters(in: .whitespaces)
+        return f.isEmpty ? "Someone" : f
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.42 : 0)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { dismiss() }
+
+            VStack(spacing: 0) {
+                // The gift card, as on the website: evergreen, the wordmark, how long and who it's from.
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Image("Wordmark").renderingMode(.template).resizable().scaledToFit().frame(height: 20)
+                            .foregroundStyle(Color(red: 0.93, green: 0.96, blue: 0.94))
+                        Spacer()
+                        Text("Gift")
+                            .font(.geist(11, .semibold))
+                            .foregroundStyle(Color(red: 0.43, green: 0.91, blue: 0.63))
+                            .padding(.horizontal, 10).frame(height: 22)
+                            .background(Capsule().fill(Color(red: 0.29, green: 0.87, blue: 0.5).opacity(0.16)))
+                    }
+                    Spacer(minLength: 12)
+                    Text("A Pro pass").font(.geist(12)).foregroundStyle(Color(red: 0.62, green: 0.72, blue: 0.65))
+                    Text("\(opened.months) months of Pro")
+                        .font(.serif(32))
+                        .tracking(-0.5)
+                        .foregroundStyle(Color(red: 0.93, green: 0.96, blue: 0.94))
+                    HStack(spacing: 4) {
+                        Text("From").foregroundStyle(Color(red: 0.62, green: 0.72, blue: 0.65))
+                        Text(from).fontWeight(.semibold).foregroundStyle(Color(red: 0.93, green: 0.96, blue: 0.94)).lineLimit(1)
+                    }
+                    .font(.geist(12.5))
+                }
+                .padding(22)
+                .frame(width: 320, height: 196, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.075, green: 0.188, blue: 0.122)))
+                .shadow(color: .black.opacity(0.25), radius: 24, y: 14)
+                .rotationEffect(.degrees(lifted ? 0 : -4))
+                .offset(y: lifted ? 0 : 18)
+                .scaleEffect(lifted ? 1 : 0.94)
+                .padding(.bottom, 26)
+
+                Text("A gift from \(from)")
+                    .font(.serif(30))
+                    .tracking(-0.5)
+                    .multilineTextAlignment(.center)
+                Text(opened.extended
+                     ? "\(opened.months) more months of Pro are on your pass. It now runs until \(until)."
+                     : "Pro is on until \(until): unlimited cloud words, every writing style and the fastest models. Nothing renews.")
+                    .font(.geist(13.5))
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+
+                Button { dismiss() } label: { Text("Start talking").frame(maxWidth: .infinity) }
+                    .buttonStyle(PrimaryButton())
+                    .padding(.top, 22)
+            }
+            .padding(32)
+            .frame(width: 420)
+            .background(RoundedRectangle(cornerRadius: 26).fill(Palette.surface))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.line))
+            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
+            .scaleEffect(shown ? 1 : 0.9)
+            .offset(y: shown ? 0 : 24)
+            .opacity(shown ? 1 : 0)
+        }
+        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onKeyPress(.return) { dismiss(); return .handled }
+        .onAppear {
+            withAnimation(.spring(duration: 0.45, bounce: 0.3)) { shown = true }
+            withAnimation(.spring(duration: 0.7, bounce: 0.35).delay(0.12)) { lifted = true }
+        }
+    }
+
+    private func dismiss() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { close() }
+    }
+}

@@ -286,6 +286,7 @@ final class Account: ObservableObject {
         defaults.set(plan.rawValue, forKey: "account.plan")
         defaults.set(billing.rawValue, forKey: "account.billing")
         syncUsage(reply.usage)
+        if pendingGiftCode != nil { DispatchQueue.main.async { [weak self] in self?.openPendingGift() } }
     }
 
     /// Saves your name (after an email sign-up, or edited in Plan and account).
@@ -306,6 +307,75 @@ final class Account: ObservableObject {
     private func setNeedsName(_ value: Bool) {
         needsName = value
         defaults.set(value, forKey: "account.needsName")
+    }
+
+    // MARK: Gifts (Yves, 9 Nov 2026)
+
+    /// A gift that was just opened: how long, until when, who it's from, and whether it added on to a pass.
+    struct GiftOpened: Equatable, Identifiable {
+        let id = UUID()
+        let months: Int
+        let endsAt: Date
+        let fromName: String
+        let extended: Bool
+    }
+
+    /// Posted when a gift is opened. The object is the GiftOpened.
+    static let giftOpened = Notification.Name("SaydGiftOpened")
+    /// A code from a gift link that arrived while signed out. It's opened as soon as someone signs in.
+    private(set) var pendingGiftCode: String? {
+        get { defaults.string(forKey: "account.pendingGift") }
+        set { defaults.set(newValue, forKey: "account.pendingGift") }
+    }
+    private var giftOpenedAt: Date?
+
+    private struct GiftReply: Decodable {
+        struct Opened: Decodable { let months: Int; let endsAt: Double; let fromName: String; let extended: Bool }
+        let opened: Opened
+        let account: SaydAPI.AccountReply
+    }
+
+    /// The website's gift page lives here; Give Pro as a gift opens it in the browser.
+    static let giftPage = URL(string: "https://getsayd.xyz/gift")!
+
+    /// Opens a gift with its code (from Plan and account, or a sayd://gift link). Throws the server's reason in plain words.
+    @discardableResult
+    func openGift(code: String) async throws -> GiftOpened {
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { throw SaydAPI.APIError.server("Type the code from your gift email.") }
+        giftOpenedAt = Date()
+        lastRefresh = Date()
+        let reply: GiftReply = try await SaydAPI.send("/v1/gift/redeem", json: ["code": code])
+        apply(reply.account)
+        pendingGiftCode = nil
+        let opened = GiftOpened(months: reply.opened.months, endsAt: Date(timeIntervalSince1970: reply.opened.endsAt),
+                                fromName: reply.opened.fromName, extended: reply.opened.extended)
+        Telemetry.count("feature", "gift_opened")
+        NotificationCenter.default.post(name: Account.giftOpened, object: opened)
+        return opened
+    }
+
+    /// A sayd://gift?code=… link: opens it now, or keeps it until someone signs in.
+    func receiveGift(code: String) {
+        guard user != nil, SaydAPI.token != nil else {
+            pendingGiftCode = code
+            return
+        }
+        Task {
+            do { try await openGift(code: code) } catch {
+                NotificationCenter.default.post(name: Account.giftFailed, object: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Posted when a gift from a link couldn't be opened. The object is the reason, in plain words.
+    static let giftFailed = Notification.Name("SaydGiftFailed")
+
+    /// After sign-in: a gift link that arrived while signed out is opened now.
+    private func openPendingGift() {
+        guard let code = pendingGiftCode, user != nil, SaydAPI.token != nil else { return }
+        pendingGiftCode = nil
+        receiveGift(code: code)
     }
 
     // MARK: Paying (Polar)
@@ -357,7 +427,9 @@ final class Account: ObservableObject {
             }
             waitingForPayment = false
             // Just paid: show the welcome in the window (it stays until closed).
-            if plan != before, plan != .free {
+            // A gift opened just now shows its own moment instead of the Pro welcome.
+            let justGifted = giftOpenedAt.map { Date().timeIntervalSince($0) < 120 } ?? false
+            if plan != before, plan != .free, !justGifted {
                 NotificationCenter.default.post(name: Account.upgraded, object: plan == .founder)
             }
         }

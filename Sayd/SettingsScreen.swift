@@ -773,6 +773,12 @@ struct SettingsScreen: View {
                     Button("Play") { state.previewCelebrations() }
                         .buttonStyle(SecondaryButton())
                 }
+                SettingRow(icon: "hi-gift", title: "Preview an opened gift", sub: "The moment someone opens a gift, with sample details. Nothing changes on your account") {
+                    Button("Show") {
+                        state.giftOpened = Account.GiftOpened(months: 3, endsAt: Date().addingTimeInterval(92 * 86_400), fromName: "Tunde", extended: false)
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
                 SettingRow(icon: "hi-mic", title: "Make the next dictation fail", sub: state.failNextDictation ? "On. Dictate once to see Try again in the pill and in History" : "Tests Try again without switching the internet off") {
                     Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }
                         .buttonStyle(SecondaryButton())
@@ -810,6 +816,20 @@ struct SettingsScreen: View {
             PlanAccountPane(state: state)
                 // Opening Plan and account always shows the latest plan, words and admin status.
                 .task { await accountState.refresh() }
+
+            // Gifts (Yves, 9 Nov 2026): give a pass on the website, or open one with its code.
+            SettingsGroup {
+                SettingRow(icon: "hi-gift", title: "Give Pro as a gift", sub: "3 or 12 months for someone else, paid once. We email it, or you hand it over", divider: accountState.user != nil) {
+                    Button("Give") { NSWorkspace.shared.open(Account.giftPage) }
+                        .buttonStyle(SecondaryButton())
+                }
+                if accountState.user != nil {
+                    SettingRow(icon: "hi-key", title: "Have a gift code?", sub: "Open a gift someone gave you. Pro starts straight away", divider: false) {
+                        Button("Enter code") { state.enteringGiftCode = true }
+                            .buttonStyle(SecondaryButton())
+                    }
+                }
+            }
 
             SettingsGroup {
                 SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version). \(updates.statusLine)") {
