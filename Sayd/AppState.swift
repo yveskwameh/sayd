@@ -366,7 +366,19 @@ final class AppState: ObservableObject {
     private func pasteLastShortcut() {
         settleHoldForShortcut()
         guard !lastTranscript.isEmpty, phase == .idle else { return }
-        Paster.paste(lastTranscript)
+        let text = lastTranscript
+        // ⌃⌥V fires while Control and Option are still held, and many apps read ⌘V with them held as a different
+        // shortcut, so nothing pastes. Wait until they're let go (up to 1.5 seconds), then paste.
+        let deadline = Date().addingTimeInterval(1.5)
+        func pasteWhenReleased() {
+            let held = CGEventSource.flagsState(.combinedSessionState)
+            if held.contains(.maskControl) || held.contains(.maskAlternate), Date() < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { pasteWhenReleased() }
+                return
+            }
+            Paster.paste(text)
+        }
+        pasteWhenReleased()
     }
 
     /// ⌃⌥1 to 4. Changes the style of the app you're in if it has its own, otherwise the default.
@@ -502,6 +514,7 @@ final class AppState: ObservableObject {
     private var cloudWatcher: AnyCancellable?
     private var accountWatcher: AnyCancellable?
     private var upgradeWatcher: AnyCancellable?
+    private var giftWatchers: [AnyCancellable] = []
 
     /// Which model the AI styles use on this Mac.
     var aiEngineName: String {
@@ -575,6 +588,20 @@ final class AppState: ObservableObject {
             self.celebrationQueue.insert(.pro(founder: founder, seat: Account.shared.founderSeat), at: 0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.showNextCelebration() }
         }
+        // A gift was opened (from Plan and account or a gift link): open the window and show it.
+        giftWatchers = [
+            NotificationCenter.default.publisher(for: Account.giftOpened).sink { [weak self] note in
+                guard let self, let opened = note.object as? Account.GiftOpened else { return }
+                self.openMainWindow?()
+                self.enteringGiftCode = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.giftOpened = opened }
+            },
+            NotificationCenter.default.publisher(for: Account.giftFailed).sink { [weak self] note in
+                guard let self else { return }
+                self.openMainWindow?()
+                self.flash((note.object as? String) ?? "That gift couldn't be opened. Try the code in Plan and account.")
+            },
+        ]
         // If you use an AI style and Qwen is already downloaded, load it in the background.
         if writingMode.usesAI, writer.engine == .qwen { downloadQwen() }
 
@@ -1126,6 +1153,10 @@ final class AppState: ObservableObject {
     @Published var toast: String?
     /// The confirm dialog on screen, if any.
     @Published var confirm: ConfirmRequest?
+    /// Plan and account's "Have a gift code?" dialog is open.
+    @Published var enteringGiftCode = false
+    /// A gift that was just opened, shown over the window until closed.
+    @Published var giftOpened: Account.GiftOpened?
     /// The "Add an app" picker is open.
     @Published var pickingApp = false
     /// The celebration on screen in the window, if any. More can wait in the queue.
