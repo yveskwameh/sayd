@@ -68,6 +68,17 @@ internal sealed class PlanAccountPane : UserControl
         if (Account.IsPro) { col.Children.Add(ProPlanCard()); col.Children.Add(Simple("hi-sparkles", "Thank you for backing Sayd", "Pro keeps Sayd independent and helps build the Windows app.", null)); }
         else { col.Children.Add(FreePlanCard()); col.Children.Add(UpgradeCard()); col.Children.Add(FoundingCard()); }
 
+        // Gifts (Yves, 9 Nov 2026): give a pass on the website, or open one with its code.
+        var gifts = new List<UIElement>
+        {
+            Row(this, "hi-gift", "Give Pro as a gift", "3 or 12 months for someone else, paid once. We email it, or you hand it over",
+                Secondary("Give", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(Account.GiftPage))), divider: Account.SignedIn),
+        };
+        if (Account.SignedIn)
+            gifts.Add(Row(this, "hi-key", "Have a gift code?", "Open a gift someone gave you. Pro starts straight away",
+                Secondary("Enter code", () => Overlays.GiftCode(overlay)), divider: false));
+        col.Children.Add(Group(this, null, gifts.ToArray()));
+
         col.Children.Add(Group(this, null,
             Row(this, "hi-info", "Version", $"Sayd {SaydApi.AppVersion}. {Updates.StatusLine}",
                 Updates.Now == Updates.State.Ready ? Primary("Restart to update", Updates.Restart)
@@ -337,7 +348,16 @@ internal sealed class PlanAccountPane : UserControl
     {
         var head = new Grid();
         head.Children.Add(Ui.Row(8, Ui.Text("Sayd", 24, "serif", Br("Ink")), new ProBadge { Large = true, VerticalAlignment = VerticalAlignment.Center }, YourPlanTag()));
-        if (Account.Plan != "founder")
+        if (Account.Plan == "founder" && Account.FounderSeat != null)
+        {
+            var shareCard = new Button { Style = Ui.Style("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Right,
+                                         Content = Ui.Row(6, Ui.Icon("hi-download", 14, Br("Ink")), Ui.Text("Share my card", 13, "semibold", Br("Ink"))) };
+            Motion.SetLift(shareCard, true);
+            ToolTipService.SetToolTip(shareCard, "Your founding member card as an image");
+            shareCard.Click += (_, _) => App.Shared.Share(SharePlace.Founder);
+            head.Children.Add(shareCard);
+        }
+        if (Account.Plan != "founder" && !Account.OnPass)
         {
             var manage = Secondary("Manage billing", async () => { try { await Account.OpenBillingPortal(); } catch (Exception e) { App.Shared.Flash(e.Message); } });
             manage.HorizontalAlignment = HorizontalAlignment.Right;
@@ -346,7 +366,7 @@ internal sealed class PlanAccountPane : UserControl
         var sub = Ui.Text(ProSubline(), 12, "regular", Br("Muted"));
         sub.Margin = new Thickness(0, 4, 0, 0);
         var parts = Ui.Column(0, head, sub);
-        if (Account.Plan != "founder" && Account.EndsAt is DateTime ends) parts.Children.Add(EndingNotice(ends));
+        if (Account.Plan != "founder" && !Account.OnPass && Account.EndsAt is DateTime ends) parts.Children.Add(EndingNotice(ends));
 
         var meter = new Grid();
         var line = new TextBlock { FontFamily = Ui.Font("Geist"), FontSize = 13, Foreground = Br("Ink") };
@@ -366,6 +386,8 @@ internal sealed class PlanAccountPane : UserControl
     private static string ProSubline()
     {
         if (Account.Plan == "founder") return "Founding member · Pro for life";
+        // A gift or a pass: paid once, nothing renews.
+        if (Account.OnPass) return Account.EndsAt is DateTime passEnds ? $"Pro pass · Ends {passEnds:d MMMM yyyy}, nothing renews" : "Pro pass";
         string price = Account.PaidCents is int c ? $"{Pricing.Dollars(c)} {(Account.Billing == "yearly" ? "a year" : "a month")}"
                      : Account.Billing == "yearly" ? Pricing.YearlyText : Pricing.MonthlyText;
         if (Account.EndsAt is DateTime ends) return $"{price} · Cancelled, ends {ends:d MMMM yyyy}";

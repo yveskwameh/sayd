@@ -80,7 +80,18 @@ internal sealed class ProgressPage : UserControl
         next.IsEnabled = weeksAgo > 0;
         var rangeText = Ui.Text(range, 13, "semibold", white);
         rangeText.Margin = new Thickness(8, 0, 8, 0);
-        var nav = Ui.Row(4, back, rangeText, next);
+        var navRow = Ui.Row(4, back, rangeText, next);
+        // Share your week (1ecdd9e on the Mac): only the numbers, never what you said.
+        int sharing = weeksAgo;
+        var shareButton = Ui.Plain(new Border
+        {
+            Height = 30, Padding = new Thickness(12, 0, 12, 0), CornerRadius = new CornerRadius(15), Background = Ui.White(0.14),
+            Child = Ui.Row(6, Ui.Icon("hi-download", 14, white), Ui.Text("Share your week", 12, "semibold", white)),
+        }, () => App.Shared.Share(SharePlace.Week, sharing), "Only your numbers are shared, never what you said");
+        shareButton.HorizontalAlignment = HorizontalAlignment.Right;
+        var nav = new Grid();
+        nav.Children.Add(navRow);
+        nav.Children.Add(shareButton);
 
         var lead = Ui.Text(weeksAgo == 0 ? "This week, by talking instead of typing" : "That week, by talking instead of typing", 13, "regular", white);
         lead.Opacity = 0.8;

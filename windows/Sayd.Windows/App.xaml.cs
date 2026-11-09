@@ -81,6 +81,9 @@ public partial class App : Application
         try { pill = new PillWindow(); } catch (Exception e) { Log(e); }
         Account.LimitCrossed += () => queue.TryEnqueue(() => { LimitSheetPending = true; LimitSheet?.Invoke(); });
         Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
+        // A gift was opened: open the window and show who it's from. A gift link that failed says why.
+        Account.GiftWasOpened += g => queue.TryEnqueue(() => { OpenWindow(); BringToFront(); Celebrate(new() { Celebration.GiftMoment(g) }); });
+        Account.GiftFailed += why => queue.TryEnqueue(() => { OpenWindow(); Flash(why.Length > 0 ? why : "That gift couldn't be opened. Try the code in Plan and account."); });
         PruneHistory();
         FailedStore.Prune();
         // Testing Try again: start Sayd with --fail-next-dictation and the next dictation fails on purpose.
@@ -102,8 +105,34 @@ public partial class App : Application
     public void HandleLink(string link)
     {
         BringToFront();
+        // sayd://gift?code=… from the gift page: opens the gift, or keeps it until sign-in.
+        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Host.Equals("gift", StringComparison.OrdinalIgnoreCase))
+        {
+            var code = System.Web.HttpUtility.ParseQueryString(uri.Query)["code"]?.Trim();
+            if (!string.IsNullOrEmpty(code))
+            {
+                if (!Account.SignedIn) Flash("Sign in, and your gift opens straight away");
+                Account.ReceiveGift(code);
+                return;
+            }
+        }
         if (link.Contains("upgraded", StringComparison.OrdinalIgnoreCase)) Account.RefreshAfterPayment();
         else _ = Account.Refresh();
+    }
+
+    // MARK: Share images (ShareImages.swift)
+
+    /// The share window waiting to open in the main window.
+    public ShareRequest? PendingShare { get; set; }
+    public event Action? ShareRequested;
+
+    /// Opens the share window on a place (Your week, Streak, Level and so on).
+    public void Share(SharePlace place, int weeksAgo = 0, Account.GiftOpened? gift = null)
+    {
+        PendingShare = new ShareRequest(place, weeksAgo, gift);
+        OpenWindow();
+        BringToFront();
+        ShareRequested?.Invoke();
     }
 
     /// light, dark or system, for every Sayd window (Settings, Appearance).

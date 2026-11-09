@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 
 namespace Sayd;
@@ -318,6 +319,7 @@ internal static class Overlays
         app.Celebrations.RemoveAt(0);
         void done() => host.DispatcherQueue.TryEnqueue(() => NextCelebration(host));
         if (moment.Kind == "pro") ProWelcome(host, moment, done);
+        else if (moment.Kind == "gift" && moment.Gift is Account.GiftOpened gift) GiftOpened(host, gift, done);
         else if (moment.IsBig) Modal(host, moment, done);
         else CornerCard(host, moment, done);
     }
@@ -419,11 +421,22 @@ internal static class Overlays
         var keep = new Button { Style = Ui.Style("PrimaryButton"), Content = "Keep going", HorizontalAlignment = HorizontalAlignment.Stretch };
         Motion.SetLift(keep, true);
         keep.Click += (_, _) => close();
+        // Levels and streaks can be shared from their celebration (1ecdd9e on the Mac).
+        var share = new Button { Style = Ui.Style("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Stretch,
+                                 Content = Ui.Row(6, Ui.Icon("hi-download", 14, Br("Ink")), Ui.Text("Share", 13, "semibold", Br("Ink"))) };
+        ((StackPanel)share.Content).HorizontalAlignment = HorizontalAlignment.Center;
+        Motion.SetLift(share, true);
+        var place = moment.Kind == "level" ? SharePlace.Level : SharePlace.Streak;
+        share.Click += (_, _) => Close(host, dim, then: () => { done(); App.Shared.Share(place); });
+        var buttons = new Grid { ColumnSpacing = 10 };
+        buttons.ColumnDefinitions.Add(new ColumnDefinition()); buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(keep, 1);
+        buttons.Children.Add(share); buttons.Children.Add(keep);
         var card = new Border
         {
             Width = 420, Padding = new Thickness(32), CornerRadius = new CornerRadius(28), BorderThickness = new Thickness(1),
             Background = Br("Surface"), BorderBrush = Br("Line"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Child = Ui.Column(18, hero, content, keep),
+            Child = Ui.Column(18, hero, content, buttons),
         };
         dim.Children.Add(card);
         SpringIn(card, 0.8f, 40, 0.5, 0.3);
@@ -568,5 +581,171 @@ internal static class Overlays
         dim.Children.Add(card);
         SpringIn(card, 0.9f, 30, 0.5, 0.25);
         card.Loaded += (_, _) => start.Focus(FocusState.Programmatic);
+    }
+
+    // MARK: Gifts (2c78ddb on the Mac, Yves 9 Nov 2026)
+
+    /// Plan and account, "Have a gift code?": type the code from the gift email and Pro starts (GiftCodeDialog).
+    public static void GiftCode(Panel host)
+    {
+        var theme = (FrameworkElement)host;
+        Brush Br(string k) => Ui.Br(k, theme);
+        bool opening = false;
+        Grid dim = null!;
+        void close() { if (!opening) Close(host, dim, 0.14); }
+        dim = Dim(host, 0.38, close);
+
+        var icon = new Border { Width = 60, Height = 60, CornerRadius = new CornerRadius(30), Background = Br("AccentSoft"), HorizontalAlignment = HorizontalAlignment.Center,
+                                Child = Ui.Icon("hi-gift", 26, Br("AccentText")) };
+        var title = Ui.Text("Open a gift", 28, "serif", Br("Ink"));
+        title.CharacterSpacing = Ui.Tracking(-0.5, 28); title.HorizontalAlignment = HorizontalAlignment.Center;
+        var lead = Ui.Text("Type the code from your gift email. It looks like GIFT-7KQ4-M2XP.", 13, "regular", Br("Muted"), wrap: true);
+        lead.TextAlignment = TextAlignment.Center; lead.HorizontalAlignment = HorizontalAlignment.Center;
+
+        var field = new TextBox
+        {
+            Style = Ui.Style("SaydField"), PlaceholderText = "GIFT-XXXX-XXXX", MaxLength = 19, Height = 46,
+            FontFamily = Ui.Font("GeistSemiBold"), FontSize = 17, CharacterSpacing = Ui.Tracking(1.5, 17), TextAlignment = TextAlignment.Center,
+            CharacterCasing = CharacterCasing.Upper, HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var problem = Ui.Text("", 12.5, "regular", Br("Record"), wrap: true);
+        problem.TextAlignment = TextAlignment.Center; problem.HorizontalAlignment = HorizontalAlignment.Center;
+        problem.Visibility = Visibility.Collapsed;
+
+        var cancel = new Button { Style = Ui.Style("SecondaryButton"), Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
+        cancel.Click += (_, _) => close();
+        var openLabel = Ui.Row(7, Ui.Icon("hi-gift", 15, Br("OnAccent")), Ui.Text("Open gift", 13.5, "semibold", Br("OnAccent")));
+        openLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var open = new Button { Style = Ui.Style("PrimaryButton"), Content = openLabel, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = false };
+        Motion.SetLift(open, true);
+        var buttons = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.ColumnDefinitions.Add(new ColumnDefinition()); buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(open, 1);
+        buttons.Children.Add(cancel); buttons.Children.Add(open);
+
+        bool ready() => field.Text.Trim().Length >= 8;
+        field.TextChanged += (_, _) => { problem.Visibility = Visibility.Collapsed; open.IsEnabled = ready() && !opening; };
+        async void go()
+        {
+            if (opening || !ready()) return;
+            opening = true;
+            open.IsEnabled = false; cancel.IsEnabled = false;
+            openLabel.Children.Clear();
+            openLabel.Children.Add(new Spinner { Color = Br("OnAccent") });
+            openLabel.Children.Add(Ui.Text("Opening…", 13.5, "semibold", Br("OnAccent")));
+            try
+            {
+                // Success closes this dialog; the gift moment shows from Account.GiftWasOpened.
+                await Account.OpenGift(field.Text);
+                opening = false;
+                Close(host, dim, 0.14);
+                return;
+            }
+            catch (Exception e) { problem.Text = e.Message; problem.Visibility = Visibility.Visible; }
+            opening = false;
+            cancel.IsEnabled = true; open.IsEnabled = ready();
+            openLabel.Children.Clear();
+            openLabel.Children.Add(Ui.Icon("hi-gift", 15, Br("OnAccent")));
+            openLabel.Children.Add(Ui.Text("Open gift", 13.5, "semibold", Br("OnAccent")));
+        }
+        open.Click += (_, _) => go();
+        field.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; go(); } };
+
+        var card = new Border
+        {
+            Width = 400, Padding = new Thickness(28), CornerRadius = new CornerRadius(24), BorderThickness = new Thickness(1),
+            Background = Br("Surface"), BorderBrush = Br("Line"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Child = Ui.Column(18, icon, Ui.Column(8, title, lead), Ui.Column(8, field, problem), buttons),
+        };
+        dim.Children.Add(card);
+        SpringIn(card, 0.88f, 24, 0.42, 0.32);
+        icon.Loaded += (_, _) =>
+        {
+            if (Motion.ReducedMotion) return;
+            var v = Motion.VisualOf(icon); v.CenterPoint = new Vector3(30, 30, 0); v.Scale = new Vector3(0.4f, 0.4f, 1); v.RotationAngleInDegrees = -25;
+            Motion.Spring(icon, "Scale", Vector3.One, 0.42, 0.32);
+            Motion.SpringScalar(icon, "RotationAngleInDegrees", 0, 0.42, 0.32);
+        };
+        card.Loaded += (_, _) => field.Focus(FocusState.Programmatic);
+    }
+
+    /// Shown when a gift is opened: who it's from and how long Pro runs (GiftOpenedModal).
+    private static void GiftOpened(Panel host, Account.GiftOpened g, Action done)
+    {
+        var theme = (FrameworkElement)host;
+        Brush Br(string k) => Ui.Br(k, theme);
+        Grid dim = null!;
+        void close() => Close(host, dim, 0.14, then: done);
+        dim = Dim(host, 0.42, close);
+        dim.Tag = "celebration";
+        string until = g.EndsAt.ToString("d MMMM yyyy");
+
+        // The gift card, as on the website: evergreen, the wordmark, how long and who it's from.
+        var light = Ui.Hex(0xEEF6F0); var sage = Ui.Hex(0x9FB7A7);
+        var top = new Grid();
+        top.Children.Add(new Image { Height = 20, HorizontalAlignment = HorizontalAlignment.Left, Source = new SvgImageSource(new Uri("ms-appx:///Assets/Brand/Wordmark-dark.svg")) });
+        var tag = new Border { Height = 22, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(11), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(41, 0x4A, 0xDE, 0x80)),
+                               HorizontalAlignment = HorizontalAlignment.Right, Child = Ui.Text("Gift", 11, "semibold", Ui.Hex(0x6EE7A0)) };
+        top.Children.Add(tag);
+        var months = Ui.Text($"{g.Months} months of Pro", 32, "serif", light);
+        months.CharacterSpacing = Ui.Tracking(-0.5, 32);
+        var from = new TextBlock { FontFamily = Ui.Font("Geist"), FontSize = 12.5, Foreground = sage };
+        from.Inlines.Add(new Run { Text = "From " });
+        from.Inlines.Add(new Run { Text = g.From, FontFamily = Ui.Font("GeistSemiBold"), Foreground = light });
+        var inner = new Grid();
+        inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        inner.RowDefinitions.Add(new RowDefinition());
+        inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        inner.Children.Add(top);
+        var bottom = Ui.Column(4, Ui.Text("A Pro pass", 12, "regular", sage), months, from);
+        Grid.SetRow(bottom, 2); inner.Children.Add(bottom);
+        var giftCard = new Border
+        {
+            Width = 320, Height = 196, Padding = new Thickness(22), CornerRadius = new CornerRadius(20), Background = Ui.Hex(0x13301F),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 26), Child = inner,
+        };
+
+        var title = Ui.Text($"A gift from {g.From}", 30, "serif", Br("Ink"), wrap: true);
+        title.CharacterSpacing = Ui.Tracking(-0.5, 30); title.TextAlignment = TextAlignment.Center; title.HorizontalAlignment = HorizontalAlignment.Center;
+        var lead = Ui.Text(g.Extended
+            ? $"{g.Months} more months of Pro are on your pass. It now runs until {until}."
+            : $"Pro is on until {until}: unlimited cloud words, every writing style and the fastest models. Nothing renews.", 13.5, "regular", Br("Muted"), wrap: true);
+        lead.TextAlignment = TextAlignment.Center; lead.HorizontalAlignment = HorizontalAlignment.Center; lead.Margin = new Thickness(0, 8, 0, 0);
+
+        var shareLabel = Ui.Row(6, Ui.Icon("hi-download", 14, Br("Ink")), Ui.Text("Share", 13, "semibold", Br("Ink")));
+        shareLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var share = new Button { Style = Ui.Style("SecondaryButton"), Content = shareLabel, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Motion.SetLift(share, true);
+        share.Click += (_, _) => Close(host, dim, 0.14, then: () => { done(); App.Shared.Share(SharePlace.Gift, gift: g); });
+        var start = new Button { Style = Ui.Style("PrimaryButton"), Content = "Start talking", HorizontalAlignment = HorizontalAlignment.Stretch };
+        Motion.SetLift(start, true);
+        start.Click += (_, _) => close();
+        var buttons = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 22, 0, 0) };
+        buttons.ColumnDefinitions.Add(new ColumnDefinition()); buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(start, 1);
+        buttons.Children.Add(share); buttons.Children.Add(start);
+
+        var card = new Border
+        {
+            Width = 420, Padding = new Thickness(32), CornerRadius = new CornerRadius(26), BorderThickness = new Thickness(1),
+            Background = Br("Surface"), BorderBrush = Br("Line"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Child = Ui.Column(0, giftCard, title, lead, buttons),
+        };
+        dim.Children.Add(card);
+        SpringIn(card, 0.9f, 24, 0.45, 0.3);
+        // The gift card lifts and turns straight: spring(0.7, 0.35) after 0.12 s.
+        giftCard.Loaded += (_, _) =>
+        {
+            start.Focus(FocusState.Programmatic);
+            if (Motion.ReducedMotion) return;
+            var v = Motion.VisualOf(giftCard);
+            v.CenterPoint = new Vector3(160, 98, 0);
+            v.RotationAngleInDegrees = -4; v.Scale = new Vector3(0.94f, 0.94f, 1);
+            ElementCompositionPreview.SetIsTranslationEnabled(giftCard, true);
+            v.Properties.InsertVector3("Translation", new Vector3(0, 18, 0));
+            Motion.SpringScalar(giftCard, "RotationAngleInDegrees", 0, 0.7, 0.35, 0.12);
+            Motion.Spring(giftCard, "Scale", Vector3.One, 0.7, 0.35, 0.12);
+            Motion.Spring(giftCard, "Translation", Vector3.Zero, 0.7, 0.35, 0.12);
+        };
     }
 }

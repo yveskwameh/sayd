@@ -64,6 +64,14 @@ internal sealed class Settings
     public string CelebratedGoalDay { get; set; } = "";
     /// The week the limit sheet was last shown.
     public string LimitSheetWeek { get; set; } = "";
+    /// A code from a sayd://gift link that came while signed out. It opens as soon as someone signs in.
+    public string? PendingGift { get; set; }
+    /// When Pro started on this PC, for "member since" on the founding member card.
+    public DateTime? ProSince { get; set; }
+    /// The share window's last choices (design, background, size), kept like the Mac's @AppStorage.
+    public string ShareDesign { get; set; } = "sayd";
+    public string ShareBackground { get; set; } = "spoken";
+    public string ShareSize { get; set; } = "portrait";
 
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");

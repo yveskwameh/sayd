@@ -51,6 +51,12 @@ internal sealed class MainShell : UserControl
     private void OnUpdates() { if (Updates.Required) Overlays.UpdateRequired(overlay); }
 
     private void OnCelebrations() => DispatcherQueue.TryEnqueue(() => Overlays.NextCelebration(overlay));
+    private void OnShare() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (App.Shared.PendingShare is not ShareRequest r) return;
+        App.Shared.PendingShare = null;
+        ShareStudio.Show(overlay, r);
+    });
 
     public MainShell(Action reload)
     {
@@ -60,17 +66,18 @@ internal sealed class MainShell : UserControl
         {
             Build();
             Store.Changed += Refresh; App.Shared.Toast += ShowToast; App.Shared.PageRequest += OnPageRequest;
-            App.Shared.LimitSheet += OnLimitSheet; App.Shared.CelebrationsChanged += OnCelebrations;
+            App.Shared.LimitSheet += OnLimitSheet; App.Shared.CelebrationsChanged += OnCelebrations; App.Shared.ShareRequested += OnShare;
             Updates.Changed += OnUpdates;
             OnUpdates();
             // Waiting moments and the limit sheet show when the window opens.
             if (App.Shared.LimitSheetPending) OnLimitSheet();
             OnCelebrations();
+            OnShare();
         };
         Unloaded += (_, _) =>
         {
             Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; App.Shared.PageRequest -= OnPageRequest;
-            App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations;
+            App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations; App.Shared.ShareRequested -= OnShare;
             Updates.Changed -= OnUpdates;
         };
         Ui.RebuildOnTheme(this, Build);

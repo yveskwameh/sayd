@@ -32,6 +32,8 @@ internal static class Account
 
     public static bool SignedIn => Name != null;
     public static bool IsPro => Plan != "free";
+    /// Pro from a gift or a pass: paid once, ends on EndsAt, nothing renews.
+    public static bool OnPass => Plan == "pro" && Billing == "pass";
     public static string PlanTitle => Plan switch { "pro" => "Pro", "founder" => "Founding member", _ => "Free" };
     public static int CloudLeft => Math.Max(0, Pricing.FreeCloudWords - CloudWords);
     public static double UsedFraction => Math.Min(1, (double)CloudWords / Pricing.FreeCloudWords);
@@ -97,6 +99,7 @@ internal static class Account
     {
         try
         {
+            bool wasSignedIn = Name != null;
             if (r.TryGetProperty("user", out var u))
             {
                 Name = Str(u, "name") ?? Name;
@@ -113,12 +116,79 @@ internal static class Account
                 EndsAt = Time(p, "endsAt");
                 FounderSeat = Int(p, "founderSeat");
                 PaidCents = Int(p, "priceCents");
-                if (before == "free" && Plan != "free" && waitingForPayment) Upgraded?.Invoke(Plan == "founder");
+                bool justGifted = (DateTime.Now - giftOpenedAt).TotalSeconds < 120;
+                if (before == "free" && Plan != "free" && waitingForPayment && !justGifted) Upgraded?.Invoke(Plan == "founder");
+                var st = Settings.Current;
+                if (Plan != "free" && st.ProSince == null) { st.ProSince = DateTime.Now; st.Save(); }
+                if (Plan == "free" && st.ProSince != null) { st.ProSince = null; st.Save(); }
             }
             if (r.TryGetProperty("usage", out var usage)) SyncUsage(usage);
+            // A gift link that came while signed out opens as soon as someone signs in.
+            if (!wasSignedIn && Name != null && Settings.Current.PendingGift != null) OpenPendingGift();
         }
         catch (Exception e) { App.Log(e); }
         Changed?.Invoke();
+    }
+
+    // MARK: Gifts (2c78ddb on the Mac, Yves 9 Nov 2026)
+
+    /// A gift that was just opened: how long, until when, who it's from, and whether it added on to a pass.
+    public sealed record GiftOpened(int Months, DateTime EndsAt, string FromName, bool Extended)
+    {
+        public string From => string.IsNullOrWhiteSpace(FromName) ? "Someone" : FromName.Trim();
+    }
+
+    /// A gift was opened (from Plan and account or a gift link).
+    public static event Action<GiftOpened>? GiftWasOpened;
+    /// A gift from a link couldn't be opened. The reason, in plain words.
+    public static event Action<string>? GiftFailed;
+    private static DateTime giftOpenedAt = DateTime.MinValue;
+
+    /// The website's gift page. Give Pro as a gift opens it in the browser.
+    public const string GiftPage = "https://getsayd.xyz/gift";
+
+    /// Opens a gift with its code. Throws the server's reason in plain words.
+    public static async Task<GiftOpened> OpenGift(string code)
+    {
+        code = code.Trim();
+        if (code.Length == 0) throw new SaydApi.ApiError("empty", "Type the code from your gift email.");
+        giftOpenedAt = DateTime.Now;
+        lastRefresh = DateTime.Now;
+        var r = await SaydApi.Post("/v1/gift/redeem", new { code });
+        if (r.TryGetProperty("account", out var acc)) Apply(acc);
+        Settings.Current.PendingGift = null;
+        Settings.Current.Save();
+        var o = r.GetProperty("opened");
+        var opened = new GiftOpened(Int(o, "months") ?? 0,
+            o.TryGetProperty("endsAt", out var e) && e.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeMilliseconds((long)(e.GetDouble() * 1000)).LocalDateTime : DateTime.Now,
+            Str(o, "fromName") ?? "", o.TryGetProperty("extended", out var x) && x.ValueKind == JsonValueKind.True);
+        GiftWasOpened?.Invoke(opened);
+        return opened;
+    }
+
+    /// A sayd://gift?code=… link: opens it now, or keeps it until someone signs in.
+    public static void ReceiveGift(string code)
+    {
+        if (!SignedIn || SaydApi.Token == null)
+        {
+            Settings.Current.PendingGift = code;
+            Settings.Current.Save();
+            return;
+        }
+        _ = Open();
+        async Task Open()
+        {
+            try { await OpenGift(code); }
+            catch (Exception e) { GiftFailed?.Invoke(e.Message); }
+        }
+    }
+
+    private static void OpenPendingGift()
+    {
+        if (Settings.Current.PendingGift is not string code || SaydApi.Token == null) return;
+        Settings.Current.PendingGift = null;
+        Settings.Current.Save();
+        ReceiveGift(code);
     }
 
     /// The server's count is the true one.

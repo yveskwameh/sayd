@@ -5,16 +5,18 @@ using System.Linq;
 namespace Sayd;
 
 /// A moment worth marking: a new level, a streak milestone, a badge, today's goal, or just paid (Celebrations.swift).
-internal sealed record Celebration(string Kind, int Number = 0, string Title = "", string Icon = "", int Streak = 0, bool Founder = false, int? Seat = null)
+internal sealed record Celebration(string Kind, int Number = 0, string Title = "", string Icon = "", int Streak = 0, bool Founder = false, int? Seat = null, Account.GiftOpened? Gift = null)
 {
     public static Celebration LevelUp(int level, string title) => new("level", level, title, "hi-crown");
     public static Celebration StreakDays(int days) => new("streak", days, "", "hi-fire");
     public static Celebration Badge(string title, string icon) => new("badge", 0, title, icon);
     public static Celebration Goal(int words, int streak) => new("goal", words, "", "hi-target", streak);
     public static Celebration Pro(bool founder, int? seat) => new("pro", 0, "", "hi-sparkles", 0, founder, seat);
+    /// A gift was opened: who it's from and how long Pro runs.
+    public static Celebration GiftMoment(Account.GiftOpened g) => new("gift", g.Months, "", "hi-gift", Gift: g);
 
     /// Level ups, streaks and Pro get the full-window moment. Badges and goals get a card in the corner.
-    public bool IsBig => Kind is "level" or "streak" or "pro";
+    public bool IsBig => Kind is "level" or "streak" or "pro" or "gift";
 
     /// The short version for the pill, when the window is closed.
     public string PillText => Kind switch
@@ -23,6 +25,7 @@ internal sealed record Celebration(string Kind, int Number = 0, string Title = "
         "streak" => $"{Number} days in a row",
         "badge" => $"New badge: {Title}",
         "goal" => $"Goal hit, {Number:N0} words",
+        "gift" => $"A gift from {Gift?.From}: {Number} months of Pro",
         _ => Founder ? "You're a founding member" : "Welcome to Pro",
     };
 }
