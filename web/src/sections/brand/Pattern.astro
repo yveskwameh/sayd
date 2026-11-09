@@ -1,0 +1,17 @@
+---
+// The Sayd pattern (Spoken rings) as a background layer for dark brand surfaces: the footer call to action,
+// the gift card and Sayd's comparison card (Yves, 9 Nov 2026: use the pattern so dark areas aren't bland).
+// Put it as the first child of a positioned card with overflow hidden; the card's content sits above it.
+// `shade` darkens the pattern so text on top stays easy to read.
+import { patternSvg } from '../../lib/pattern';
+interface Props { w?: number; h?: number; shade?: number; seed?: number }
+const { w = 1344, h = 840, shade = 0.78, seed = 11 } = Astro.props;
+const art = patternSvg(w, h, { seed }).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
+---
+<div class="sp" aria-hidden="true" style={`--shade:${shade}`} set:html={art}></div>
+
+<style>
+  .sp { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+  .sp :global(svg) { width: 100%; height: 100%; display: block; }
+  .sp::after { content: ''; position: absolute; inset: 0; background: rgba(19, 48, 31, var(--shade)); }
+</style>

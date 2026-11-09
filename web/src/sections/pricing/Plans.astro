@@ -2,6 +2,7 @@
 // Pricing page, top: three plans side by side (from Jordan Hughes's pricing pages on Dribbble: centred heading,
 // a Monthly / Yearly switch, plan cards, then a full comparison below). Animation: the cards rise in, and switching
 // to yearly rolls Pro's price from $6 to $4.50 while "billed $54 a year" sets in. Every price comes from pricing.ts.
+import { hi } from '../../lib/icons';
 import { price } from '../../data/pricing';
 // Pro passes (Yves picked C, 7 Nov 2026): two pass cards under the plans, for people who'd rather not subscribe.
 const passes = [{ m: 3, a: price.pass3, pm: price.pass3PerMonth }, { m: 12, a: price.pass12, pm: price.pass12PerMonth }];
@@ -59,7 +60,7 @@ const plans = [
           </p>
           <a class={`go go-${p.id}`} href={p.href}>{p.cta}</a>
           <p class="note">{p.note}</p>
-          <ul>{p.items.map((it) => <li><i aria-hidden="true"></i>{it}</li>)}</ul>
+          <ul>{p.items.map((it) => <li><i aria-hidden="true" set:html={hi('check', 20)} />{it}</li>)}</ul>
         </article>
       ))}
     </div>
@@ -128,8 +129,8 @@ const plans = [
   .note { margin: 10px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
   ul { list-style: none; margin: 22px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; font-size: 15px; }
   li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
-  li i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--accent-soft); position: relative; }
-  li i::after { content: ''; position: absolute; left: 6px; top: 4px; width: 4px; height: 7px; border: solid var(--accent-text); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+  li i { flex: none; display: grid; margin-top: -1px; color: var(--accent-text); }
+  li i :global(svg) { width: 20px; height: 20px; }
   .on .pass-row { animation: rise .7s var(--ease) both; animation-delay: 330ms; }
   /* Pro passes: two cards under the plans */
   .pass-row { margin-top: 28px; opacity: 0; transform: translateY(18px); }

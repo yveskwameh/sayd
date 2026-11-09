@@ -7,7 +7,8 @@ import { CONTACT_EMAIL } from '../../data/contact';
 interface Props { items?: { q: string; a: string }[]; heading?: string; id?: string; screen?: boolean }
 const { items = FAQ, heading = 'Questions, answered.', id = 'faq', screen = true } = Astro.props;
 const words = (s: string) => s.split(' ');
-const mail = `mailto:${CONTACT_EMAIL}`;
+const mail = `mailto:${CONTACT_EMAIL}`; // opens the visitor's own email app
+import { hi } from '../../lib/icons';
 ---
 <section id={id} class:list={["faq-sec", { screen }]} data-faq>
   <div class="wrap">
@@ -23,7 +24,7 @@ const mail = `mailto:${CONTACT_EMAIL}`;
           </li>
         ))}
           <li class="pill ask">
-            <a class="p-q" href={mail}><span>Have more questions? <em>{CONTACT_EMAIL}</em></span><i class="p-arrow" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M6 14 14 6M7.5 6H14v6.5" /></svg></i></a>
+            <a class="p-q" href={mail}><span>Have more questions? <em>{CONTACT_EMAIL}</em></span><i class="p-arrow p-mail" aria-hidden="true" set:html={hi('mail', 20)} /></a>
           </li>
       </ol>
     </div>
@@ -65,8 +66,8 @@ const mail = `mailto:${CONTACT_EMAIL}`;
   .ask em { font-style: normal; color: var(--accent-text); }
   .p-arrow { display: grid; place-items: center; background: var(--accent); color: #fff; }
   :global([data-theme='dark']) .p-arrow { color: var(--bg); }
-  .p-arrow svg { width: 18px; height: 18px; }
-  .ask:hover .p-arrow { transform: rotate(45deg); }
+  .p-arrow :global(svg) { width: 20px; height: 20px; }
+  .ask:hover .p-arrow { transform: translateY(-2px); }
 
   @media (max-width: 700px) {
     .faq-sec { padding: 40px 0 48px; }

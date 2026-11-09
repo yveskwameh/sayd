@@ -7,6 +7,18 @@ import Faq from '../../sections/faq/Faq.astro';
 import { RIVALS, CHECKED } from '../../data/vs';
 import { PRICING, price } from '../../data/pricing';
 import { faqPage, breadcrumbs } from '../../data/seo';
+import { hi } from '../../lib/icons';
+// A Hugeicon for each row of the side-by-side table (Yves, 9 Nov 2026).
+const iconFor = (name: string) => {
+  const n = name.toLowerCase();
+  const map: [RegExp, string][] = [
+    [/price|pay once|plan$/, 'sparkles'], [/free/, 'mic'], [/processed|cloud/, 'cloud'], [/keeps|audio/, 'lock'],
+    [/filler|punctuation|corrections/, 'text'], [/dictionary/, 'dictionary'], [/pidgin/, 'translate'],
+    [/iphone|android|windows|mac/, 'laptop'], [/meeting|file/, 'note'], [/style/, 'styles'], [/internet/, 'shield'],
+    [/hold a key/, 'flash'], [/account/, 'globe'],
+  ];
+  return (map.find(([re]) => re.test(n)) ?? [, 'check'])[1];
+};
 
 export function getStaticPaths() {
   return RIVALS.map((r) => ({ params: { slug: r.slug }, props: { r } }));
@@ -29,7 +41,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
       <h1>{r.h1}</h1>
       <p class="lede">{r.lede}</p>
       <div class="pick">
-        <div class="col sayd"><h2>Pick Sayd if</h2><ul>{r.pickSayd.map((t, k) => <li style={`--k:${k}`}><i class="tick" aria-hidden="true"></i>{t}</li>)}</ul></div>
+        <div class="col sayd"><h2>Pick Sayd if</h2><ul>{r.pickSayd.map((t, k) => <li style={`--k:${k}`}><i class="tick" aria-hidden="true" set:html={hi('check', 22)} />{t}</li>)}</ul></div>
         <div class="col them"><h2>Pick {r.short} if</h2><ul>{r.pickThem.map((t, k) => <li style={`--k:${k}`}><i class="dot" aria-hidden="true"></i>{t}</li>)}</ul></div>
       </div>
       <div class="acts">
@@ -44,10 +56,10 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
         <div class="row hd" role="row"><span role="columnheader"></span><span role="columnheader" class="me">Sayd</span><span role="columnheader">{r.short}</span></div>
         {r.rows.map(([name, a, b], k) => (
           <div class="row" role="row" style={`--k:${k}`}>
-            <span role="rowheader">{name}</span>
+            <span role="rowheader" class="nm"><i class="ic" set:html={hi(iconFor(name), 20)} />{name}</span>
             {[a, b].map((v, j) => (
               <span role="cell" class:list={['v', { me: j === 0 }]}>
-                {v === true ? <i class="yes" aria-label="Yes"></i> : v === false ? <i class="no" aria-label="No"></i> : v}
+                {v === true ? <i class="mk yes" aria-label="Yes" set:html={hi('check', 30)} /> : v === false ? <i class="mk no" aria-label="No" set:html={hi('minus', 30)} /> : v}
               </span>
             ))}
           </div>
@@ -96,9 +108,8 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   .col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 15.5px; line-height: 1.45; }
   .col li { display: flex; gap: 10px; align-items: flex-start; opacity: 0; transform: translateY(8px); }
   .on .col li { animation: up .5s var(--ease) both; animation-delay: calc(200ms + var(--k) * 80ms); }
-  .tick { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: var(--accent); position: relative; }
-  .tick::after { content: ''; position: absolute; left: 6px; top: 3.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
-  :global([data-theme='dark']) .tick::after { border-color: var(--bg); }
+  .tick { flex: none; display: grid; margin-top: -1px; color: var(--accent-text); }
+  .tick :global(svg) { width: 22px; height: 22px; }
   .dot { flex: none; width: 6px; height: 6px; margin: 8px 6px 0; border-radius: 50%; background: var(--muted); }
   .acts { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 28px; }
   .dl { display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 26px; border-radius: 999px; background: var(--accent); color: #fff; font: 600 16px/1 var(--sans); text-decoration: none; transition: transform .25s var(--ease); }
@@ -114,13 +125,15 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   .hd .me { color: var(--accent-text); }
   .v { text-align: center; } .hd span:not(:first-child) { text-align: center; }
   .v.me { font-weight: 500; }
-  .yes, .no { display: inline-block; width: 22px; height: 22px; border-radius: 50%; position: relative; vertical-align: middle; }
-  .yes { background: var(--accent); transform: scale(0); }
-  .yes::after { content: ''; position: absolute; left: 8px; top: 5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-  :global([data-theme='dark']) .yes::after { border-color: var(--bg); }
-  .no::after { content: ''; position: absolute; left: 6px; right: 6px; top: 10px; height: 1.6px; background: var(--muted); opacity: .6; }
+  .nm { display: flex; align-items: center; gap: 14px; text-align: left; }
+  .ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--ink); }
+  .mk { display: inline-grid; place-items: center; vertical-align: middle; }
+  .mk :global(svg) { display: block; width: 30px; height: 30px; }
+  .yes { color: var(--accent); transform: scale(0); }
+  .no { color: var(--muted); opacity: .55; }
   .tbl.on .yes { animation: pop .45s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(var(--k) * 60ms); }
   @keyframes pop { to { transform: scale(1); } }
+  @media (max-width: 520px) { .nm { gap: 10px; } .ic { width: 32px; height: 32px; border-radius: 10px; } .ic :global(svg) { width: 17px; height: 17px; } .mk :global(svg) { width: 26px; height: 26px; } }
 
   .bars { display: grid; gap: 16px; }
   .bar { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 80px; gap: 16px; align-items: center; font-size: 15px; }

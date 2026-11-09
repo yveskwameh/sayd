@@ -3,6 +3,7 @@
 // A dark card with the last call to action (pulsing mic, the line set as word tiles, Download and See pricing)
 // sits over a soft card that holds the logo, the link columns and the base row.
 import { FOOTER } from '../../data/links';
+import Pattern from '../brand/Pattern.astro';
 const year = new Date().getFullYear();
 const line = 'Your first sentence is a minute away.';
 const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
@@ -10,6 +11,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
 <footer class="ft v-layer" data-footer>
     <div class="wrap">
       <div class="cta-card">
+        <Pattern />
         <span class="mic-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5" /></svg></span>
         <p class="cta-line">{line.split(' ').map((w, k) => <span class="fw" style={`--k:${k}`}>{w} </span>)}</p>
         <p class="cta-sub">Free on your computer with no word limit. No card needed.</p>
@@ -80,8 +82,9 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   @keyframes fw-in { to { opacity: 1; transform: none; } }
 
   /* Layered card */
-  .cta-card { position: relative; z-index: 1; background: #0B110D; color: #EEF3EF; border-radius: 28px; padding: clamp(40px, 6vw, 80px) clamp(24px, 5vw, 64px); text-align: center; display: grid; justify-items: center; gap: 18px; --tile: rgba(255, 255, 255, .1); }
-  :global([data-theme='dark']) .cta-card { background: #131815; box-shadow: inset 0 0 0 1px #222A25; }
+  .cta-card { position: relative; z-index: 1; overflow: hidden; isolation: isolate; background: #13301F; color: #EEF3EF; border-radius: 28px; padding: clamp(40px, 6vw, 80px) clamp(24px, 5vw, 64px); text-align: center; display: grid; justify-items: center; gap: 18px; --tile: rgba(255, 255, 255, .1); }
+  :global([data-theme='dark']) .cta-card { box-shadow: inset 0 0 0 1px #223127; }
+  .cta-card > :not(.sp) { position: relative; z-index: 1; }
   .mic-ring { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(74, 222, 128, .14); color: #4ADE80; position: relative; }
   .mic-ring svg { width: 24px; height: 24px; }
   .mic-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 rgba(74, 222, 128, .35); animation: ring 2.4s ease-out infinite; }

@@ -3,8 +3,10 @@
 // Fields carry data-g-* so the gift form can fill them live as the buyer types.
 interface Props { months?: number; to?: string; from?: string; message?: string; size?: 'lg' | 'md' }
 const { months = 3, to = '', from = '', message = '', size = 'lg' } = Astro.props;
+import Pattern from '../brand/Pattern.astro';
 ---
 <div class={`gcard ${size}`} data-gcard>
+  <Pattern w={960} h={600} shade={0.74} />
   <div class="gc-top">
     <img src="/brand/sayd-logo-dark.svg" alt="Sayd" width="72" height="28" />
     <span class="gc-tag">Gift</span>
@@ -22,8 +24,7 @@ const { months = 3, to = '', from = '', message = '', size = 'lg' } = Astro.prop
 
 <style>
   .gcard { position: relative; display: flex; flex-direction: column; gap: 18px; width: 100%; aspect-ratio: 1.58; padding: 26px; border-radius: 22px; background: #13301F; color: #EEF6F0; overflow: hidden; box-shadow: 0 24px 60px -24px rgba(11, 17, 13, .45); }
-  .gcard::after { content: ''; position: absolute; right: -60px; bottom: -80px; width: 240px; height: 240px; border-radius: 50%; border: 1.5px solid rgba(74, 222, 128, .22); }
-  .gcard::before { content: ''; position: absolute; right: -10px; bottom: -30px; width: 140px; height: 140px; border-radius: 50%; border: 1.5px solid rgba(74, 222, 128, .14); }
+  .gcard > :not(.sp) { position: relative; z-index: 1; }
   .gc-top { display: flex; align-items: center; justify-content: space-between; }
   .gc-top img { height: 26px; width: auto; }
   .gc-tag { font: 600 12px/1 var(--sans); padding: 7px 11px; border-radius: 999px; background: rgba(74, 222, 128, .16); color: #6EE7A0; }
