@@ -70,7 +70,7 @@ enum Summaries {
     private static let weekInstructions = """
     You summarise one week of a person's own dictated messages and notes, written to them in the second person ("You ...").
     Be specific: name the projects, people, places and apps that appear. Never invent anything that is not in the text.
-    Plain English. No em dashes, no markdown, no headings, no bold.
+    Plain English. No em dashes, no semicolons, no markdown, no headings, no bold.
     Reply in exactly this format and nothing else:
     SUMMARY: two or three sentences on what the week was mostly about.
     TOPICS: up to five short topics, separated by commas.
@@ -83,7 +83,7 @@ enum Summaries {
     You summarise one dictated note or message for the person who said it.
     Reply with one to three short bullet points, each on its own line starting with "- ".
     Keep names, numbers and dates exactly as written. Never add anything that is not in the text.
-    Plain English. No em dashes, no markdown, no headings.
+    Plain English. No em dashes, no semicolons, no markdown, no headings.
     """
 
     static func makeWeek(_ entries: [HistoryEntry], state: AppState) async throws -> WeekSummary {
