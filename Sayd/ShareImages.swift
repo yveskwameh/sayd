@@ -946,7 +946,6 @@ struct ShareStudio: View {
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.line))
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .compositingGroup()
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.94)
             .opacity(shown ? 1 : 0)
         }
@@ -990,7 +989,7 @@ struct ShareStudio: View {
             }
             .frame(width: px.width * scale, height: px.height * scale)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface).shadow(color: .black.opacity(0.18), radius: 16, y: 8))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface))
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(Palette.sunken)
@@ -1112,7 +1111,7 @@ struct ShareStudio: View {
                 Button { copy() } label: {
                     HStack(spacing: 6) { HugeIcon("hi-copy", size: 14); Text("Copy image") }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SecondaryButton())
+                .buttonStyle(SoftButton())
                 Button { save() } label: {
                     HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Save image") }.frame(maxWidth: .infinity)
                 }
@@ -1238,7 +1237,7 @@ private struct PlaceMenu: View {
         }
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 16).fill(Palette.surface)
-            .shadow(color: .black.opacity(0.16), radius: 18, y: 10))
+            )
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line))
     }
 }

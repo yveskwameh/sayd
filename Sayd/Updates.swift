@@ -305,7 +305,6 @@ struct UpdateRequiredSheet: View {
             .frame(width: 420)
             .background(RoundedRectangle(cornerRadius: 22).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.88)
             .offset(y: shown ? 0 : 24)
             .opacity(shown ? 1 : 0)

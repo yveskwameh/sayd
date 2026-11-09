@@ -139,7 +139,6 @@ struct OverlayView: View {
         .background(Capsule().fill(Palette.pill))
         .overlay(Capsule().strokeBorder(ringColor, lineWidth: 1))
         .background(Capsule().fill(glowColor).padding(-4))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
         .animation(.spring(duration: 0.4, bounce: 0.35), value: contentKey)
         .frame(width: 460, height: 76)
     }

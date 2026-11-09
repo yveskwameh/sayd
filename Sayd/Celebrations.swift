@@ -139,7 +139,7 @@ struct CelebrationModal: View {
                         Button { share() } label: {
                             HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share") }.frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(SoftButton())
                     }
                     Button { dismiss() } label: {
                         Text("Keep going").frame(maxWidth: .infinity)
@@ -152,7 +152,6 @@ struct CelebrationModal: View {
             .frame(width: 420)
             .background(RoundedRectangle(cornerRadius: 28).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.35), radius: 50, y: 30)
             .scaleEffect(shown ? 1 : 0.8)
             .offset(y: shown ? 0 : 40)
             .opacity(shown ? 1 : 0)
@@ -283,7 +282,6 @@ struct CelebrationToast: View {
         .frame(width: 340)
         .background(RoundedRectangle(cornerRadius: 18).fill(Palette.surface))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.line))
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 12)
         .offset(x: shown ? 0 : 380)
         .contentShape(Rectangle())
         .onTapGesture { dismiss() }
@@ -403,7 +401,7 @@ struct ProWelcomeModal: View {
                         Button { dismiss(then: tryPolish) } label: {
                             Text("Try Polish now").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(SoftButton())
                         Button { dismiss(then: close) } label: {
                             Text("Start talking").frame(maxWidth: .infinity)
                         }
@@ -420,7 +418,6 @@ struct ProWelcomeModal: View {
             .background(Palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.35), radius: 50, y: 30)
             .scaleEffect(shown ? 1 : 0.9)
             .offset(y: shown ? 0 : 30)
             .opacity(shown ? 1 : 0)

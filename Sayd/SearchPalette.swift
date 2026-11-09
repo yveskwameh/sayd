@@ -108,7 +108,6 @@ struct SearchPalette: View {
             .background(RoundedRectangle(cornerRadius: 18).fill(Palette.surface))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.25), radius: 40, y: 20)
             .padding(.top, 96)
         }
         .onAppear { focused = true }

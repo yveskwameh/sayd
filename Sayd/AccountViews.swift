@@ -1345,7 +1345,6 @@ struct LimitSheet: View {
             .frame(width: 440)
             .background(RoundedRectangle(cornerRadius: 22).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.88)
             .offset(y: shown ? 0 : 24)
             .opacity(shown ? 1 : 0)
@@ -1482,7 +1481,6 @@ struct GiftCodeDialog: View {
                         .textFieldStyle(.plain)
                         .font(.geist(17, .semibold))
                         .tracking(1.5)
-                        .multilineTextAlignment(.center)
                         .focused($focused)
                         .padding(.horizontal, 12)
                         .frame(height: 46)
@@ -1508,7 +1506,7 @@ struct GiftCodeDialog: View {
 
                 HStack(spacing: 10) {
                     Button { dismiss() } label: { Text("Cancel").frame(maxWidth: .infinity) }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(SoftButton())
                         .disabled(opening)
                     Button(action: open) {
                         HStack(spacing: 7) {
@@ -1526,7 +1524,6 @@ struct GiftCodeDialog: View {
             .frame(width: 400)
             .background(RoundedRectangle(cornerRadius: 24).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.88)
             .offset(y: shown ? 0 : 24)
             .opacity(shown ? 1 : 0)
@@ -1608,7 +1605,6 @@ struct GiftOpenedModal: View {
                 .padding(22)
                 .frame(width: 320, height: 196, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.075, green: 0.188, blue: 0.122)))
-                .shadow(color: .black.opacity(0.25), radius: 24, y: 14)
                 .rotationEffect(.degrees(lifted ? 0 : -4))
                 .offset(y: lifted ? 0 : 18)
                 .scaleEffect(lifted ? 1 : 0.94)
@@ -1632,7 +1628,7 @@ struct GiftOpenedModal: View {
                         Button { share() } label: {
                             HStack(spacing: 6) { HugeIcon("hi-download", size: 14); Text("Share") }.frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(SoftButton())
                     }
                     Button { dismiss() } label: { Text("Start talking").frame(maxWidth: .infinity) }
                         .buttonStyle(PrimaryButton())
@@ -1643,7 +1639,6 @@ struct GiftOpenedModal: View {
             .frame(width: 420)
             .background(RoundedRectangle(cornerRadius: 26).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.9)
             .offset(y: shown ? 0 : 24)
             .opacity(shown ? 1 : 0)

@@ -165,6 +165,21 @@ struct SecondaryButton: ButtonStyle {
     }
 }
 
+/// The second button inside a dialog (Cancel, Share, Copy image): Sayd's soft fill, no border, so it never reads
+/// as a plain macOS button next to the green one (Yves, 9 Nov 2026).
+struct SoftButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.geist(13, .semibold))
+            .foregroundStyle(Palette.ink)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Palette.sunken))
+            .contentShape(Rectangle())
+            .modifier(Springy(pressed: configuration.isPressed, lift: true))
+    }
+}
+
 /// Section label in capitals, like "TODAY".
 struct SectionLabel: View {
     let text: String
@@ -436,7 +451,6 @@ struct Toast: View {
         .padding(.horizontal, 16)
         .frame(height: 40)
         .background(Capsule().fill(Palette.ink))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
     }
 }
 
@@ -542,7 +556,7 @@ struct ConfirmDialog: View {
                     Button { dismiss() } label: {
                         Text("Cancel").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(SecondaryButton())
+                    .buttonStyle(SoftButton())
                     Button { confirm() } label: {
                         HStack(spacing: 7) {
                             if request.destructive { HugeIcon(request.icon, size: 15) }
@@ -564,7 +578,6 @@ struct ConfirmDialog: View {
             .frame(width: 400)
             .background(RoundedRectangle(cornerRadius: 24).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line))
-            .shadow(color: .black.opacity(0.3), radius: 40, y: 24)
             .scaleEffect(shown ? 1 : 0.88)
             .offset(y: shown ? 0 : 24)
             .opacity(shown ? 1 : 0)
