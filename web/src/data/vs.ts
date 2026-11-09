@@ -55,7 +55,7 @@ export const RIVALS: Rival[] = [
     faq: [
       { q: 'Is Sayd a good Wispr Flow alternative?', a: `Yes, if you work on a Mac or a Windows PC. Sayd does the same core job: you talk in any app and get clean text with filler removed and punctuation added. It's free with no word limit on your computer, and Pro is ${price.monthly} a month.` },
       { q: 'Is there a free Wispr Flow alternative with no word limit?', a: `Sayd is free with no word limit for dictation on your computer. You also get ${price.freeWords} cloud words a week for the faster cloud mode.` },
-      { q: 'Does Sayd work on Windows or iPhone?', a: 'Windows, yes: Sayd runs on Windows 10 or 11 and on Macs with macOS 26 or later. iPhone and Android, not yet. If you need dictation on your phone today, Wispr Flow covers those.' },
+      { q: 'Does Sayd work on Windows or iPhone?', a: 'Windows, yes: Sayd runs on Windows 10 or 11 and on Macs with macOS 14 or later. iPhone and Android, not yet. If you need dictation on your phone today, Wispr Flow covers those.' },
       { q: 'Can I move from Wispr Flow to Sayd?', a: 'Yes. Download Sayd, sign in, allow the microphone and accessibility, and hold your talk key. Add your names and jargon to Sayd\'s Dictionary so it spells them right from day one.' },
     ],
     sources: [
@@ -146,7 +146,7 @@ export const RIVALS: Rival[] = [
       { q: 'What is the best dictation app for Mac?', a: 'If you only need words typed as you say them, Apple Dictation is free and built in. If you want clean writing, with filler removed, corrections handled and the right style for each app, Sayd does that for free on your Mac.' },
       { q: 'Does Sayd replace Apple Dictation?', a: 'It can. Sayd works in the same apps, starts with a key you hold, and writes cleaner text. You can keep Apple Dictation turned on as well; they don\'t clash.' },
       { q: 'Is Sayd private like Apple Dictation?', a: 'Yes. By default Sayd uses Apple\'s speech engine on your Mac, so your voice stays on your Mac. With Fast, your words pass through Sayd\'s server and are never kept.' },
-      { q: 'Which Macs does Sayd run on?', a: 'Any Mac running macOS 26 or later.' },
+      { q: 'Which Macs does Sayd run on?', a: 'Any Mac running macOS 14 (Sonoma) or later.' },
     ],
     sources: [{ label: 'Apple: use Dictation on Mac', url: 'https://support.apple.com/guide/mac-help/use-dictation-mh40584/mac' }],
   },

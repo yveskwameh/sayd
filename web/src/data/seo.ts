@@ -34,7 +34,7 @@ export const app = {
   name: 'Sayd',
   description: 'AI dictation for Mac and Windows. Talk in any app, and Sayd keeps the words you meant and leaves out the rest.',
   applicationCategory: 'ProductivityApplication',
-  operatingSystem: 'macOS 26 or later, Windows 10 or 11',
+  operatingSystem: 'macOS 14 or later, Windows 10 or 11',
   url: SITE,
   image: `${SITE}/icons/sayd-512.png`,
   publisher: { '@id': ORG_ID },

@@ -13,7 +13,7 @@ export const WINDOWS = {
 export const MAC = {
   url: '',
   version: '',
-  requires: 'macOS 26 or later',
+  requires: 'macOS 14 or later',
 };
 
 /** Both requirements in one line, for notes under buttons. */
