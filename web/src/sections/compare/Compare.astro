@@ -36,7 +36,7 @@ const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xM
         <div class="in">
           <div class="top"><span class="tag plain">Wispr Flow, Superwhisper, Apple Dictation</span></div>
           <ul class="words pile" aria-label="Where the others stop">
-            {LAND.others.map((o, i) => <li class="blk" style={`--i:${i};--r:${[-5, 4, -3, 6, -7, 3, -2, 7][i % 8]}deg`} data-w>{o.w}<em>{o.app}</em></li>)}
+            {LAND.others.map((o, i) => <li class="blk" style={`--i:${i};--r:${[-6, 4, -3, 7, -8, 2, -4, 6][i % 8]}deg`} data-w>{o.w}<em>{o.app}</em></li>)}
           </ul>
           <ul class="prices">
             {LAND.prices.map((p) => <li><span>{p.name}</span><b>{p.v}</b><small>{p.per}</small></li>)}
@@ -72,10 +72,10 @@ const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xM
   .neat { align-content: center; padding: 18px 0; gap: 9px; }
   .blk { font: 400 clamp(18px, 1.6vw, 23px)/1.15 var(--serif); letter-spacing: -0.01em; padding: .32em .6em; border-radius: 12px; white-space: nowrap; }
   .neat .blk { background: #F4F8F5; color: #0B110D; }
-  .pile { align-content: flex-end; justify-content: center; padding: 20px 0 20px; gap: 16px 10px; min-height: 290px; }
-  .pile .blk { font-size: clamp(15px, 1.25vw, 19px); }
+  .pile { align-content: flex-end; justify-content: center; padding: 0; margin: 20px 0; gap: 16px 10px; min-height: 240px; }
+  .pile .blk { font-size: clamp(14px, 1.15vw, 18px); padding: .26em .55em; }
   /* Scattered: the script drops each word at a spread-out spot and lets it settle on the ones below, like a real pile. */
-  .pile.scat { position: relative; display: block; padding: 0; flex: 0 0 auto; margin: 18px 0 20px; min-height: 0; }
+  .pile.scat { position: relative; display: block; flex: 0 0 auto; min-height: 0; }
   .pile.scat .blk { position: absolute; left: var(--x); top: var(--y); }
   .pile .blk { position: relative; background: var(--bg); border: 1px solid var(--line); color: var(--muted); transform: rotate(var(--r)); display: inline-flex; flex-direction: column; }
   .pile em { order: -1; font: 600 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--muted); opacity: .8; margin-bottom: 5px; }
@@ -136,22 +136,56 @@ const art = patternSvg(1008, 840).replace('<svg ', '<svg preserveAspectRatio="xM
   document.querySelectorAll<HTMLElement>('[data-land] .pile').forEach((pile) => {
     const chips = [...pile.querySelectorAll<HTMLElement>('.blk')];
     const lay = () => {
-      pile.classList.remove('scat'); pile.style.height = '';
-      const avail = pile.offsetHeight;
-      const sizes = chips.map((c) => ({ w: c.offsetWidth, h: c.offsetHeight }));
-      pile.classList.add('scat');
-      // Spread the words over the whole card: a loose grid, each word nudged to a random spot inside its cell.
-      const W = pile.clientWidth - 16, maxW = Math.max(...sizes.map((z) => z.w)), maxH = Math.max(...sizes.map((z) => z.h));
-      const cols = Math.max(1, Math.min(3, Math.floor((W + 12) / (maxW + 12))));
-      const rows = Math.ceil(sizes.length / cols);
-      const H = Math.max(avail, rows * (maxH + 14));
-      const rh = H / rows, cw = W / cols, r = rnd(7);
-      pile.style.height = `${H}px`;
-      sizes.forEach((z, i) => {
-        const col = i % cols, row = Math.floor(i / cols);
-        const x = col * cw + r() * Math.max(0, cw - z.w), y = row * rh + r() * Math.max(0, rh - z.h - 6) + 3;
-        chips[i].style.setProperty('--x', `${x + 8}px`); chips[i].style.setProperty('--y', `${y}px`);
+      pile.classList.remove('scat'); pile.style.height = ''; pile.style.flex = '0 0 auto';
+      // Fill the card: side by side, the pile gets the height that makes this card as tall as Sayd's card;
+      // stacked (phones), the height the words would take in plain rows.
+      const them = pile.closest<HTMLElement>('.card')!, us = pile.closest('.duo')!.querySelector<HTMLElement>('.us')!;
+      const duo = us.parentElement!;
+      duo.style.alignItems = 'start'; // measure both cards at their own height, not stretched to each other
+      const natural = pile.offsetHeight;
+      const side = Math.abs(us.offsetTop - them.offsetTop) < 4;
+      const avail = side ? Math.max(natural, us.offsetHeight - (them.offsetHeight - natural)) : natural;
+      duo.style.alignItems = ''; pile.style.flex = '';
+      // Each word's footprint once tilted, so tilted corners never touch.
+      const boxes = chips.map((c) => {
+        const w = c.offsetWidth, h = c.offsetHeight, a = Math.abs(parseFloat(c.style.getPropertyValue('--r')) || 0) * Math.PI / 180;
+        return { w, h, bw: w * Math.cos(a) + h * Math.sin(a), bh: w * Math.sin(a) + h * Math.cos(a) };
       });
+      pile.classList.add('scat');
+      const W = pile.clientWidth, gap = 8;
+      // Scattered over the whole card: each word takes the free spot, out of many random tries, that is farthest
+      // from the words already down (and from the edges), so they spread out with no rows, columns or overlaps.
+      for (let H = Math.max(avail, 220), round = 0; round < 240; round++, H += round % 8 ? 0 : 16) {
+        const r = rnd(11 + round), placed: { x: number; y: number; w: number; h: number }[] = [];
+        const at: { x: number; y: number; w: number; h: number }[] = [];
+        let ok = true;
+        // Longest words go down first, so the short ones can still find room between them.
+        const order = boxes.map((_, i) => i).sort((a, b) => boxes[b].bw - boxes[a].bw);
+        for (const k of order) {
+          const b = boxes[k];
+          let best: { x: number; y: number; d: number } | null = null;
+          for (let t = 0; t < 400; t++) {
+            const x = r() * (W - b.bw), y = r() * (H - b.bh);
+            if (placed.some((p) => x < p.x + p.w + gap && x + b.bw + gap > p.x && y < p.y + p.h + gap && y + b.bh + gap > p.y)) continue;
+            const cx = x + b.bw / 2, cy = y + b.bh / 2;
+            let d = Math.min(cx, W - cx, cy, H - cy) * 1.2;
+            for (const p of placed) d = Math.min(d, Math.hypot(cx - (p.x + p.w / 2), cy - (p.y + p.h / 2)));
+            if (!best || d > best.d) best = { x, y, d };
+          }
+          if (!best) { ok = false; break; }
+          placed.push({ x: best.x, y: best.y, w: b.bw, h: b.bh });
+          at[k] = placed[placed.length - 1];
+        }
+        if (!ok) continue;
+        pile.style.height = `${H}px`;
+        // Each word is drawn untilted from its top-left, then tilted about its centre: centre it in its footprint.
+        chips.forEach((c, i) => {
+          const p = at[i], b = boxes[i];
+          c.style.setProperty('--x', `${p.x + (b.bw - b.w) / 2}px`); c.style.setProperty('--y', `${p.y + (b.bh - b.h) / 2}px`);
+        });
+        return;
+      }
+      pile.classList.remove('scat'); pile.style.height = '';
     };
     document.fonts?.ready.then(lay); lay();
     let w = pile.clientWidth;
