@@ -55,16 +55,28 @@ if [ -f "$APP/Contents/Resources/AppIcon.icns" ]; then
   ICON_ARGS=(--volicon "$APP/Contents/Resources/AppIcon.icns")
 fi
 
-# The window people see: Sayd on the left, an Applications shortcut on the right.
+# The window people see (option B2, Yves approved 10 Nov 2026): the Spoken rings pattern on Evergreen,
+# "Drag Sayd into Applications.", Sayd on a lit tile and Applications on a dashed tile joined by a green arc,
+# and "Easier Sayd than typed." under them. The picture is scripts/dmg/background.png (640 x 448) with a
+# Retina copy (background@2x.png); macOS's tiffutil joins the two so the window is sharp on every screen.
+# The icon positions below match the tiles drawn in the picture, so change both together.
+BG_DIR="$ROOT/scripts/dmg"
+BG_TMP=$(mktemp -d); BG="$BG_TMP/background.tiff"
+tiffutil -cathidpicheck "$BG_DIR/background.png" "$BG_DIR/background@2x.png" -out "$BG" >/dev/null
+
 create-dmg \
   --volname "Sayd" \
   ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
-  --window-size 560 340 \
+  --background "$BG" \
+  --window-pos 200 120 \
+  --window-size 640 448 \
   --icon-size 112 \
-  --icon "Sayd.app" 150 160 \
+  --text-size 12 \
+  --icon "Sayd.app" 168 214 \
   --hide-extension "Sayd.app" \
-  --app-drop-link 410 160 \
+  --app-drop-link 472 214 \
   "$DMG" "$STAGE"
+rm -rf "$BG_TMP"
 
 if [ -n "${SIGN:-}" ]; then
   echo "Signing the installer..."
