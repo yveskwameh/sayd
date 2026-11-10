@@ -5,6 +5,7 @@
 // free plan. After 30 days the account is erased; only an anonymous record stays (dates, plan, how long it was
 // used, the reason picked), never the email, name or note.
 
+import { revokeApple } from "./apple";
 import type { Env, User } from "./env";
 import { cancelSubscriptionNow } from "./polar";
 import { now } from "./util";
@@ -32,6 +33,10 @@ export async function deleteAccount(env: Env, user: User, info: DeleteInfo = { b
   if (user.plan === "pro" && user.subscription_id) {
     await cancelSubscriptionNow(env, user.subscription_id);
   }
+  // Signed in with Apple: Apple removes Sayd from their Apple Account (best effort, never stops the deletion).
+  await revokeApple(env, user);
+  // Never keep Apple's token in the 30-day copy.
+  const kept = { ...user, apple_refresh: null };
   const t = now();
   const [usage, seen] = await Promise.all([
     env.DB.prepare("SELECT week, words FROM usage WHERE user_id = ?").bind(user.id).all<{ week: string; words: number }>(),
@@ -46,7 +51,7 @@ export async function deleteAccount(env: Env, user: User, info: DeleteInfo = { b
     ).bind(
       user.id, user.email, user.name ?? "", user.method, user.plan, user.billing ?? null, (user as { is_test?: number }).is_test ?? 0,
       user.created_at, seen?.s ?? null, words, t, t + KEEP_DAYS * DAY, info.by, info.reason ?? null, info.note ?? null,
-      JSON.stringify(user), JSON.stringify(weeks)
+      JSON.stringify(kept), JSON.stringify(weeks)
     ),
     env.DB.prepare("DELETE FROM counted WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM usage WHERE user_id = ?").bind(user.id),

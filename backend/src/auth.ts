@@ -1,4 +1,4 @@
-// Sign-in: a 6-digit email code or Google, then a long-lived session token.
+// Sign-in: a 6-digit email code, Google or Apple (src/apple.ts), then a long-lived session token.
 
 import type { Context, Next } from "hono";
 import type { Env, User, Variables } from "./env";
@@ -82,11 +82,11 @@ export async function signOut(env: Env, tokenHash: string) {
 
 // MARK: Users
 
-async function findOrCreateUser(env: Env, email: string, name: string, method: "google" | "email"): Promise<User> {
+export async function findOrCreateUser(env: Env, email: string, name: string, method: User["method"]): Promise<User> {
   const existing = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<User>();
   if (existing) {
-    // Google knows the person's real name. Use it when all we had was a guess from the email address.
-    if (method === "google" && name && (!existing.name || existing.name === nameFromEmail(email))) {
+    // Google and Apple know the person's real name. Use it when all we had was a guess from the email address.
+    if ((method === "google" || method === "apple") && name && (!existing.name || existing.name === nameFromEmail(email))) {
       await env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, existing.id).run();
       existing.name = name;
     }
@@ -122,7 +122,7 @@ export async function setName(env: Env, user: User, raw: string): Promise<User> 
 }
 
 /** "yves.kwameh@x.com" becomes "Yves Kwameh" until we know better. */
-function nameFromEmail(email: string): string {
+export function nameFromEmail(email: string): string {
   const local = (email.split("@")[0] ?? "").split("+")[0] ?? "";
   return local
     .split(/[._-]+/)

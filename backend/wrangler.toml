@@ -50,6 +50,15 @@ EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # The Windows app's Desktop app client. Its secret is the GitHub secret GOOGLE_DESKTOP_SECRET.
 GOOGLE_DESKTOP_CLIENT_ID = "6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
 GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com,6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
+# Sign in with Apple (web flow for the Mac and Windows apps, 10 Nov 2026). None of these are secret.
+# The Services ID's domain is api.getsayd.xyz with return URL https://api.getsayd.xyz/v1/auth/apple/callback;
+# Apple's account notifications go to https://api.getsayd.xyz/v1/auth/apple/notifications.
+# The key's private part (.p8) is the GitHub secret APPLE_PRIVATE_KEY; until APPLE_KEY_ID and it are set,
+# sign-in works and only the "tell Apple when an account is deleted" step is skipped.
+APPLE_SERVICES_ID = "com.yveskwameh.sayd.signin"
+APPLE_APP_ID = "com.yveskwameh.sayd"
+APPLE_TEAM_ID = "L3QP7R7FMZ"
+APPLE_KEY_ID = ""
 # Polar (payments, merchant of record). None of these are secret. The access token and webhook secret are GitHub secrets.
 # "sandbox" for test payments with test cards (sandbox.polar.sh), "live" once Polar approves Sayd (polar.sh).
 POLAR_ENV = "live"

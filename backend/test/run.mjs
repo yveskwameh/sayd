@@ -685,5 +685,152 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   sql(`DELETE FROM pro_codes WHERE id LIKE 'ptest%'`);
 }
 
+// Sign in with Apple (web flow). A stand-in for appleid.apple.com on port 8798 serves the signing keys, swaps
+// codes for refresh tokens (checking our ES256 client secret) and records revokes. wrangler dev runs with
+// APPLE_KEYS_URL=http://127.0.0.1:8798/auth/keys and APPLE_AUTH_URL=http://127.0.0.1:8798, and .dev.vars holds
+// APPLE_PRIVATE_KEY (made by `node test/apple-key.mjs`) and APPLE_KEY_ID=TESTKEY123.
+{
+  const { createHash, createPublicKey, createVerify, randomBytes } = await import("node:crypto");
+  const fs = await import("node:fs");
+  const SVC = "com.yveskwameh.sayd.signin";
+  const apple = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const appleJwk = { ...apple.publicKey.export({ format: "jwk" }), kid: "apple-kid", alg: "RS256", use: "sig" };
+  const esPub = createPublicKey(fs.readFileSync(new URL("./apple-test-key.pem", import.meta.url), "utf8"));
+  const swaps = [];
+  const revokes = [];
+  const readForm = (req) => new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => r(Object.fromEntries(new URLSearchParams(d)))); });
+  function secretOK(secret) {
+    const [h, p, s] = String(secret ?? "").split(".");
+    if (!s) return false;
+    const head = JSON.parse(Buffer.from(h, "base64url").toString());
+    const body = JSON.parse(Buffer.from(p, "base64url").toString());
+    const v = createVerify("SHA256");
+    v.update(`${h}.${p}`);
+    const ok = v.verify({ key: esPub, dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url"));
+    return ok && head.alg === "ES256" && head.kid === "TESTKEY123" && body.iss === "L3QP7R7FMZ" && body.sub === SVC && body.aud === "https://appleid.apple.com" && body.exp > Date.now() / 1000;
+  }
+  // Google's stand-in again (closed above), for the same-email check.
+  const certs2 = createServer((_req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ keys: [jwk] })); });
+  await new Promise((r) => certs2.listen(8799, "127.0.0.1", r));
+  const appleServer = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/auth/keys") return res.end(JSON.stringify({ keys: [appleJwk] }));
+    if (req.url === "/auth/token") {
+      const f = await readForm(req);
+      swaps.push({ ok: secretOK(f.client_secret), code: f.code, client: f.client_id });
+      if (!secretOK(f.client_secret)) { res.statusCode = 400; return res.end(JSON.stringify({ error: "invalid_client" })); }
+      return res.end(JSON.stringify({ refresh_token: "rt-" + f.code, access_token: "at", id_token: "x" }));
+    }
+    if (req.url === "/auth/revoke") {
+      const f = await readForm(req);
+      revokes.push({ ok: secretOK(f.client_secret), token: f.token, hint: f.token_type_hint });
+      return res.end("{}");
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => appleServer.listen(8798, "127.0.0.1", r));
+
+  const appleToken = (claims, { kid = "apple-kid", tamper = false } = {}) => {
+    const head = Buffer.from(JSON.stringify({ alg: "RS256", kid })).toString("base64url");
+    const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+    const signer = createSign("RSA-SHA256");
+    signer.update(`${head}.${body}`);
+    let sig = signer.sign(apple.privateKey).toString("base64url");
+    if (tamper) sig = (sig[0] === "A" ? "B" : "A") + sig.slice(1);
+    return `${head}.${body}.${sig}`;
+  };
+  const verifierPair = () => {
+    const verifier = randomBytes(32).toString("base64url");
+    return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+  };
+  const post = (path, form) => fetch(BASE + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form) });
+
+  /** Starts a sign-in and returns everything Apple would see. */
+  async function begin() {
+    const v = verifierPair();
+    const s = await call("POST", "/v1/auth/apple/start", { body: { challenge: v.challenge } });
+    const u = new URL(s.json.url);
+    return { ...v, state: s.json.state, nonce: u.searchParams.get("nonce"), url: u };
+  }
+  const claimsFor = (b, extra = {}) => ({ iss: "https://appleid.apple.com", aud: SVC, exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), sub: "apple-sub-" + stamp, nonce: b.nonce, email: aEmail, email_verified: "true", ...extra });
+  const stamp = Date.now();
+  const aEmail = `apple.person+${stamp}@example.com`;
+  const linkFrom = (html) => (html.match(/href="(sayd:\/\/apple\?[^"]+)"/) ?? [])[1]?.replace(/&amp;/g, "&");
+
+  check("apple: start refuses a bad challenge", (await call("POST", "/v1/auth/apple/start", { body: { challenge: "short" } })).status === 400);
+  const b1 = await begin();
+  check("apple: start gives Apple's sign-in address", b1.url.pathname === "/auth/authorize" && b1.url.searchParams.get("client_id") === SVC && b1.url.searchParams.get("response_mode") === "form_post" && b1.url.searchParams.get("scope") === "name email" && b1.url.searchParams.get("redirect_uri") === "https://api.getsayd.xyz/v1/auth/apple/callback" && !!b1.nonce, b1.url.toString());
+
+  const cb1 = await post("/v1/auth/apple/callback", { state: b1.state, code: "c1", id_token: appleToken(claimsFor(b1)), user: JSON.stringify({ name: { firstName: "Ada", lastName: "Eze" }, email: aEmail }) });
+  const page1 = await cb1.text();
+  const link1 = linkFrom(page1);
+  check("apple: Apple's answer gives a page that opens Sayd", cb1.status === 200 && !!link1 && page1.includes("location.href="), page1.slice(0, 200));
+  const l1 = new URL(link1 ?? "sayd://apple");
+  check("apple: a wrong verifier can't finish", (await call("POST", "/v1/auth/apple/finish", { body: { state: l1.searchParams.get("state"), code: l1.searchParams.get("code"), verifier: verifierPair().verifier } })).status === 401);
+  const f1 = await call("POST", "/v1/auth/apple/finish", { body: { state: l1.searchParams.get("state"), code: l1.searchParams.get("code"), verifier: b1.verifier } });
+  check("apple: the app that started it finishes and gets a session", f1.status === 200 && typeof f1.json?.token === "string" && f1.json?.user?.email === aEmail.toLowerCase() && f1.json?.user?.method === "apple", JSON.stringify(f1.json));
+  check("apple: the name comes from Apple's first answer", f1.json?.user?.name === "Ada Eze" && f1.json?.needsName === false, JSON.stringify(f1.json?.user));
+  check("apple: the hand-back code works once", (await call("POST", "/v1/auth/apple/finish", { body: { state: l1.searchParams.get("state"), code: l1.searchParams.get("code"), verifier: b1.verifier } })).status === 401);
+  await new Promise((r) => setTimeout(r, 400));
+  const aRow = () => sqlRows(`SELECT id, apple_sub, apple_refresh FROM users WHERE email = '${aEmail.toLowerCase()}'`)[0] ?? {};
+  check("apple: Apple's code is swapped with a valid client secret and the refresh token kept encrypted", swaps.at(-1)?.ok === true && swaps.at(-1)?.code === "c1" && typeof aRow().apple_refresh === "string" && !aRow().apple_refresh.includes("rt-c1"), JSON.stringify([swaps.at(-1), aRow().apple_refresh]));
+
+  // Signing in again: Apple sends no name and may send no email; the Apple id finds the same account.
+  const b2 = await begin();
+  const c2 = claimsFor(b2);
+  delete c2.email;
+  const link2 = linkFrom(await (await post("/v1/auth/apple/callback", { state: b2.state, id_token: appleToken(c2) })).text());
+  const l2 = new URL(link2 ?? "sayd://apple");
+  const f2 = await call("POST", "/v1/auth/apple/finish", { body: { state: l2.searchParams.get("state"), code: l2.searchParams.get("code"), verifier: b2.verifier } });
+  check("apple: signing in again finds the same account by Apple's id", f2.json?.user?.id === f1.json?.user?.id && f2.json?.user?.name === "Ada Eze", JSON.stringify(f2.json?.user));
+
+  // Same email as a Google account = same account.
+  const gmail = `apple.google+${stamp}@example.com`;
+  const gAcc = await call("POST", "/v1/auth/google", { body: { idToken: googleToken({ ...good, email: gmail, name: "Bola Ade" }) } });
+  const b3 = await begin();
+  const link3 = linkFrom(await (await post("/v1/auth/apple/callback", { state: b3.state, id_token: appleToken(claimsFor(b3, { sub: "apple-sub-g-" + stamp, email: gmail })) })).text());
+  const l3 = new URL(link3 ?? "sayd://apple");
+  const f3 = await call("POST", "/v1/auth/apple/finish", { body: { state: l3.searchParams.get("state"), code: l3.searchParams.get("code"), verifier: b3.verifier } });
+  check("apple: the same email as a Google account opens that account", gAcc.status === 200 && f3.json?.user?.id === gAcc.json?.user?.id && f3.json?.user?.method === "google", JSON.stringify([gAcc.json?.user, f3.json?.user]));
+
+  // Anything off is refused with a page, never a session.
+  const refused = async (name, claimsFn, opts = {}) => {
+    const b = await begin();
+    const r = await post("/v1/auth/apple/callback", { state: b.state, id_token: appleToken(claimsFn(b), opts) });
+    const html = await r.text();
+    check(`apple: refused, ${name}`, r.status === 400 && !linkFrom(html), `${r.status}`);
+  };
+  await refused("wrong audience", (b) => claimsFor(b, { aud: "someone.else" }));
+  await refused("wrong issuer", (b) => claimsFor(b, { iss: "https://evil.example" }));
+  await refused("expired token", (b) => claimsFor(b, { exp: Math.floor(Date.now() / 1000) - 10 }));
+  await refused("wrong nonce", (b) => claimsFor(b, { nonce: "not-the-nonce" }));
+  await refused("bad signature", (b) => claimsFor(b), { tamper: true });
+  await refused("unknown key", (b) => claimsFor(b), { kid: "other" });
+  await refused("email not verified on a new account", (b) => claimsFor(b, { sub: "apple-sub-nv-" + stamp, email: `nv+${stamp}@example.com`, email_verified: "false" }));
+  {
+    const r = await post("/v1/auth/apple/callback", { state: "made-up", id_token: appleToken(claimsFor({ nonce: "x" })) });
+    check("apple: an unknown sign-in is refused", r.status === 400 && !linkFrom(await r.text()));
+    const b = await begin();
+    const c = await post("/v1/auth/apple/callback", { state: b.state, error: "user_cancelled_authorize" });
+    const html = await c.text();
+    check("apple: cancelling shows a calm page and no link", c.status === 200 && html.includes("cancelled") && !linkFrom(html));
+  }
+
+  // Apple's notifications: Sayd removed from the Apple Account signs them out and unlinks Apple.
+  const note = (type, sub) => appleToken({ iss: "https://appleid.apple.com", aud: "com.yveskwameh.sayd", exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), sub: "", events: JSON.stringify({ type, sub, event_time: Date.now() }) });
+  check("apple: a forged notification is refused", (await call("POST", "/v1/auth/apple/notifications", { body: { payload: appleToken({ iss: "https://appleid.apple.com", aud: "com.yveskwameh.sayd", exp: 0, sub: "x" }) } })).status === 400);
+  const n = await call("POST", "/v1/auth/apple/notifications", { body: { payload: note("consent-revoked", "apple-sub-g-" + stamp) } });
+  check("apple: consent revoked signs them out and unlinks Apple", n.status === 200 && (await call("GET", "/v1/me", { token: f3.json?.token })).status === 401 && !sqlRows(`SELECT apple_sub FROM users WHERE email = '${gmail}'`)[0]?.apple_sub, JSON.stringify(n.json));
+
+  // Deleting the account tells Apple (revoke with the stored refresh token).
+  const del = await call("DELETE", "/v1/me", { token: f2.json?.token });
+  check("apple: deleting the account revokes Apple's token", del.status === 200 && revokes.at(-1)?.ok === true && revokes.at(-1)?.token === "rt-c1" && revokes.at(-1)?.hint === "refresh_token", JSON.stringify(revokes));
+  check("apple: Apple's token isn't kept in the 30-day copy", !String(sqlRows(`SELECT user_json FROM deleted_users WHERE email = '${aEmail.toLowerCase()}'`)[0]?.user_json ?? "").includes('"apple_refresh":"'));
+
+  appleServer.close();
+  certs2.close();
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -16,6 +16,7 @@ export type Env = {
   POLAR_WEBHOOK_SECRET?: string;     // from Polar, Settings > Webhooks > Sayd backend
   POLAR_ACCESS_TOKEN?: string;       // from Polar, Settings > Developers (organization access token)
   WEB_DEPLOY_HOOK?: string;
+  APPLE_PRIVATE_KEY?: string;        // Sign in with Apple key (.p8, PEM): signs the client secret for revoking on account deletion
   GOOGLE_DESKTOP_SECRET?: string;    // the "Sayd Windows" Desktop app client's secret: the Windows app's Google code swap          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
 
   // Plain settings (wrangler.toml [vars])
@@ -42,13 +43,19 @@ export type Env = {
   POLAR_ENV?: string;                // "sandbox" (test payments) or "live"
   DEV_RETURN_CODES?: string;         // "1" only in local testing: email codes come back in the reply
   GOOGLE_CERTS_URL?: string;         // local testing only; defaults to Google's real keys
+  APPLE_SERVICES_ID?: string;        // Sign in with Apple web client id (Services ID), e.g. com.yveskwameh.sayd.signin
+  APPLE_APP_ID?: string;             // the primary App ID (com.yveskwameh.sayd); Apple's notifications are addressed to it
+  APPLE_TEAM_ID?: string;            // Apple Developer team id (L3QP7R7FMZ)
+  APPLE_KEY_ID?: string;             // id of the Sign in with Apple key (its private key is APPLE_PRIVATE_KEY)
+  APPLE_KEYS_URL?: string;           // local testing only; defaults to Apple's real keys
+  APPLE_AUTH_URL?: string;           // local testing only; defaults to https://appleid.apple.com
 };
 
 export type User = {
   id: string;
   email: string;
   name: string;
-  method: "google" | "email";
+  method: "google" | "email" | "apple";
   plan: "free" | "pro" | "founder";
   billing: "monthly" | "yearly" | "pass" | null;   // "pass": Pro paid once, until ends_at
   renews_at: number | null;
@@ -65,6 +72,8 @@ export type User = {
   suspended_at?: number | null;      // paused from the admin dashboard: no cloud, private dictation still works
   comped?: number;                   // 1 = Pro given for free from the admin dashboard (never counted as income)
   comp_until?: number | null;        // when that free Pro ends (NULL = for good)
+  apple_sub?: string | null;         // Apple's id for the person, once they sign in with Apple
+  apple_refresh?: string | null;     // Apple's refresh token, encrypted (only to tell Apple when the account is deleted)
 };
 
 export type Variables = { user: User; tokenHash: string };

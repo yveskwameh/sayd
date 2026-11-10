@@ -17,6 +17,7 @@ xcuserdata/
 *.p12
 *.pem
 *.key
+*.p8
 *.mobileprovision
 Secrets.xcconfig
 

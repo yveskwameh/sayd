@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
+import { appleCallback, appleFinish, appleNotification, appleStart, type AppleForm } from "./apple";
 import type { Env, User, Variables } from "./env";
 import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
@@ -76,6 +77,40 @@ app.post("/v1/auth/google/code", async (c) => {
   const { token, user } = await signInWithGoogleCode(c.env, code ?? "", verifier ?? "", redirectUri ?? "");
   c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json({ token, ...(await account(c.env, user)) });
+});
+
+// Sign in with Apple (web flow, Mac and Windows; see src/apple.ts).
+app.post("/v1/auth/apple/start", async (c) => {
+  const { challenge } = await c.req.json<{ challenge?: string }>().catch(() => ({ challenge: "" }));
+  return c.json(await appleStart(c.env, challenge ?? ""));
+});
+
+/** Apple posts the result here (response_mode=form_post), in the person's browser. Always answers with a page. */
+app.post("/v1/auth/apple/callback", async (c) => {
+  const form = (await c.req.parseBody().catch(() => ({}))) as AppleForm;
+  const r = await appleCallback(c.env, form, (p) => c.executionCtx.waitUntil(p));
+  if (r.ok) {
+    return c.html(openPage(c.env, { title: "You're signed in", text: "Going back to Sayd. If your browser asks, choose Open Sayd.<br>Nothing happened? Click the button.", link: r.link, button: "Back to Sayd" }));
+  }
+  const text = r.reason === "cancelled"
+    ? "Sign in with Apple was cancelled. You can close this tab and try again in Sayd."
+    : r.reason === "expired"
+      ? "This sign-in has expired. Close this tab and choose Continue with Apple in Sayd again."
+      : "Sign in with Apple didn't work this time. Close this tab and try again in Sayd, or use Google or email.";
+  return c.html(openPage(c.env, { title: r.reason === "cancelled" ? "Sign-in cancelled" : "Couldn't sign you in", text, link: null }), r.reason === "cancelled" ? 200 : 400);
+});
+
+app.post("/v1/auth/apple/finish", async (c) => {
+  const { state, code, verifier } = await c.req.json<{ state?: string; code?: string; verifier?: string }>();
+  const { token, user } = await appleFinish(c.env, state ?? "", code ?? "", verifier ?? "");
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
+  return c.json({ token, ...(await account(c.env, user)) });
+});
+
+/** Apple's server-to-server notifications (email forwarding changes, Sayd removed, Apple Account deleted). */
+app.post("/v1/auth/apple/notifications", async (c) => {
+  await appleNotification(c.env, await c.req.json().catch(() => null));
+  return c.json({ ok: true });
 });
 
 app.post("/v1/auth/signout", requireUser, async (c) => {

@@ -676,11 +676,16 @@ export function adminInviteEmail(env: Env, i: { name: string; inviter: string; p
 }
 
 /** The page every email button opens (/open). Gmail strips sayd:// links, so the page hands over to the app. */
-export function openPage(env: Env): string {
+/** The page that hands over to the app. Email buttons use the defaults; Sign in with Apple passes its own words and link. */
+export function openPage(env: Env, o: { title?: string; text?: string; link?: string | null; button?: string } = {}): string {
   const b = base(env);
+  const title = o.title ?? "Opening Sayd";
+  const text = o.text ?? "If your browser asks, choose Open Sayd.<br>Nothing happened? Click the button.";
+  const link = o.link === undefined ? "sayd://open" : o.link;
+  const button = o.button ?? "Open Sayd";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Opening Sayd</title>
+<title>${title}</title>
 <style>
 @font-face{font-family:'Geist';src:url(${b}/email/Geist-Regular.woff2) format('woff2');font-weight:400}
 @font-face{font-family:'Geist';src:url(${b}/email/Geist-SemiBold.woff2) format('woff2');font-weight:600}
@@ -697,7 +702,7 @@ a.btn{display:inline-block;margin-top:24px;background:var(--btn);color:var(--btn
 .foot{margin-top:24px;font-size:13px}.foot a{color:var(--muted)}
 </style></head><body><div class="wrap">
 <img class="logo light" src="${b}/email/logo-ink.png" alt="Sayd" width="66" height="26"><img class="logo dark" src="${b}/email/logo-light.png" alt="Sayd" width="66" height="26">
-<div class="card"><h1>Opening Sayd</h1><p>If your browser asks, choose Open Sayd.<br>Nothing happened? Click the button.</p><a class="btn" href="sayd://open">Open Sayd</a></div>
+<div class="card"><h1>${title}</h1><p>${text}</p>${link ? `<a class="btn" href="${link}">${button}</a>` : ""}</div>
 <p class="foot">Don't have Sayd yet? Get it at <a href="${SITE}">getsayd.xyz</a>.</p>
-</div><script>location.href="sayd://open"</script></body></html>`;
+</div>${link ? `<script>location.href=${JSON.stringify(link)}</script>` : ""}</body></html>`;
 }

@@ -141,10 +141,10 @@ Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents`
 
 ## Testing on your Mac (optional)
 
-1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email.
+1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email. Add `POLAR_WEBHOOK_SECRET=whsec_c2F5ZC10ZXN0LXNlY3JldC0xMjM0NTY3ODk=`, then run `node test/apple-key.mjs` once (a throwaway Sign in with Apple key for the tests).
 2. `npm run db:local`
-3. `npx wrangler dev --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs`
-4. In a second Terminal tab: `npm test`. It runs 76 checks against the local Worker: email codes, Google tokens (real signatures from a stand-in key server), sessions, the weekly limit, Pro, Polar payments and sign out.
+3. `npm run dev:test -- --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs --var APPLE_KEYS_URL:http://127.0.0.1:8798/auth/keys --var APPLE_AUTH_URL:http://127.0.0.1:8798 --var POLAR_PRODUCT_MONTHLY:8517eda0-3a99-43b2-b5d8-d3865fdd25db --var POLAR_PRODUCT_YEARLY:25011cae-2a5b-4b89-8140-46ba3fa23816 --var POLAR_PRODUCT_FOUNDER:d8991611-8edd-4b16-bc65-fa35137669ab --var POLAR_PRODUCT_PASS3:ee81675e-b1f6-46ec-acbe-1a7e51ae1f55 --var POLAR_PRODUCT_PASS12:6515bada-9a6b-47f7-b43c-321e34904785` (the tests use Polar's sandbox product ids; wrangler.toml has the live ones)
+4. In a second Terminal tab: `npm test`. It runs 214 checks (10 Nov 2026) against the local Worker: email codes, Google and Apple tokens (real signatures from stand-in key servers), sessions, the weekly limit, Pro, Polar payments and sign out.
 
 ## Privacy
 
@@ -167,3 +167,17 @@ Nothing to set up by hand. Migration 0011 runs with the deploy.
 ## Anonymous app usage data
 
 Nothing to set up. The Mac app (Sayd/Telemetry.swift) counts dictations, setup steps, features and fallbacks on the Mac and, while "Share anonymous usage data" is on (Settings, AI and privacy, on by default), sends each finished day's counts to `POST /v1/events` without a sign-in. `src/events.ts` checks them (fixed names and details only, at most 100 counts, the last 7 days) and adds them to `app_events_daily` (migration 0012): daily totals per app version, no user, device or IP, kept 400 days. The dashboard shows them under Usage, "In the app".
+
+## Sign in with Apple (10 Nov 2026)
+
+Apple doesn't allow its built-in Sign in with Apple in apps signed with Developer ID (outside the Mac App Store), so the Mac and Windows apps use Apple's web sign-in, the same way for both (src/apple.ts):
+
+1. The app makes a secret verifier and sends its SHA-256 to `POST /v1/auth/apple/start`, then opens the address it gets in the default browser.
+2. Apple posts the result to `POST /v1/auth/apple/callback` (form_post). The Worker checks Apple's signature (keys from appleid.apple.com/auth/keys), the Services ID, the expiry and the nonce, finds or makes the account (Apple id first, then the same verified email, so a Google or email-code account with that email is the same account; "Hide my email" relay addresses make a new account), and answers with a page that opens `sayd://apple?state=...&code=...`.
+3. The app posts that code and its verifier to `POST /v1/auth/apple/finish` and gets its session. Codes work once, for 10 minutes.
+
+Apple Developer setup (team L3QP7R7FMZ, done 10 Nov 2026): App ID `com.yveskwameh.sayd` with Sign in with Apple as a primary App ID and the notification endpoint `https://api.getsayd.xyz/v1/auth/apple/notifications`; Services ID `com.yveskwameh.sayd.signin` ("Sayd") with domain `api.getsayd.xyz` and return URL `https://api.getsayd.xyz/v1/auth/apple/callback`; email source `noreply.getsayd.xyz` for the Private Email Relay (needs the SPF TXT record `v=spf1 include:amazonses.com ~all` on `noreply`).
+
+The key: Certificates, Identifiers & Profiles, Keys, +, Sign in with Apple, primary App ID com.yveskwameh.sayd. Download the .p8 once and keep it safe. Put its contents in the GitHub secret `APPLE_PRIVATE_KEY` (the deploy copies it into the Worker) and its Key ID in `APPLE_KEY_ID` in wrangler.toml. The key signs a short-lived client secret, used to swap Apple's code for a refresh token (stored encrypted with a key made from `AUTH_SECRET`) and to revoke it when the account is deleted, so Sayd disappears from the person's Apple Account. Without the key, sign-in still works; only that step is skipped.
+
+Apple's notifications: `consent-revoked` (Sayd removed in the Apple Account) and `account-delete` sign the person out and remove the Apple link; the Sayd account stays. Migration 0017 adds `users.apple_sub`, `users.apple_refresh` and `apple_logins`.
