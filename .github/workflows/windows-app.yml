@@ -241,21 +241,16 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force upload | Out-Null
           Get-ChildItem releases -Filter "*Setup.exe" | Copy-Item -Destination "upload/Sayd-Setup-${{ matrix.arch }}.exe"
-          Get-ChildItem releases -Filter "*Portable.zip" | Copy-Item -Destination "upload/Sayd-Portable-${{ matrix.arch }}.zip"
 
+      # Kept 2 days only, and a full Actions storage quota never fails the build (11 Nov 2026: 30-day copies of every
+      # build filled the free 500 MB). Released installers live on download.getsayd.xyz, not here.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Sayd-Setup-${{ matrix.arch }}
           path: upload/Sayd-Setup-${{ matrix.arch }}.exe
-          retention-days: 30
+          retention-days: 2
           if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Sayd-Portable-${{ matrix.arch }}
-          path: upload/Sayd-Portable-${{ matrix.arch }}.zip
-          retention-days: 30
-          if-no-files-found: warn
 
       # Microsoft Store package: the same app built as MSIX (SaydStore=true in the project), unsigned, because the Store
       # signs it. The version is 0.3.<build>.0 (the Store needs the last part to be 0).
@@ -280,8 +275,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: env.STORE == 'true'
+        continue-on-error: true
         with:
           name: Sayd-Store-${{ matrix.arch }}
           path: store-upload/*.msixupload
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: error
