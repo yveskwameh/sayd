@@ -87,7 +87,7 @@ internal static class SaydApi
             }
         }
         /// "yves@example.com · Signed in with Google"
-        public string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : "email")}";
+        public string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : Method == "apple" ? "Apple" : "email")}";
     }
 
     public static Task<JsonElement> Get(string path, TimeSpan? timeout = null) => Send(path, HttpMethod.Get, null, timeout);
@@ -106,6 +106,17 @@ internal static class SaydApi
 
     public static async Task<AccountInfo> GoogleCode(string code, string verifier, string redirect) =>
         Info(await Send("/v1/auth/google/code", HttpMethod.Post, Json(new { code, verifier, redirectUri = redirect })));
+
+    /// Sign in with Apple (AppleAuth.cs): start returns Apple's page and the attempt's state; finish trades the
+    /// one-time code from sayd://apple, plus the secret verifier, for a session.
+    public static async Task<(string url, string state)> AppleStart(string challenge)
+    {
+        var r = await Send("/v1/auth/apple/start", HttpMethod.Post, Json(new { challenge }));
+        return (r.GetProperty("url").GetString()!, r.GetProperty("state").GetString()!);
+    }
+
+    public static async Task<AccountInfo> AppleFinish(string state, string code, string verifier) =>
+        Info(await Send("/v1/auth/apple/finish", HttpMethod.Post, Json(new { state, code, verifier })));
 
     public static async Task<AccountInfo> SetName(string name) =>
         Info(await Send("/v1/me", HttpMethod.Patch, Json(new { name })));

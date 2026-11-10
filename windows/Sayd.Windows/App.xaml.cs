@@ -109,6 +109,8 @@ public partial class App : Application
     public void HandleLink(string link)
     {
         BringToFront();
+        // sayd://apple?state=…&code=… from Sayd's server after Sign in with Apple (AppleAuth.cs).
+        if (AppleAuth.Handle(link)) return;
         // sayd://gift?code=… from the gift page: opens the gift, or keeps it until sign-in.
         if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Host.Equals("gift", StringComparison.OrdinalIgnoreCase))
         {

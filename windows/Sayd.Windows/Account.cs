@@ -92,7 +92,7 @@ internal static class Account
         }
     }
 
-    public static string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : "email")}";
+    public static string SignedInLine => $"{Email} · Signed in with {(Method == "google" ? "Google" : Method == "apple" ? "Apple" : "email")}";
 
     // MARK: Weeks
 

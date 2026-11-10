@@ -124,7 +124,11 @@ public sealed partial class SignInView : UserControl
     {
         busy = on;
         if (spinner != null) spinner.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        GoogleButton.IsEnabled = EmailButton.IsEnabled = !on || spinner == GoogleSpinner;
+        // Waiting on a browser sign-in (Apple or Google) leaves that button and email free, so the person can start over.
+        bool browser = spinner == AppleSpinner || spinner == GoogleSpinner;
+        AppleButton.IsEnabled = !on || spinner == AppleSpinner;
+        GoogleButton.IsEnabled = !on || spinner == GoogleSpinner;
+        EmailButton.IsEnabled = !on || browser;
     }
 
     // MARK: 1. Choose
@@ -143,6 +147,22 @@ public sealed partial class SignInView : UserControl
         catch (GoogleAuth.Cancelled) { }
         catch (Exception ex) { ShowError(ChooseError, ex.Message); }
         finally { SetBusy(false, GoogleSpinner); GoogleLogo.Visibility = Visibility.Visible; }
+    }
+
+    private async void OnApple(object sender, RoutedEventArgs e)
+    {
+        ShowError(ChooseError, null);
+        AppleLogo.Visibility = Visibility.Collapsed;
+        SetBusy(true, AppleSpinner);
+        try
+        {
+            var (state, code, verifier) = await AppleAuth.SignIn();
+            var account = await SaydApi.AppleFinish(state, code, verifier);
+            Finish(account);
+        }
+        catch (AppleAuth.Cancelled) { }
+        catch (Exception ex) { ShowError(ChooseError, ex.Message); }
+        finally { SetBusy(false, AppleSpinner); AppleLogo.Visibility = Visibility.Visible; }
     }
 
     private void OnChooseEmail(object sender, RoutedEventArgs e) { ShowError(ChooseError, null); Go(EmailStep); }
