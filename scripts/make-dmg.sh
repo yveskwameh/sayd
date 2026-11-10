@@ -59,6 +59,18 @@ dmgbuild -s "$ROOT/scripts/dmg/settings.py" \
   -D volicon="$APP/Contents/Resources/AppIcon.icns" \
   "Sayd" "$DMG"
 
+# Check the app inside the installer the same strict way publish-mac-update.sh does, before Apple's check,
+# so a problem shows up here and not at publish time.
+CHECK_MNT=$(mktemp -d)
+hdiutil attach -nobrowse -readonly -mountpoint "$CHECK_MNT" "$DMG" >/dev/null 2>&1
+if ! codesign --verify --deep --strict "$CHECK_MNT/Sayd.app"; then
+  hdiutil detach "$CHECK_MNT" -quiet || true
+  echo "The Sayd.app inside the installer fails the strict signature check (see the line above), so it stops here."
+  exit 1
+fi
+hdiutil detach "$CHECK_MNT" -quiet || true
+echo "Signature check inside the installer: OK"
+
 if [ -n "${SIGN:-}" ]; then
   echo "Signing the installer..."
   codesign --sign "$SIGN" --timestamp "$DMG"

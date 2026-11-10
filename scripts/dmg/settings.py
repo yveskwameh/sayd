@@ -16,7 +16,8 @@ format = 'UDZO'
 filesystem = 'HFS+'
 files = [app]
 symlinks = {'Applications': '/Applications'}
-hide_extensions = [os.path.basename(app)]
+# No hide_extensions: it sets the "extension hidden" flag in the app folder's Finder info, and the strict
+# signature check (publish-mac-update.sh) rejects any app carrying Finder info. Finder hides .app anyway.
 if volume_icon and os.path.exists(volume_icon):
     icon = volume_icon
 
