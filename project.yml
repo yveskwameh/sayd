@@ -48,10 +48,10 @@ targets:
       properties:
         CFBundleName: Sayd
         CFBundleDisplayName: Sayd
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "2"
         LSUIElement: true
-        LSMinimumSystemVersion: "26.0"
+        LSMinimumSystemVersion: "14.0"
         CFBundleURLTypes:
           - CFBundleURLName: com.yveskwameh.sayd.google
             CFBundleURLSchemes:
@@ -64,7 +64,7 @@ targets:
         # Updates (Sparkle, Sayd/Updates.swift): checks every 4 hours, downloads quietly, Restart to update.
         # SUPublicEDKey: the public key printed by Vendor/Sparkle/bin/generate_keys (empty = updates off).
         SUFeedURL: https://download.getsayd.xyz/mac/appcast.xml
-        SUPublicEDKey: ""
+        SUPublicEDKey: "CyTZQzY7dQuqZ+YZXeFObWhYqlNi3SlmSl7OLXYCrfk="
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: true
         SUAllowsAutomaticUpdates: true
