@@ -31,9 +31,11 @@ if [ ! -d "$APP" ]; then
   echo "Make it first in Xcode: Product, Archive, then Distribute App, Custom, Copy App, saved to your Desktop."
   exit 1
 fi
-if ! command -v create-dmg >/dev/null 2>&1; then
-  echo "create-dmg isn't installed. Run this once, then try again:"
-  echo "  brew install create-dmg"
+if ! command -v dmgbuild >/dev/null 2>&1; then
+  echo "dmgbuild isn't installed. Run these once, then try again:"
+  echo "  brew install pipx && pipx ensurepath"
+  echo "  pipx install dmgbuild"
+  echo "  (then close Terminal and open it again)"
   exit 1
 fi
 
@@ -45,38 +47,17 @@ rm -f "$DMG"
 
 echo "Making Sayd $VERSION (build $BUILD)..."
 
-# create-dmg packs everything in a folder, so copy just the app into an empty one.
-STAGE=$(mktemp -d)
-trap 'rm -rf "$STAGE"' EXIT
-cp -R "$APP" "$STAGE/"
-
-ICON_ARGS=()
-if [ -f "$APP/Contents/Resources/AppIcon.icns" ]; then
-  ICON_ARGS=(--volicon "$APP/Contents/Resources/AppIcon.icns")
-fi
 
 # The window people see (option B2, Yves approved 10 Nov 2026): the Spoken rings pattern on Evergreen,
 # "Drag Sayd into Applications.", Sayd on a lit tile and Applications on a dashed tile joined by a green arc,
-# and "Easier Sayd than typed." under them. The picture is scripts/dmg/background.png (640 x 448) with a
-# Retina copy (background@2x.png); macOS's tiffutil joins the two so the window is sharp on every screen.
-# The icon positions below match the tiles drawn in the picture, so change both together.
-BG_DIR="$ROOT/scripts/dmg"
-BG_TMP=$(mktemp -d); BG="$BG_TMP/background.tiff"
-tiffutil -cathidpicheck "$BG_DIR/background.png" "$BG_DIR/background@2x.png" -out "$BG" >/dev/null
-
-create-dmg \
-  --volname "Sayd" \
-  ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
-  --background "$BG" \
-  --window-pos 200 120 \
-  --window-size 640 448 \
-  --icon-size 112 \
-  --text-size 12 \
-  --icon "Sayd.app" 168 214 \
-  --hide-extension "Sayd.app" \
-  --app-drop-link 472 214 \
-  "$DMG" "$STAGE"
-rm -rf "$BG_TMP"
+# and "Easier Sayd than typed." under them. dmgbuild writes the window straight into the dmg (no Finder
+# automation, which newer macOS versions half ignore). Layout: scripts/dmg/settings.py. Picture:
+# scripts/dmg/background.png (640 x 448) plus background@2x.png, joined for Retina screens by dmgbuild.
+dmgbuild -s "$ROOT/scripts/dmg/settings.py" \
+  -D app="$APP" \
+  -D bg="$ROOT/scripts/dmg/background.png" \
+  -D volicon="$APP/Contents/Resources/AppIcon.icns" \
+  "Sayd" "$DMG"
 
 if [ -n "${SIGN:-}" ]; then
   echo "Signing the installer..."
