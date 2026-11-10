@@ -17,8 +17,14 @@ final class Account: ObservableObject {
     static let weeklyProTaste = 1_000
 
     enum Method: String, Codable {
-        case google, email
-        var title: String { self == .google ? "Google" : "email" }
+        case apple, google, email
+        var title: String {
+            switch self {
+            case .apple: return "Apple"
+            case .google: return "Google"
+            case .email: return "email"
+            }
+        }
     }
 
     enum Plan: String, Codable, CaseIterable {
@@ -244,6 +250,14 @@ final class Account: ObservableObject {
     func signInWithGoogle() async throws {
         let idToken = try await GoogleAuth.signIn()
         let reply: SaydAPI.AccountReply = try await SaydAPI.send("/v1/auth/google", json: ["idToken": idToken])
+        apply(reply)
+    }
+
+    /// Sign in with Apple (web sign-in in the default browser, see AppleAuth).
+    func signInWithApple() async throws {
+        let result = try await AppleAuth.signIn()
+        let reply: SaydAPI.AccountReply = try await SaydAPI.send(
+            "/v1/auth/apple/finish", json: ["state": result.state, "code": result.code, "verifier": result.verifier])
         apply(reply)
     }
 

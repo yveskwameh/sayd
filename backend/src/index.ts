@@ -93,11 +93,14 @@ app.post("/v1/auth/apple/callback", async (c) => {
     return c.html(openPage(c.env, { title: "You're signed in", text: "Going back to Sayd. If your browser asks, choose Open Sayd.<br>Nothing happened? Click the button.", link: r.link, button: "Back to Sayd" }));
   }
   const text = r.reason === "cancelled"
-    ? "Sign in with Apple was cancelled. You can close this tab and try again in Sayd."
+    ? "Sign in with Apple was cancelled. You can choose another way to sign in in Sayd."
     : r.reason === "expired"
-      ? "This sign-in has expired. Close this tab and choose Continue with Apple in Sayd again."
-      : "Sign in with Apple didn't work this time. Close this tab and try again in Sayd, or use Google or email.";
-  return c.html(openPage(c.env, { title: r.reason === "cancelled" ? "Sign-in cancelled" : "Couldn't sign you in", text, link: null }), r.reason === "cancelled" ? 200 : 400);
+      ? "This sign-in has expired. Choose Apple in Sayd again."
+      : "Sign in with Apple didn't work this time. Try again in Sayd, or use Google or email.";
+  // Hand back to Sayd anyway, so the app stops waiting and the other sign-in buttons work again.
+  const state = typeof form.state === "string" ? form.state : "";
+  const back = `sayd://apple?error=${r.reason === "cancelled" ? "cancelled" : "failed"}${state ? `&state=${encodeURIComponent(state)}` : ""}`;
+  return c.html(openPage(c.env, { title: r.reason === "cancelled" ? "Sign-in cancelled" : "Couldn't sign you in", text, link: back, button: "Back to Sayd" }), r.reason === "cancelled" ? 200 : 400);
 });
 
 app.post("/v1/auth/apple/finish", async (c) => {

@@ -149,7 +149,7 @@ struct SignInFlow: View {
     var onDone: () -> Void
 
     private enum Step { case choose, email, code }
-    private enum Busy { case google, send, verify, name }
+    private enum Busy { case apple, google, send, verify, name }
 
     @State private var step: Step = .choose
     @State private var email = ""
@@ -241,31 +241,62 @@ struct SignInFlow: View {
             title("Make your Sayd account")
             lead(AttributedString("Free forever on this Mac: unlimited private dictation and \(Pricing.freeCloudWordsText) cloud words every week."))
             VStack(spacing: 10) {
-                Button {
-                    Task {
-                        busy = .google
-                        error = nil
-                        do {
-                            try await account.signInWithGoogle()
-                            busy = nil
-                            if account.signedIn { onDone() }
-                        } catch let failure {
-                            busy = nil
-                            // Starting over or backing out of Google isn't worth an error message.
-                            if case GoogleAuth.Failure.cancelled = failure { return }
-                            error = failure.localizedDescription
+                // Apple and Google side by side (Yves picked option C, 10 Nov 2026), email underneath.
+                HStack(spacing: 10) {
+                    Button {
+                        Task {
+                            busy = .apple
+                            error = nil
+                            do {
+                                try await account.signInWithApple()
+                                busy = nil
+                                if account.signedIn { onDone() }
+                            } catch let failure {
+                                busy = nil
+                                if case AppleAuth.Failure.cancelled = failure { return }
+                                error = failure.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if busy == .apple { Spinner() } else {
+                                Image("logo-apple").renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                                    .frame(width: 18, height: 18).foregroundStyle(Palette.ink)
+                            }
+                            Text("Apple")
                         }
                     }
-                } label: {
-                    HStack(spacing: 10) {
-                        if busy == .google { Spinner() } else {
-                            Image("logo-google").resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
+                    .buttonStyle(BigButton(kind: .white))
+                    .disabled(busy != nil && busy != .apple)
+                    .accessibilityLabel("Continue with Apple")
+
+                    Button {
+                        Task {
+                            busy = .google
+                            error = nil
+                            do {
+                                try await account.signInWithGoogle()
+                                busy = nil
+                                if account.signedIn { onDone() }
+                            } catch let failure {
+                                busy = nil
+                                // Starting over or backing out of Google isn't worth an error message.
+                                if case GoogleAuth.Failure.cancelled = failure { return }
+                                error = failure.localizedDescription
+                            }
                         }
-                        Text("Continue with Google")
+                    } label: {
+                        HStack(spacing: 10) {
+                            if busy == .google { Spinner() } else {
+                                Image("logo-google").resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
+                            }
+                            Text("Google")
+                        }
                     }
+                    .buttonStyle(BigButton(kind: .white))
+                    .disabled(busy != nil && busy != .google)
+                    .accessibilityLabel("Continue with Google")
                 }
-                .buttonStyle(BigButton(kind: .white))
-                .disabled(busy != nil && busy != .google)
 
                 Button {
                     error = nil

@@ -756,7 +756,9 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   const claimsFor = (b, extra = {}) => ({ iss: "https://appleid.apple.com", aud: SVC, exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), sub: "apple-sub-" + stamp, nonce: b.nonce, email: aEmail, email_verified: "true", ...extra });
   const stamp = Date.now();
   const aEmail = `apple.person+${stamp}@example.com`;
-  const linkFrom = (html) => (html.match(/href="(sayd:\/\/apple\?[^"]+)"/) ?? [])[1]?.replace(/&amp;/g, "&");
+  // A sign-in link carries a one-time code; cancel and error pages only send the app an error.
+  const linkFrom = (html) => (html.match(/href="(sayd:\/\/apple\?state=[^"]*code=[^"]+)"/) ?? [])[1]?.replace(/&amp;/g, "&");
+  const errorLink = (html) => (html.match(/href="(sayd:\/\/apple\?error=[^"]+)"/) ?? [])[1];
 
   check("apple: start refuses a bad challenge", (await call("POST", "/v1/auth/apple/start", { body: { challenge: "short" } })).status === 400);
   const b1 = await begin();
@@ -799,7 +801,7 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
     const b = await begin();
     const r = await post("/v1/auth/apple/callback", { state: b.state, id_token: appleToken(claimsFn(b), opts) });
     const html = await r.text();
-    check(`apple: refused, ${name}`, r.status === 400 && !linkFrom(html), `${r.status}`);
+    check(`apple: refused, ${name}`, r.status === 400 && !linkFrom(html) && (errorLink(html) ?? "").startsWith("sayd://apple?error=failed"), `${r.status}`);
   };
   await refused("wrong audience", (b) => claimsFor(b, { aud: "someone.else" }));
   await refused("wrong issuer", (b) => claimsFor(b, { iss: "https://evil.example" }));
@@ -814,7 +816,7 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
     const b = await begin();
     const c = await post("/v1/auth/apple/callback", { state: b.state, error: "user_cancelled_authorize" });
     const html = await c.text();
-    check("apple: cancelling shows a calm page and no link", c.status === 200 && html.includes("cancelled") && !linkFrom(html));
+    check("apple: cancelling shows a calm page and tells the app, with no sign-in code", c.status === 200 && html.includes("cancelled") && !linkFrom(html) && (errorLink(html) ?? "").startsWith(`sayd://apple?error=cancelled&state=${encodeURIComponent(b.state)}`), errorLink(html));
   }
 
   // Apple's notifications: Sayd removed from the Apple Account signs them out and unlinks Apple.

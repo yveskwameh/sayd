@@ -65,10 +65,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await Account.shared.refresh() }
     }
 
-    /// Google's sign-in page sends you back to Sayd through this link.
+    /// Google's sign-in page (and Sign in with Apple, through Sayd's server) send you back to Sayd through these links.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             if GoogleAuth.handle(url) { continue }
+            // sayd://apple?state=…&code=… from Sayd's server after Sign in with Apple.
+            if AppleAuth.handle(url) { continue }
             // sayd://gift?code=… from the gift page: open the gift (or keep it until sign-in).
             if url.scheme == "sayd", url.host == "gift",
                let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value {
