@@ -4,7 +4,9 @@
 #   bg       the background picture, background.png (dmgbuild adds background@2x.png for Retina)
 #   volicon  the app icon for the disk
 # Design: option B2, Yves approved 10 Nov 2026. The icon positions match the tiles drawn in the picture,
-# so change both together.
+# so change both together. The name chips in the picture sit 73.5 pt below each icon centre, where Finder
+# draws a 12 pt label under a 112 pt icon (measured on the real window, 10 Nov 2026); keep icon_size and
+# text_size as they are, or move the chips in the picture.
 import os.path
 
 app = defines['app']
