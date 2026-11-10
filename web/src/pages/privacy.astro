@@ -15,7 +15,7 @@ const mail = `mailto:${LEGAL.email}`;
   <p>Exactly this, and nothing else:</p>
   <ul>
     <li>your email address and your name;</li>
-    <li>how you signed in (Google or an email code);</li>
+    <li>how you signed in (Apple, Google or an email code);</li>
     <li>your plan (Free, Pro or Founding);</li>
     <li>your billing (monthly or yearly) and your renewal date;</li>
     <li>your subscription reference from our reseller;</li>
@@ -24,7 +24,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>how many cloud requests you make each day and how much they hold (seconds of audio, amount of text), counted per AI model: the counts, never the audio or the words;</li>
     <li>if we act on your account (for example to give you Pro for free, reset your weekly words or pause cloud features), what we did, when and why.</li>
   </ul>
-  <p>The server never stores your audio or your text. If you sign in with Google, Google shares your name and email address with us, and we don't ask for anything else. We never see or store your card details.</p>
+  <p>The server never stores your audio or your text. If you sign in with Google, Google shares your name and email address with us, and we don't ask for anything else. If you sign in with Apple, Apple shares your email address (or a private relay address if you choose to hide yours), your name the first time, and an ID that stays the same for Sayd. We also keep a token from Apple, stored scrambled, used only to tell Apple when you delete your Sayd account, so Sayd is removed from your Apple Account. We never see or store your card details.</p>
   <p>We use this to create and run your account, sign you in, apply the free plan's weekly limit and send emails about your account (sign-in codes, a welcome email and messages when your plan changes). The legal basis is our contract with you. We use the Sayd version, computer model and request counts to keep the service working, to see what it costs to run, and to help you when you write to us, which is in our legitimate interest in running Sayd well. If you email us, we use what you write to answer you, which is in our legitimate interest in helping you.</p>
 
   <h2>What happens to what you say</h2>
@@ -45,7 +45,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li><b>Our cloud hosting provider</b> (USA), which runs Sayd's server and database, protects it from attacks and forwards email sent to <a href={mail}>{LEGAL.email}</a>.</li>
     <li><b>Our AI speech and language providers</b> (USA), which turn audio into text and tidy it when you use Fast, without keeping it. If we add a new kind of provider, we will update this list.</li>
     <li><b>Our crash reporting provider</b> (European Union), which receives anonymous crash reports from the Sayd app unless you turn them off.</li>
-    <li><b>Google</b>, when you choose to sign in with Google.</li>
+    <li><b>Apple</b> and <b>Google</b>, when you choose to sign in with them.</li>
     <li><b>Our email delivery provider</b> (USA), which sends sign-in codes and account emails. We don't send newsletters or marketing emails.</li>
     <li><b>A public AI model library</b>, which sees the download request when the on-device model is downloaded.</li>
     <li>Professional advisers and authorities, only where the law requires it.</li>
