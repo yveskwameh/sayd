@@ -3,6 +3,17 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '10 November 2026',
+    version: '1.0.1',
+    title: 'Sayd for Mac is here',
+    items: [
+      { tag: 'new', text: 'Download Sayd for Mac from getsayd.xyz/download. It runs on macOS 14 (Sonoma) or later.' },
+      { tag: 'new', text: 'Signed and checked by Apple, so it opens like any other Mac app with no security warnings.' },
+      { tag: 'new', text: 'Sayd for Mac updates itself: new versions download quietly, and Restart to update puts them in place.' },
+      { tag: 'better', text: 'Better writing: corrections you make mid-sentence, false starts, repeated words and filler are cleaned up more reliably in Polish, Structure and Pidgin.' },
+    ],
+  },
+  {
     date: '9 November 2026',
     title: 'Restyle, a Dictionary that fills itself, and gifts',
     items: [
