@@ -49,6 +49,7 @@ PLIST="$MOUNT/Sayd.app/Contents/Info.plist"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$PLIST")
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$PLIST")
 KEY=$(/usr/libexec/PlistBuddy -c "Print SUPublicEDKey" "$PLIST" 2>/dev/null || true)
+MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$PLIST" 2>/dev/null || echo 14.0)
 codesign --verify --deep --strict "$MOUNT/Sayd.app" || { echo "This Sayd.app isn't properly signed. Use the notarised build from make-dmg.sh."; exit 1; }
 hdiutil detach "$MOUNT" -quiet; trap 'rm -rf "$MOUNT"' EXIT
 if [ -z "$KEY" ]; then
@@ -77,7 +78,7 @@ cat > "$WORK/appcast.xml" <<XML
       <pubDate>$DATE</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>${MIN_MACOS}</sparkle:minimumSystemVersion>
       <description><![CDATA[$NOTES]]></description>
       <enclosure url="$BASE/$NAME" $SIGNATURE type="application/octet-stream"/>
     </item>
