@@ -3,6 +3,16 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '11 November 2026',
+    version: '1.0.2',
+    title: 'Sign in with Apple',
+    items: [
+      { tag: 'new', text: 'Sign in with Apple on Mac and Windows, next to Google and email. If your Apple Account uses the same email as your Sayd account, you land in the same account.' },
+      { tag: 'new', text: 'Hide My Email works too: Sayd emails reach you through Apple\'s private relay.' },
+      { tag: 'better', text: 'Deleting your Sayd account also removes Sayd from your Apple Account.' },
+    ],
+  },
+  {
     date: '10 November 2026',
     version: '1.0.1',
     title: 'Sayd for Mac is here',
