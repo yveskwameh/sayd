@@ -1,0 +1,131 @@
+package com.yveskwameh.sayd
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Puts dictated text into the field you're typing in, trying four ways in order and logging which one worked:
+ * 1 type at the cursor like a keyboard (Android 13+), 2 merge it into the field's text at the cursor,
+ * 3 paste it, 4 leave it on the clipboard for you to paste. The caller has already saved it to History.
+ */
+class Inserter(private val service: AccessibilityService) {
+
+    enum class How(val label: String) { TYPED("typed at cursor"), MERGED("merged into field"), PASTED("pasted"), CLIPBOARD("copied, paste it") }
+
+    fun insert(raw: String): How {
+        val field = focusedField()
+        if (field != null && field.isPassword) {
+            SaydLog.add("insert: password field, leaving on clipboard")
+            copy(raw)
+            return How.CLIPBOARD
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 && typeAtCursor(raw, field)) return How.TYPED
+        if (field != null && mergeIntoField(field, raw)) return How.MERGED
+        if (field != null && paste(field, raw)) return How.PASTED
+
+        copy(raw)
+        SaydLog.add("insert: every way failed, text left on the clipboard")
+        return How.CLIPBOARD
+    }
+
+    private fun focusedField(): AccessibilityNodeInfo? {
+        val node = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        return node?.takeIf { it.isEditable }
+    }
+
+    // 1. Type at the cursor (Android 13+, needs flagInputMethodEditor in sayd_bubble.xml).
+    private fun typeAtCursor(raw: String, field: AccessibilityNodeInfo?): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val conn = service.inputMethod?.currentInputConnection
+        if (conn == null) {
+            SaydLog.add("insert 1: no input connection (the field isn't connected to Sayd)")
+            return false
+        }
+        val before = try {
+            conn.getSurroundingText(2, 0, 0)?.text?.toString() ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+        val text = Instant.fit(raw, before)
+        val lengthBefore = field?.let { visibleText(it).length } ?: -1
+        conn.commitText(text, 1, null)
+        Thread.sleep(150)
+        val check = focusedField()
+        val ok = check == null || lengthBefore < 0 || visibleText(check).length >= lengthBefore + text.length
+        SaydLog.add("insert 1: typed at cursor, check ${if (ok) "passed" else "failed"}")
+        return ok
+    }
+
+    // 2. Merge into the field's text at the selection, then put the cursor after it.
+    private fun mergeIntoField(field: AccessibilityNodeInfo, raw: String): Boolean {
+        if (field.actionList.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) {
+            SaydLog.add("insert 2: field doesn't accept set text")
+            return false
+        }
+        val current = visibleText(field)
+        var start = field.textSelectionStart
+        var end = field.textSelectionEnd
+        if (start < 0 || start > current.length) start = current.length
+        if (end < start || end > current.length) end = start
+        val text = Instant.fit(raw, current.substring(0, start))
+        val merged = current.substring(0, start) + text + current.substring(end)
+
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, merged) }
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            SaydLog.add("insert 2: set text refused")
+            return false
+        }
+        val cursor = start + text.length
+        val sel = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+        }
+        field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+        Thread.sleep(120)
+        field.refresh()
+        val ok = visibleText(field).contains(text.trim())
+        SaydLog.add("insert 2: merged into field, check ${if (ok) "passed" else "failed"}")
+        return ok
+    }
+
+    // 3. Paste.
+    private fun paste(field: AccessibilityNodeInfo, raw: String): Boolean {
+        val before = visibleText(field)
+        val text = Instant.fit(raw, before)
+        copy(text)
+        val done = field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        Thread.sleep(150)
+        field.refresh()
+        val ok = done && visibleText(field).length > before.length
+        SaydLog.add("insert 3: paste ${if (ok) "worked" else "failed"}")
+        return ok
+    }
+
+    private fun copy(text: String) {
+        val clip = service.getSystemService(ClipboardManager::class.java)
+        clip.setPrimaryClip(ClipData.newPlainText("Sayd", text))
+    }
+
+    /** The field's own text, not its grey placeholder. */
+    private fun visibleText(field: AccessibilityNodeInfo): String =
+        if (field.isShowingHintText) "" else field.text?.toString() ?: ""
+}
+
+/** The test build's stand-in for the Instant style: tidy ends and spacing so the text sits right next to what's there. */
+object Instant {
+    fun fit(raw: String, before: String): String {
+        var t = raw.trim().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return t
+        val prev = before.trimEnd()
+        val startsSentence = prev.isEmpty() || prev.last() in ".!?\n"
+        if (startsSentence) t = t.replaceFirstChar { it.uppercaseChar() }
+        if (t.last().isLetterOrDigit()) t += "."
+        val needsSpace = before.isNotEmpty() && !before.last().isWhitespace()
+        return if (needsSpace) " $t" else t
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sayd</string>
+    <string name="bubble_service_label">Sayd bubble</string>
+    <string name="bubble_service_description">Sayd uses this to see when you tap into a text field, so it can show its bubble there, and to type your dictated words into that field. Sayd doesn\'t read or keep anything else on your screen.</string>
+</resources>
