@@ -96,6 +96,9 @@ export async function moneyData(env: Env, days: number, timezone: string) {
   };
 }
 
+/** "482 913 is your Sayd code" becomes "••• ••• is your Sayd code". */
+export const maskCodes = (s: string) => s.replace(/\b\d{3}\s?\d{3}\b/g, (m) => m.replace(/\d/g, "•"));
+
 /** The latest emails Resend sent for Sayd, with their delivery status. */
 export async function recentEmails(env: Env, limit: number, after?: string) {
   if (!env.RESEND_API_KEY) return { emails: [], hasMore: false };
@@ -111,7 +114,9 @@ export async function recentEmails(env: Env, limit: number, after?: string) {
     emails: (json.data ?? []).map((e) => ({
       id: String(e.id),
       to: Array.isArray(e.to) ? e.to.join(", ") : String(e.to ?? ""),
-      subject: String(e.subject ?? ""),
+      // Any 6-digit code is masked (security review, 11 Nov 2026): sign-in emails sent before the subject change had
+      // the code in the subject, and the dashboard's Emails screen can be given to team members.
+      subject: maskCodes(String(e.subject ?? "")),
       createdAt: Math.floor(Date.parse(e.created_at) / 1000),
       status: String(e.last_event ?? "sent"),
     })),

@@ -6,7 +6,7 @@
 import { capacityUse, type Usage } from "../../admin/shared/costs";
 import { pushAll } from "../../admin/shared/webpush";
 import { recentEmails } from "./admin";
-import { alertEmail, digestEmail, sendEmail } from "./emails";
+import { alertEmail, digestEmail, sendEmail, SIGN_IN_SUBJECT } from "./emails";
 import type { Env } from "./env";
 import { MRR_SQL } from "./stats";
 import { dollars, now } from "./util";
@@ -156,7 +156,8 @@ async function checkBounces(env: Env): Promise<void> {
   const list = await recentEmails(env, 100).catch(() => null);
   if (!list) return;
   const since = now() - 3600;
-  const codes = list.emails.filter((e) => e.createdAt >= since && / is your Sayd code$/.test(e.subject));
+  // Sign-in code emails: today's subject, and the older one that ended "is your Sayd code".
+  const codes = list.emails.filter((e) => e.createdAt >= since && (e.subject === SIGN_IN_SUBJECT || / is your Sayd code$/.test(e.subject)));
   const bounced = codes.filter((e) => e.status === "bounced").length;
   if (bounced < 2 || bounced / codes.length <= 0.05) return;
   await raise(

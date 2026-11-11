@@ -149,13 +149,17 @@ function plain(lines: string[]): string {
 
 // MARK: The emails
 
+export const SIGN_IN_SUBJECT = "Your Sayd sign-in code";
+
 export function signInEmail(env: Env, code: string, minutes: number): Email {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   const note = "Didn't ask for this? Someone may have typed your email by mistake. You can ignore it, because nobody can sign in without this code.";
   return {
-    subject: `${spaced} is your Sayd code`,
+    // Never the code itself in the subject (security review, 11 Nov 2026): subjects show in inbox lists, lock screens
+    // and the dashboard's Emails screen, which team members can be given. The code is only in the body.
+    subject: SIGN_IN_SUBJECT,
     html: layout(env, {
-      title: `${spaced} is your Sayd code`,
+      title: SIGN_IN_SUBJECT,
       preheader: `Enter it in Sayd to finish signing in. It works for ${minutes} minutes.`,
       fillers: [["um", -8, 6], ["so", 6, 10], ["like", -4, 6]],
       art: blocks(code.split(""), { width: 46, wideGapAfter: [2] }),
