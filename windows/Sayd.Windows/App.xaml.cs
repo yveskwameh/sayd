@@ -358,6 +358,16 @@ public partial class App : Application
 
     public void QuitApp() => Quit();
 
+    /// The pill's Open Sayd button: the window, in front.
+    public void OpenFront()
+    {
+        noticeToken++;
+        CurrentNotice = Notice.None;
+        HidePill();
+        OpenWindow();
+        BringToFront();
+    }
+
     public void OpenWindow()
     {
         if (window == null)
@@ -447,11 +457,13 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed, Taste }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed, Taste, SignIn }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
     public bool Polishing { get; private set; }
+    /// The AI style didn't go through for the dictation just pasted, so it was pasted as Instant. The pill says so.
+    public bool RewriteFailed { get; private set; }
     public bool HandsFree { get; private set; }
     public DateTime? RecordingStartedAt { get; private set; }
     internal FrontApp? TargetApp { get; private set; }
@@ -576,7 +588,19 @@ public partial class App : Application
     private bool Begin()
     {
         if (busy || CurrentPhase == Phase.Listening) return false;
-        if (SaydApi.Token == null) { ShowError("Sign in to Sayd first"); return false; }
+        // No account, no dictation (Yves, 11 Nov 2026): the talk key works only once you're signed in and setup is
+        // finished. Until then nothing is recorded, and the pill asks you to open Sayd. Setup's own practice still works.
+        if (SaydApi.Token == null || (!Settings.Current.SetupDone && !Practicing))
+        {
+            string ask = SaydApi.Token != null ? "Finish setup to start dictating"
+                : Settings.Current.SignedOutElsewhere ? "Signed in on another computer" : "Sign in to start dictating";
+            SetStatus(ask);
+            ShowNotice(Notice.SignIn, ask, 8);
+            pill?.Show(); // even with the pill switched off, or the key would seem to do nothing
+            return false;
+        }
+        Account.RefreshIfStale();
+        RewriteFailed = false;
         // This version is too old to work with Sayd's server: dictation waits for the update.
         if (Updates.Required) { ShowNotice(Notice.Update, "", 6); OpenWindow(); return false; }
         StopMicTest();
@@ -688,7 +712,15 @@ public partial class App : Application
                     text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style, onDevice: !cloudWriter)));
                     engine = cloudWriter ? "Sayd cloud" : "This PC";
                 }
-                catch (Exception e) { Log(e); style = "instant"; } // the Mac pastes the instant version when the AI fails
+                catch (Exception e)
+                {
+                    // The Mac pastes the instant version when the AI fails. The pill says so, and a long dictation
+                    // still gets paragraphs, so it never lands as one block.
+                    Log(e);
+                    RewriteFailed = true;
+                    if (style == "structure") text = TextCleaner.Paragraphs(text);
+                    style = "instant";
+                }
             }
             else style = "instant";
             // Only fillers ("um", "uh") or noise: nothing to paste or keep.

@@ -216,6 +216,7 @@ internal sealed class PillWindow : Window
                 App.Notice.Taste => "taste",
                 App.Notice.Failed => "failed-" + app.FailedShown,
                 App.Notice.Update => "update-" + Updates.Now + Updates.Required + Updates.Progress,
+                App.Notice.SignIn => "signin-" + app.NoticeText,
                 _ => "idle",
             },
         };
@@ -246,7 +247,7 @@ internal sealed class PillWindow : Window
                 if (error) { ring = "WarnText"; glowOpacity = 0.12; }
                 else if (key.StartsWith("style-")) { ring = "Accent"; glowOpacity = 0.14; }
                 else if (key.StartsWith("celebrate-") || key == "taste") { ring = "Gold"; glowOpacity = 0.16; }
-                else if (key.StartsWith("update-")) { ring = "Accent"; glowOpacity = 0.14; }
+                else if (key.StartsWith("update-") || key.StartsWith("signin-")) { ring = "Accent"; glowOpacity = 0.14; }
                 else if (key.StartsWith("failed-")) { ring = "WarnText"; glowOpacity = 0.12; }
                 break;
         }
@@ -292,8 +293,10 @@ internal sealed class PillWindow : Window
             case "pasted":
             case "copied":
                 content.Children.Add(Ui.Icon("hi-check", 18, Br("AccentText")));
-                content.Children.Add(Ui.Text(key == "copied" ? "Copied" : "Pasted", 13, "semibold", Br("Ink")));
                 bool limited = Account.LimitReached;
+                // When the AI style didn't go through, the label itself says what was pasted (short, so it never cuts off).
+                bool plain = key == "pasted" && app.RewriteFailed && !limited;
+                content.Children.Add(Ui.Text(key == "copied" ? "Copied" : plain ? "Pasted as Instant" : "Pasted", 13, "semibold", Br("Ink")));
                 if (limited)
                 {
                     // Free plan, cloud words used up: a small reminder each time you dictate.
@@ -304,7 +307,7 @@ internal sealed class PillWindow : Window
                     };
                     content.Children.Add(Ui.Plain(chip, () => App.Shared.OpenPage("Settings", "account")));
                 }
-                else content.Children.Add(Ui.Text($"{app.NoticeWords} {(app.NoticeWords == 1 ? "word" : "words")}", 12, "regular", Br("Muted")));
+                else if (!plain) content.Children.Add(Ui.Text($"{app.NoticeWords} {(app.NoticeWords == 1 ? "word" : "words")}", 12, "regular", Br("Muted")));
                 if (key == "pasted")
                 {
                     content.Children.Add(new Border { Width = 4 });
@@ -319,6 +322,12 @@ internal sealed class PillWindow : Window
                 content.Children.Add(dots);
                 content.Children.Add(Ui.Text("Didn't catch that", 13, "semibold", Br("Ink")));
                 content.Children.Add(Action("Check mic", "hi-settings", false, () => App.Shared.OpenPage("Settings", "microphone")));
+                break;
+            case var ask when ask.StartsWith("signin-"):
+                // The talk key with no account (or setup unfinished): nothing was recorded. Open Sayd shows the window.
+                content.Children.Add(Ui.Icon("hi-mic", 18, Br("AccentText")));
+                content.Children.Add(Ui.Text(app.NoticeText, 13, "semibold", Br("Ink")));
+                content.Children.Add(Action("Open Sayd", "hi-home", true, App.Shared.OpenFront));
                 break;
             case var failed when failed.StartsWith("failed-"):
                 // A dictation that didn't go through: its recording is kept, so Try again sends it again.

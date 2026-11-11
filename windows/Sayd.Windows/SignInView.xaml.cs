@@ -32,7 +32,7 @@ public sealed partial class SignInView : UserControl
             ElementCompositionPreview.SetIsTranslationEnabled(step, true);
             Motion.VisualOf(step);
         }
-        ChooseLead.Text = $"Free forever on this PC: unlimited private dictation and {Pricing.FreeCloudWordsText} cloud words every week.";
+        PaintChooseLead();
         DoneLead.Text = $"Your free plan is ready: unlimited private dictation and {Pricing.FreeCloudWordsText} cloud words every week.";
         BuildBoxes();
         Focus(EmailBox, EmailRing, EmailHalo);
@@ -42,9 +42,18 @@ public sealed partial class SignInView : UserControl
         Loaded += (_, _) => { Paint(SendButton, false); Paint(NameButton, false); };
     }
 
+    /// The first step's line: the free plan, or why this PC was signed out (one computer per account).
+    private void PaintChooseLead()
+    {
+        ChooseLead.Text = Settings.Current.SignedOutElsewhere
+            ? "Your account was signed in on another computer, so Sayd signed out here. An account works on one computer at a time. Sign in to use this one instead."
+            : $"Free forever on this PC: unlimited private dictation and {Pricing.FreeCloudWordsText} cloud words every week.";
+    }
+
     /// Shows the right step for an account that is already signed in (coming back to this step in setup).
     internal void ShowAccount(SaydApi.AccountInfo? a)
     {
+        PaintChooseLead();
         if (a == null) { Go(ChooseStep); return; }
         if (a.NeedsName) { Go(NameStep); return; }
         Initials.Text = a.Initials; UserName.Text = a.Name; UserLine.Text = a.SignedInLine;

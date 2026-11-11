@@ -18,6 +18,15 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => { ShowWordmark(); PaintTitleBar(); };
         Root.Loaded += (_, _) => { ShowWordmark(); PaintTitleBar(); };
         SignIn.SignedIn += _ => ShowMain();
+        // The server ended this PC's sign-in while the window is open: show the sign-in screen, which says why.
+        Action signedOut = () => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!Settings.Current.SetupDone) return;
+            SignIn.ShowAccount(null);
+            ShowSignedOut();
+        });
+        SaydApi.SignedOut += signedOut;
+        Closed += (_, _) => SaydApi.SignedOut -= signedOut;
         Setup.Finished += () => { Setup.Visibility = Visibility.Collapsed; _ = LoadAccount(); };
         // Recording a new talk key keeps every key in Sayd, so it stops when you switch to another app.
         Activated += (_, e) =>

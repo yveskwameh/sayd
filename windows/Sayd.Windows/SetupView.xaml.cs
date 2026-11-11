@@ -181,7 +181,12 @@ public sealed partial class SetupView : UserControl
         + (rep1 != null ? 50 : 0) + (rep2 != null ? 30 : 0) + (step == Step.Done ? 20 : 0);
 
     private void OnNext(object sender, RoutedEventArgs e) => Next();
-    private void OnSkip(object sender, RoutedEventArgs e) => Advance();
+    private void OnSkip(object sender, RoutedEventArgs e)
+    {
+        // Skipping the apps step still gives every known app the style that fits it (the default style is left alone).
+        if (step == Step.Apps) ApplyApps(all: true);
+        Advance();
+    }
     private void OnBack(object sender, RoutedEventArgs e) { if (step > Step.Welcome) Go(step - 1); }
 
     private void Next()
@@ -578,10 +583,10 @@ public sealed partial class SetupView : UserControl
         }
     }
 
-    private void ApplyApps()
+    private void ApplyApps(bool all = false)
     {
         var s = Settings.Current;
-        foreach (var g in AppGroups.Where(g => apps.Contains(g.Name)))
+        foreach (var g in AppGroups.Where(g => all ? g.Programs.Length > 0 : apps.Contains(g.Name)))
         {
             if (g.Programs.Length == 0) s.WritingMode = g.Style;
             foreach (var p in g.Programs) s.AppStyles.TryAdd(p, g.Style);

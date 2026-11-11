@@ -17,7 +17,11 @@ internal sealed class Settings
     public bool CloudEnabled { get; set; } = true;
     public int DailyGoal { get; set; } = 1500;
     /// instant, polish, structure or pidgin.
-    public string WritingMode { get; set; } = "instant";
+    /// New installs start on Structure (Yves, 11 Nov 2026). Anyone with saved settings keeps the style saved there.
+    public string WritingMode { get; set; } = "structure";
+    /// The account was signed in on another computer, which signed this one out (one computer per account).
+    /// The sign-in screen says so until someone signs in again.
+    public bool SignedOutElsewhere { get; set; }
     /// Writing styles for particular apps, by process name (slack.exe). Apps not listed use WritingMode.
     public Dictionary<string, string> AppStyles { get; set; } = new();
     /// What happens to music and videos while you talk: lower or nothing (Settings, General on the Mac).

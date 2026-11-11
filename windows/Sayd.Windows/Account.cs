@@ -257,6 +257,14 @@ internal static class Account
     }
 
     /// Fetches the plan, this week's words and today's prices.
+    /// Checks the account with the server when the last check is over an hour old. Called when you dictate, so a
+    /// Sayd that only lives in the tray still learns that it was signed out or that the plan changed.
+    public static void RefreshIfStale()
+    {
+        if (SaydApi.Token == null || (DateTime.Now - lastRefresh).TotalSeconds < 3600) return;
+        _ = Refresh();
+    }
+
     public static async Task Refresh()
     {
         lastRefresh = DateTime.Now;

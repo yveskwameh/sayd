@@ -62,7 +62,20 @@ internal static class SaydApi
         if (res.IsSuccessStatusCode) return json;
         string code = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("error", out var e) ? e.GetString() ?? "" : "";
         string msg = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
-        if ((int)res.StatusCode == 401) throw new ApiError("signed_out", "Sign in to Sayd again.");
+        if ((int)res.StatusCode == 401)
+        {
+            // The server ended this sign-in (signed out everywhere, the account deleted, or signed in on another
+            // computer: one account works on one computer at a time). Sign out here too, whichever call found out.
+            if (code == "signed_out" && token != null && Token == token)
+            {
+                string reason = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("reason", out var why) ? why.GetString() ?? "" : "";
+                Settings.Current.SignedOutElsewhere = reason == "other_computer";
+                Settings.Current.Save();
+                Token = null;
+                try { SignedOut?.Invoke(); } catch (Exception ex) { App.Log(ex); }
+            }
+            throw new ApiError("signed_out", "Sign in to Sayd again.");
+        }
         if ((int)res.StatusCode == 402)
         {
             if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("usage", out var u)) Sayd.Account.SyncUsage(u);
@@ -94,8 +107,12 @@ internal static class SaydApi
     public static Task<JsonElement> Post(string path, object? body) => Send(path, HttpMethod.Post, body == null ? null : Json(body));
     public static Task<JsonElement> Delete(string path) => Send(path, HttpMethod.Delete, null);
 
+    /// The server ended this PC's sign-in. Raised on whichever thread made the request.
+    public static event Action? SignedOut;
+
     private static AccountInfo Info(JsonElement r)
     {
+        if (Settings.Current.SignedOutElsewhere) { Settings.Current.SignedOutElsewhere = false; Settings.Current.Save(); }
         if (r.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String) Token = t.GetString();
         Sayd.Account.Apply(r);
         var u = r.GetProperty("user");

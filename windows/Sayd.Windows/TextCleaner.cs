@@ -101,7 +101,7 @@ internal static class TextCleaner
     /// Spoken commands: "new line", "new paragraph", "full stop", "question mark", "exclamation mark", "comma".
     public static string SpokenPunctuation(string text)
     {
-        var r = text;
+        var r = SpokenSymbols(text);
         r = R(r, @"[ \t]*[,.]?[ \t]*\bnew paragraph\b[,.]?[ \t]*", "\n\n");
         r = R(r, @"[ \t]*[,.]?[ \t]*\bnew line\b[,.]?[ \t]*", "\n");
         r = R(r, @"[ \t]*[,]?[ \t]*\bfull stop\b[.,]?", ".");
@@ -109,6 +109,71 @@ internal static class TextCleaner
         r = R(r, @"[ \t]*[,.]?[ \t]*\bexclamation (?:mark|point)\b[.,!]?", "!");
         r = R(r, @"[ \t]*(?<!\ba |\bthe |\bthis |\bthat )\bcomma\b[.,]?", ",");
         return r;
+    }
+
+    /// Web addresses, quotes and brackets said out loud become the real thing (Yves, 11 Nov 2026), the same rules as
+    /// TextCleaner.swift: "https colon two forward slashes get sayd dot xyz forward slash pricing" is
+    /// https://getsayd.xyz/pricing, "quote I'll be late unquote" is "I'll be late", "open bracket draft close bracket"
+    /// is (draft). With no closing word, quotes run to the end of the sentence and brackets to the end of the clause.
+    /// A bare "quote" counts after a word like said or wrote, or as the very first word, so "I want to quote the
+    /// price" and "the tax bracket" stay as they are. "dot" joins only before a web ending (com, xyz, io and so on).
+    public static string SpokenSymbols(string text)
+    {
+        const string ending = "(?:com|org|net|io|xyz|co|app|dev|ai|ng|uk|me|so|tv|info|edu|gov)";
+        var r = text;
+        r = R(r, @"\b(https?)\b[\s,]*(?:colon|:)?[\s,]*(?:(?:(?:two|double)\s+)?(?:forward\s+|back\s+)?slash(?:es)?[\s,.]*(?:(?:then|and)\s+)?)+", "$1://");
+        r = R(r, @"\bwww\s+dot\s+", "www.");
+        for (int i = 0; i < 3; i++)
+        {
+            r = R(r, @"\b([a-z0-9-]+)\s+dot\s+(" + ending + @")\b", "$1.$2");
+            r = R(r, @"\b([a-z0-9-]+)\s+dot\s+(?=[a-z0-9-]+\." + ending + @"\b)", "$1.");
+        }
+        // The site name said as separate words right after "https://" ("get sayd dot xyz") is one name.
+        for (int i = 0; i < 3; i++)
+            r = R(r, @"(://(?:[a-z0-9-]+)?)\s+(?=(?:[a-z0-9-]+\s+){0,2}[a-z0-9-]+\." + ending + @"\b)", "$1");
+        for (int i = 0; i < 4; i++)
+            r = R(r, @"((?:://|www\.)[^\s,]*|\b[a-z0-9.-]+\." + ending + @"(?:/[^\s,]*)?)[\s,]+(?:forward\s+)?slash[\s,]+([a-z0-9_-]+)", "$1/$2");
+        r = R(r, @"\b(?:open quotes?|quote)\b[,.:]?\s+(.+?)[,.]?\s+\b(?:close quotes?|end quotes?|unquote)\b", "\"$1\"");
+        r = R(r, @"\s*\bopen (?:brackets?|parenthes[ie]s)\b[,.]?\s+(.+?)[,.]?\s+\bclose (?:brackets?|parenthes[ie]s)\b", " ($1)");
+        // The end of a sentence is a full stop followed by a space or the end, so the dots inside a web address don't end it.
+        const string sentenceEnd = @"(?=[.!?]?[ \t]*$|[.!?]\s)";
+        r = R(r, @"\b(said|says|say|wrote|writes|write|called|titled|named|replied|asked|reads|typed?)\b[,:]?\s+(?:open quotes?|quote|in quotes|in quotation marks)\b[,:]?\s+(.+?)" + sentenceEnd, "$1 \"$2\"", RegexOptions.Multiline);
+        r = R(r, @"(?<![\w""])(?:open quotes?|in quotes|in quotation marks)\b[,:]?\s+(.+?)" + sentenceEnd, "\"$1\"", RegexOptions.Multiline);
+        r = R(r, @"\A\s*quote\b[,:]?\s+(?!(?:me|him|her|them|us|it|this|that|for|from|of|the price)\b)(.+?)" + sentenceEnd, "\"$1\"", RegexOptions.Multiline);
+        r = R(r, @"\s*,?\s*\b(?:open brackets?|open parenthes[ie]s|in brackets|in parenthes[ie]s)\b[,:]?\s+([^.,!?\n]+)", " ($1)");
+        return r;
+    }
+
+    /// Lays a long plain text out in paragraphs of about three sentences, for when an AI style didn't go through,
+    /// so a long dictation never lands as one block. Short texts are left as they are.
+    public static string Paragraphs(string text)
+    {
+        static int Count(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (Count(text) < 80 || text.Contains('\n')) return text;
+        var sentences = Regex.Split(text, @"(?<=[.!?])\s+(?=[A-Z0-9""])");
+        var blocks = new System.Collections.Generic.List<string>();
+        var current = new System.Collections.Generic.List<string>();
+        foreach (var sentence in sentences)
+        {
+            current.Add(sentence);
+            if (current.Count >= 3 && Count(string.Join(" ", current)) >= 45) { blocks.Add(string.Join(" ", current)); current.Clear(); }
+        }
+        if (current.Count > 0)
+        {
+            // A short tail joins the paragraph before it.
+            var tail = string.Join(" ", current);
+            if (blocks.Count > 0 && Count(tail) < 20) blocks[^1] += " " + tail; else blocks.Add(tail);
+        }
+        return string.Join("\n\n", blocks);
+    }
+
+    /// Web addresses keep their real form: "https://" and the site name in lower case even at the start of a
+    /// sentence, and a dictation that is only an address gets no full stop stuck on the end.
+    public static string FixWebAddresses(string text)
+    {
+        if (!text.Contains("://")) return text;
+        var r = Regex.Replace(text, @"\bhttps?://[^\s/""\u201D)]+", m => m.Value.ToLowerInvariant(), RegexOptions.IgnoreCase);
+        return Regex.Replace(r, @"\A([""\u201C]?https?://\S+?[""\u201D]?)\.\z", "$1", RegexOptions.IgnoreCase);
     }
 
     /// "scratch that" or "delete that" removes the sentence just before it.
@@ -143,7 +208,7 @@ internal static class TextCleaner
         r = R(r, @"^[ \t]*[,.]+[ \t]*", "", RegexOptions.Multiline);
         r = R(r, @"[ \t]{2,}", " ");
         r = R(r, @"[ \t]*\n[ \t]*", "\n");
-        return CapitalizeSentences(r.Trim());
+        return FixWebAddresses(CapitalizeSentences(r.Trim()));
     }
 
     /// Capital letter at the start, after a newline, and after . ! ? followed by a space. "getsayd.com" and "3.5" stay.
