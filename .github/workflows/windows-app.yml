@@ -236,6 +236,48 @@ jobs:
           Get-Content update.json
           aws s3 cp update.json "s3://$env:BUCKET/windows/update.json" --endpoint-url $env:R2 --cache-control "no-cache" --content-type "application/json"
 
+      # Cloudflare can keep serving the old feed files for a while after an upload (Mac 1.0.3, 11 Nov 2026: the old
+      # feed was served until it was purged by hand). So the saved copies are cleared, and the live files are checked.
+      # Needs two repository secrets: CF_PURGE_TOKEN (a Cloudflare token with Zone, Cache Purge for getsayd.xyz) and
+      # CF_ZONE_ID. Without them it only checks. It never fails the build: problems show as warnings on the run page.
+      - name: Clear Cloudflare's saved copies and check the live files
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+        run: |
+          $base = "https://download.getsayd.xyz/windows"
+          $files = @("$base/releases.$env:CHANNEL.json", "$base/Sayd-Setup-${{ matrix.arch }}.exe", "$base/update.json")
+          if ($env:CF_PURGE_TOKEN -and $env:CF_ZONE_ID) {
+            try {
+              $body = @{ files = $files } | ConvertTo-Json
+              $r = Invoke-RestMethod -Method Post -Uri "https://api.cloudflare.com/client/v4/zones/$env:CF_ZONE_ID/purge_cache" -Headers @{ Authorization = "Bearer $env:CF_PURGE_TOKEN" } -ContentType "application/json" -Body $body
+              if ($r.success) { Write-Host "Cleared Cloudflare's saved copies." } else { Write-Host "::warning::Cloudflare didn't clear its saved copies. Purge them by hand." }
+            } catch { Write-Host "::warning::Couldn't reach Cloudflare to clear its saved copies: $($_.Exception.Message)" }
+          } else {
+            Write-Host "::warning::No Cloudflare token (secrets CF_PURGE_TOKEN and CF_ZONE_ID), so the saved copies weren't cleared."
+          }
+          # What visitors really get now: the feed (and update.json on x64) must show this version. About two minutes.
+          $live = $false
+          for ($i = 0; $i -lt 12 -and -not $live; $i++) {
+            try {
+              $feed = (Invoke-WebRequest -Uri "$base/releases.$env:CHANNEL.json?check=$(Get-Random)" -UseBasicParsing).Content
+              $live = $feed -match [regex]::Escape($env:VERSION)
+              if ($live -and "${{ matrix.arch }}" -eq "x64") {
+                $json = (Invoke-WebRequest -Uri "$base/update.json?check=$(Get-Random)" -UseBasicParsing).Content
+                $live = $json -match [regex]::Escape($env:VERSION)
+              }
+            } catch { $live = $false }
+            if (-not $live) { Start-Sleep -Seconds 10 }
+          }
+          if ($live) { $line = "Checked live (${{ matrix.arch }}): download.getsayd.xyz shows Sayd $env:VERSION." }
+          else { $line = "WARNING (${{ matrix.arch }}): download.getsayd.xyz still shows an older version than $env:VERSION. Purge these in Cloudflare (Caching, Configuration, Purge Cache, Custom Purge): $($files -join ', ')"; Write-Host "::warning::$line" }
+          Write-Host $line
+          $line | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+
       - name: Keep the installer for testing
         shell: pwsh
         run: |
