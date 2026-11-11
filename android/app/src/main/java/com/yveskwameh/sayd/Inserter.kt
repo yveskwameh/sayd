@@ -16,6 +16,18 @@ class Inserter(private val service: AccessibilityService) {
 
     enum class How(val label: String) { TYPED("typed at cursor"), MERGED("merged into field"), PASTED("pasted"), CLIPBOARD("copied, paste it") }
 
+    /** Takes the dictation back out of the field (the strip's Undo). Null when it can't be undone safely. */
+    var undo: (() -> Boolean)? = null
+        private set
+
+    /** Puts the field's text back exactly as it was. */
+    private fun restoreTo(original: String): () -> Boolean = {
+        val f = focusedField()
+        if (f == null || f.actionList.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) false
+        else f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, original) })
+    }
+
     fun insert(raw: String): How {
         val field = focusedField()
         field?.let { SaydLog.add("insert: field ${describe(it)}") }
@@ -59,6 +71,11 @@ class Inserter(private val service: AccessibilityService) {
         val check = focusedField()
         val ok = check == null || lengthBefore < 0 || visibleText(check).length >= lengthBefore + text.length
         SaydLog.add("insert 1: typed at cursor, check ${if (ok) "passed" else "failed"}")
+        if (ok) undo = {
+            val c = service.inputMethod?.currentInputConnection
+            val right = try { c?.getSurroundingText(text.length, 0, 0)?.text?.toString() } catch (_: Exception) { null }
+            if (c != null && right == text) { c.deleteSurroundingText(text.length, 0); true } else false
+        }
         return ok
     }
 
@@ -97,6 +114,7 @@ class Inserter(private val service: AccessibilityService) {
         field.refresh()
         val ok = visibleText(field).contains(text.trim())
         SaydLog.add("insert 2: merged into field, check ${if (ok) "passed" else "failed"}")
+        if (ok) undo = restoreTo(current)
         return ok
     }
 
@@ -119,6 +137,8 @@ class Inserter(private val service: AccessibilityService) {
         val after = field.text?.toString() ?: ""
         val ok = done && after != before && after.contains(text.trim())
         SaydLog.add("insert 3: paste ${if (ok) "worked" else "failed"}")
+        // Undo only when the field's real text was known, so it can never wipe anything (WhatsApp hides its cursor).
+        if (ok && cursorKnown) undo = restoreTo(before)
         // Put back whatever the person had copied, so Sayd doesn't eat their clipboard.
         if (ok && previous != null) {
             try {
