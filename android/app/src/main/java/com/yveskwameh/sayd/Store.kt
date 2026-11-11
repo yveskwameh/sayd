@@ -41,6 +41,17 @@ object Store {
         return if (Account.allows(chosen)) chosen else "instant"
     }
 
+    /** Apps where the person tucked the strip into its small tab. */
+    fun tucked(c: Context, pkg: String?): Boolean =
+        pkg != null && (prefs(c).getStringSet("tucked", emptySet()) ?: emptySet()).contains(pkg)
+
+    fun setTucked(c: Context, pkg: String?, on: Boolean) {
+        if (pkg == null) return
+        val set = (prefs(c).getStringSet("tucked", emptySet()) ?: emptySet()).toMutableSet()
+        if (on) set.add(pkg) else set.remove(pkg)
+        prefs(c).edit().putStringSet("tucked", set).apply()
+    }
+
     // MARK: Dictionary
 
     fun dictionary(c: Context): List<String> =

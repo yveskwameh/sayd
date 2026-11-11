@@ -109,11 +109,9 @@ class BubbleService : AccessibilityService() {
         }
         val visible = field != null && field.isEditable && !field.isPassword && field.packageName?.toString() != packageName
         if (!visible) {
-            hiddenUntilNextField = false
             if (state == State.IDLE) remove()
             return@Runnable
         }
-        if (hiddenUntilNextField) return@Runnable
         val kb = keyboardBounds() != null
         if (view == null || kb != onKeyboard) {
             remove()
@@ -148,7 +146,13 @@ class BubbleService : AccessibilityService() {
     private fun position(p: WindowManager.LayoutParams) {
         val kb = keyboardBounds()
         val metrics = resources.displayMetrics
-        if (onKeyboard && kb != null) {
+        if (onKeyboard && kb != null && tucked) {
+            // Tucked away: a small mic tab at the right end of the keyboard's top row.
+            p.width = dp(48)
+            p.height = dp(46)
+            p.x = kb.right - dp(48)
+            p.y = kb.top
+        } else if (onKeyboard && kb != null) {
             // Over the keyboard's own top row, so it never covers the app's message box.
             p.width = kb.width()
             p.height = dp(46)
@@ -194,6 +198,10 @@ class BubbleService : AccessibilityService() {
             root.addView(dot(), FrameLayout.LayoutParams(dp(52), dp(52)))
             return
         }
+        if (tucked) {
+            root.addView(tab(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            return
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -231,12 +239,9 @@ class BubbleService : AccessibilityService() {
             isHorizontalScrollBarEnabled = false
             addView(chips)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-        // Hide: tucks Sayd away until the next text box, giving the keyboard's own top row back.
-        row.addView(circle(R.drawable.ic_chevron_down, SUNKEN, INK_SOFT, 30) {
-            SaydLog.add("strip: hidden by the person")
-            remove()
-            hiddenUntilNextField = true
-        })
+        // Hide: tucks Sayd into a small mic tab at the right end, giving the keyboard's own top row back.
+        // It stays tucked in this app until the tab is tapped.
+        row.addView(circle(R.drawable.ic_chevron_down, SUNKEN, INK_SOFT, 30) { setTucked(true) })
     }
 
     private fun recordingRow(row: LinearLayout) {
@@ -276,6 +281,32 @@ class BubbleService : AccessibilityService() {
                 setOnClickListener { undoLast() }
             })
         }
+    }
+
+    /** Whether the strip is tucked away in the app being typed in (remembered per app). */
+    private val tucked get() = state == State.IDLE && Store.tucked(this, lastPackage)
+
+    private fun setTucked(on: Boolean) {
+        Store.setTucked(this, lastPackage, on)
+        SaydLog.add("strip: ${if (on) "tucked away" else "brought back"} in $lastPackage")
+        render()
+        place()
+    }
+
+    /** The tucked tab: tap brings the strip back; press and hold starts talking straight away. */
+    private fun tab(): View = FrameLayout(this).apply {
+        setBackgroundColor(Color.TRANSPARENT)
+        val pill = ImageView(this@BubbleService).apply {
+            setImageResource(R.drawable.ic_mic)
+            setColorFilter(Color.WHITE)
+            val pad = dp(8)
+            setPadding(pad, pad, pad, pad)
+            background = rounded(EVERGREEN, 999)
+            setOnClickListener { setTucked(false) }
+            setOnLongClickListener { begin(); true }
+            contentDescription = "Show Sayd"
+        }
+        addView(pill, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
     }
 
     /** The edge dot, for when no on-screen keyboard is showing. */
@@ -524,6 +555,5 @@ class BubbleService : AccessibilityService() {
         private val GREY = Color.parseColor("#8A9590")
         private var dotX: Int? = null
         private var dotY: Int? = null
-        private var hiddenUntilNextField = false
     }
 }
