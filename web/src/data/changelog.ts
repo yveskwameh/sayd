@@ -4,6 +4,23 @@ export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
     date: '11 November 2026',
+    version: '1.0.3',
+    title: 'Say the web address, clearer writing, and one computer per account',
+    items: [
+      { tag: 'new', text: 'Say a web address out loud and Sayd writes the real one: "https colon two forward slashes getsayd dot xyz forward slash pricing" becomes https://getsayd.xyz/pricing.' },
+      { tag: 'new', text: 'Say "in quotes" or "in brackets" and Sayd puts the marks in for you. "Quote" and "unquote" work too.' },
+      { tag: 'better', text: 'Polish and Structure keep everything you said. They take out fillers, repeats and corrections, and they no longer shorten a long dictation into a summary.' },
+      { tag: 'better', text: 'Long dictations come out in clear paragraphs, with sentences that read naturally.' },
+      { tag: 'better', text: 'If a writing style can\'t finish, the pill says "Pasted as Instant", so you always know what you got.' },
+      { tag: 'better', text: 'New installs start on Structure. You can change your style any time in Settings, Writing styles.' },
+      { tag: 'better', text: 'Sayd asks you to sign in before you dictate. Press your talk key while signed out and the pill opens Sayd for you.' },
+      { tag: 'better', text: 'An account works on one computer at a time. Signing in on another computer signs the first one out, and tells you why.' },
+      { tag: 'better', text: 'Sayd for Windows is now version 1.0, the same numbering as the Mac.' },
+      { tag: 'fixed', text: 'Mac setup no longer says the cloud isn\'t connected when you pick Fast.' },
+    ],
+  },
+  {
+    date: '11 November 2026',
     version: '1.0.2',
     title: 'Sign in with Apple',
     items: [
