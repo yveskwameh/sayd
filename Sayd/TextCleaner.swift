@@ -127,8 +127,12 @@ enum TextCleaner {
             result = replace(result, #"\b([a-z0-9-]+)\s+dot\s+("# + ending + #")\b"#, with: "$1.$2")
             result = replace(result, #"\b([a-z0-9-]+)\s+dot\s+(?=[a-z0-9-]+\."# + ending + #"\b)"#, with: "$1.")
         }
+        // The site name said as separate words right after "https://" ("get sayd dot xyz") is one name.
+        for _ in 0..<3 {
+            result = replace(result, #"(://(?:[a-z0-9-]+)?)\s+(?=(?:[a-z0-9-]+\s+){0,2}[a-z0-9-]+\."# + ending + #"\b)"#, with: "$1")
+        }
         for _ in 0..<4 {
-            result = replace(result, #"((?:://|www\.)\S*|\b[a-z0-9.-]+\."# + ending + #"(?:/\S*)?)\s+(?:forward\s+)?slash\s+([a-z0-9_-]+)"#, with: "$1/$2")
+            result = replace(result, #"((?:://|www\.)[^\s,]*|\b[a-z0-9.-]+\."# + ending + #"(?:/[^\s,]*)?)[\s,]+(?:forward\s+)?slash[\s,]+([a-z0-9_-]+)"#, with: "$1/$2")
         }
         result = replace(result, #"\b(?:open quotes?|quote)\b[,.:]?\s+(.+?)[,.]?\s+\b(?:close quotes?|end quotes?|unquote)\b"#, with: "\"$1\"")
         result = replace(result, #"\s*\bopen (?:brackets?|parenthes[ie]s)\b[,.]?\s+(.+?)[,.]?\s+\bclose (?:brackets?|parenthes[ie]s)\b"#, with: " ($1)")
@@ -137,8 +141,12 @@ enum TextCleaner {
         // ("the plan, in brackets draft, is ready" is the plan (draft), is ready). A bare "quote" counts only
         // after a word like said or wrote, so "I want to quote the price" and "the tax bracket" stay as they are.
         // Looser wordings are left to the AI styles, which read the intent.
-        result = replace(result, #"\b(said|says|say|wrote|writes|write|called|titled|named|replied|asked|reads|typed?)\b[,:]?\s+(?:open quotes?|quote|in quotes|in quotation marks)\b[,:]?\s+([^.!?\n]+)"#, with: "$1 \"$2\"")
-        result = replace(result, #"(?<![\w\"])(?:open quotes?|in quotes|in quotation marks)\b[,:]?\s+([^.!?\n]+)"#, with: "\"$1\"")
+        // The end of a sentence is a full stop followed by a space or the end, so the dots inside a web address don't end it.
+        let sentenceEnd = #"(?=[.!?]?\s*$|[.!?]\s)"#
+        result = replace(result, #"\b(said|says|say|wrote|writes|write|called|titled|named|replied|asked|reads|typed?)\b[,:]?\s+(?:open quotes?|quote|in quotes|in quotation marks)\b[,:]?\s+(.+?)"# + sentenceEnd, with: "$1 \"$2\"", options: [.caseInsensitive, .anchorsMatchLines])
+        result = replace(result, #"(?<![\w\"])(?:open quotes?|in quotes|in quotation marks)\b[,:]?\s+(.+?)"# + sentenceEnd, with: "\"$1\"", options: [.caseInsensitive, .anchorsMatchLines])
+        // "Quote" as the very first word opens a quote too, unless it's the verb ("Quote me on that").
+        result = replace(result, #"^\s*quote\b[,:]?\s+(?!(?:me|him|her|them|us|it|this|that|for|from|of|the price)\b)(.+?)"# + sentenceEnd, with: "\"$1\"")
         result = replace(result, #"\s*,?\s*\b(?:open brackets?|open parenthes[ie]s|in brackets|in parenthes[ie]s)\b[,:]?\s+([^.,!?\n]+)"#, with: " ($1)")
         return result
     }

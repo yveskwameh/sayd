@@ -265,7 +265,9 @@ final class AIWriter {
             }
         }
 
-        let cleaned = Self.stripWrapping(result)
+        // Models sometimes wrap their whole answer in quotes, which come off. Not when the speaker asked for quotes.
+        let wantsQuotes = text.contains("\"") || text.range(of: #"\b(?:quotes?|quotation)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        let cleaned = Self.stripWrapping(result, keepQuotes: wantsQuotes)
         guard Self.looksLikeAnEdit(of: text, result: cleaned, mode: mode, loose: tuning.changesALot) else { throw Failure.suspicious }
         return cleaned
     }
@@ -339,7 +341,7 @@ final class AIWriter {
     }
 
     /// Removes <text> tags or quotes the model sometimes copies back.
-    static func stripWrapping(_ text: String) -> String {
+    static func stripWrapping(_ text: String, keepQuotes: Bool = false) -> String {
         var result = text
             .replacingOccurrences(of: "<text>", with: "")
             .replacingOccurrences(of: "</text>", with: "")
@@ -347,7 +349,7 @@ final class AIWriter {
             .replacingOccurrences(of: "\u{2014}", with: ", ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         result = noSemicolons(result)
-        if result.count > 1, result.first == "\"", result.last == "\"" {
+        if !keepQuotes, result.count > 1, result.first == "\"", result.last == "\"" {
             result = String(result.dropFirst().dropLast())
         }
         return result
