@@ -36,6 +36,9 @@ PRO_MODEL = "gpt-oss-120b"
 PRO_FALLBACK_PROVIDER = "groq"        # used when Cerebras fails, or until CEREBRAS_API_KEY is set
 PRO_FALLBACK_MODEL = "openai/gpt-oss-120b"
 FREE_WEEKLY_WORDS = "4000"
+FREE_TASTE_WORDS = "1000"
+RATE_PER_MINUTE = "30"
+RATE_PER_DAY = "2000"
 # This Worker's public address. Emails load the logo and fonts from here, and email buttons go to PUBLIC_URL/open.
 PUBLIC_URL = "https://api.getsayd.xyz"
 # The website. After paying, Polar sends the buyer to SITE_URL/checkout/success; the back button goes to SITE_URL/pricing.

@@ -35,6 +35,9 @@ export type Env = {
   PRO_FALLBACK_PROVIDER?: string;    // Pro's second choice when the first host fails or has no key
   PRO_FALLBACK_MODEL?: string;
   FREE_WEEKLY_WORDS: string;         // "4000"
+  FREE_TASTE_WORDS?: string;         // "1000": Free's weekly taste of Pro styles, counted by the server
+  RATE_PER_MINUTE?: string;          // "30": requests a minute per account on each AI route
+  RATE_PER_DAY?: string;             // "2000": requests a day per account on each AI route
   POLAR_PRODUCT_MONTHLY?: string;    // Polar product ids (Sayd Pro Monthly, Pro Yearly, Founding Member)
   POLAR_PRODUCT_YEARLY?: string;
   POLAR_PRODUCT_FOUNDER?: string;

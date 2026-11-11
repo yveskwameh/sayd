@@ -23,6 +23,9 @@ enum SaydAPI {
         let words: Int
         let limit: Int?   // nil on Pro: no limit
         let left: Int?
+        /// Free's weekly taste of Pro styles, counted by the server since 11 Nov 2026 (missing from older servers).
+        let taste: Taste?
+        struct Taste: Decodable, Sendable { let words: Int; let limit: Int?; let left: Int? }
     }
 
     struct AccountReply: Decodable, Sendable {
@@ -123,6 +126,10 @@ enum SaydAPI {
             throw APIError.signedOut
         case (402, _): throw APIError.weeklyLimit(reply?.usage)
         case (403, "pro_only"): throw APIError.proOnly
+        case (403, "taste_used"):
+            // The server says this week's Pro words are used (it keeps the true count): believe it, then fall back.
+            if let usage = reply?.usage { await MainActor.run { Account.shared.syncUsage(usage) } }
+            throw APIError.server(reply?.message ?? "This week's Pro words are used up.")
         default: throw APIError.server(reply?.message ?? "Sayd's server didn't answer (\(status)). Try again.")
         }
     }

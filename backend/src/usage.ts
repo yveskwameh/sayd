@@ -10,7 +10,38 @@ export type UsageInfo = {
   limit: number | null; // null = unlimited
   left: number | null;
   resetsAt: number; // unix seconds, next Monday 00:00 UTC
+  /** Free's weekly taste of Pro styles, counted here since 11 Nov 2026. limit and left are null on Pro. */
+  taste: { words: number; limit: number | null; left: number | null };
 };
+
+/** Free's weekly taste of Pro, in words. */
+export function tasteLimit(env: Env, user: User): number | null {
+  return user.plan === "free" ? Number(env.FREE_TASTE_WORDS || "1000") : null;
+}
+
+/**
+ * True when a rewrite is a Pro style. Read from the instructions the app sends, never from what the app says the
+ * style is, so a changed app can't relabel it: the one free AI style, Pidgin as a plain translation, is recognised
+ * by its own instructions, and everything else (Polish, Structure, Pidgin laid out like Structure, anything
+ * unknown) is a Pro style.
+ */
+export function isProStyle(instructions: string): boolean {
+  const plainPidgin = instructions.includes("Nigerian Pidgin")
+    && !instructions.includes("well written message")
+    && !instructions.includes("lay it out to be easy to read");
+  return !plainPidgin;
+}
+
+/** Adds words written with a Pro style on Free to this week's taste. */
+export async function countTaste(env: Env, user: User, words: number): Promise<void> {
+  if (words <= 0 || user.plan !== "free") return;
+  await env.DB.prepare(
+    `INSERT INTO usage (user_id, week, words, taste_words) VALUES (?, ?, 0, ?)
+     ON CONFLICT(user_id, week) DO UPDATE SET taste_words = taste_words + excluded.taste_words`
+  )
+    .bind(user.id, isoWeek(), words)
+    .run();
+}
 
 export function limitFor(env: Env, user: User): number | null {
   return user.plan === "free" ? Number(env.FREE_WEEKLY_WORDS || "4000") : null;
@@ -18,12 +49,17 @@ export function limitFor(env: Env, user: User): number | null {
 
 export async function usageFor(env: Env, user: User): Promise<UsageInfo> {
   const week = isoWeek();
-  const row = await env.DB.prepare("SELECT words FROM usage WHERE user_id = ? AND week = ?")
+  const row = await env.DB.prepare("SELECT words, taste_words FROM usage WHERE user_id = ? AND week = ?")
     .bind(user.id, week)
-    .first<{ words: number }>();
+    .first<{ words: number; taste_words: number }>();
   const words = row?.words ?? 0;
   const limit = limitFor(env, user);
-  return { week, words, limit, left: limit === null ? null : Math.max(0, limit - words), resetsAt: nextMondayUTC() };
+  const tasted = row?.taste_words ?? 0;
+  const tLimit = tasteLimit(env, user);
+  return {
+    week, words, limit, left: limit === null ? null : Math.max(0, limit - words), resetsAt: nextMondayUTC(),
+    taste: { words: tasted, limit: tLimit, left: tLimit === null ? null : Math.max(0, tLimit - tasted) },
+  };
 }
 
 /** True when a Free user has used this week's cloud words. */
@@ -61,6 +97,7 @@ export async function cleanUp(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM counted WHERE week <> ?").bind(week),
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    env.DB.prepare("DELETE FROM rate_counts WHERE at < ?").bind(t - 2 * 86_400),
     // Sign-ins replaced by another computer more than 30 days ago, whose computer never asked again.
     env.DB.prepare("DELETE FROM sessions WHERE replaced_at IS NOT NULL AND replaced_at < ?").bind(t - 30 * 86_400),
   ]);

@@ -834,6 +834,51 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   certs2.close();
 }
 
+// Limits kept by the server (11 Nov 2026): Free's weekly taste of Pro styles, and requests per account.
+{
+  const e = `limits+${Date.now()}@example.com`;
+  const st = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+  const t = (await call("POST", "/v1/auth/email/verify", { body: { email: e, code: st.json?.devCode } })).json?.token;
+  const who = await call("GET", "/v1/me", { token: t });
+  const id = who.json?.user?.id, week = who.json?.usage?.week;
+  check("taste: Free starts with 1,000 Pro words", who.json?.usage?.taste?.limit === 1000 && who.json?.usage?.taste?.left === 1000, JSON.stringify(who.json?.usage));
+  const structure = "Rewrite it.\nThen lay it out to be easy to read:";
+  const plainPidgin = "The speaker talks in Nigerian Pidgin English, often mixed with standard English.";
+  const richPidgin = plainPidgin + "\nThen make it read like a well written message, the way the Structure style does.";
+  const before = await call("POST", "/v1/chat", { token: t, body: { instructions: structure, prompt: "hello" } });
+  check("taste: a Pro style with taste left reaches the provider", before.status === 502, String(before.status));
+  sql(`INSERT INTO usage (user_id, week, words, taste_words) VALUES ('${id}', '${week}', 0, 1000) ON CONFLICT(user_id, week) DO UPDATE SET taste_words = 1000`);
+  const used = await call("POST", "/v1/chat", { token: t, body: { instructions: structure, prompt: "hello", style: "structure" } });
+  check("taste: a Pro style is refused once the taste is used (403)", used.status === 403 && used.json?.error === "taste_used" && used.json?.usage?.taste?.left === 0, JSON.stringify(used.json));
+  const relabelled = await call("POST", "/v1/chat", { token: t, body: { instructions: structure, prompt: "hello", style: "pidgin" } });
+  check("taste: calling a Pro style Pidgin doesn't get around it", relabelled.status === 403 && relabelled.json?.error === "taste_used");
+  const unknown = await call("POST", "/v1/chat", { token: t, body: { instructions: "Answer my question.", prompt: "hello" } });
+  check("taste: unknown instructions count as a Pro style", unknown.status === 403 && unknown.json?.error === "taste_used");
+  const rich = await call("POST", "/v1/chat", { token: t, body: { instructions: richPidgin, prompt: "hello" } });
+  check("taste: Pidgin laid out like Structure is a Pro style", rich.status === 403 && rich.json?.error === "taste_used");
+  const pidgin = await call("POST", "/v1/chat", { token: t, body: { instructions: plainPidgin, prompt: "abeg" } });
+  check("taste: plain Pidgin stays free after the taste is used", pidgin.status === 502, `${pidgin.status} ${JSON.stringify(pidgin.json)}`);
+  sql(`UPDATE users SET plan = 'pro' WHERE id = '${id}'`);
+  const pro = await call("GET", "/v1/me", { token: t });
+  check("taste: Pro has no taste limit", pro.json?.usage?.taste?.limit === null && pro.json?.usage?.taste?.left === null, JSON.stringify(pro.json?.usage));
+  const proChat = await call("POST", "/v1/chat", { token: t, body: { instructions: structure, prompt: "hello" } });
+  check("taste: Pro styles are never refused on Pro", proChat.status === 502, String(proChat.status));
+
+  // Requests per account: 30 a minute on each route.
+  const minute = Math.floor(Date.now() / 60000);
+  for (const m of [minute, minute + 1]) {
+    sql(`INSERT INTO rate_counts (user_id, bucket, n, at) VALUES ('${id}', 'chat:m:${m}', 30, ${minute * 60}) ON CONFLICT(user_id, bucket) DO UPDATE SET n = 30`);
+    sql(`INSERT INTO rate_counts (user_id, bucket, n, at) VALUES ('${id}', 'transcribe:m:${m}', 30, ${minute * 60}) ON CONFLICT(user_id, bucket) DO UPDATE SET n = 30`);
+  }
+  const fast = await call("POST", "/v1/chat", { token: t, body: { instructions: structure, prompt: "hello" } });
+  check("rate: over 30 requests a minute is refused (429)", fast.status === 429 && fast.json?.error === "rate_limited", `${fast.status} ${JSON.stringify(fast.json)}`);
+  const audio = new FormData();
+  audio.append("file", new Blob([new Uint8Array(8000)], { type: "audio/wav" }), "audio.wav");
+  const fastT = await fetch(BASE + "/v1/transcribe", { method: "POST", headers: { authorization: `Bearer ${t}` }, body: audio });
+  check("rate: transcribe has the same limit", fastT.status === 429, String(fastT.status));
+  check("rate: other requests are not limited", (await call("GET", "/v1/me", { token: t })).status === 200);
+}
+
 // One computer per account (11 Nov 2026): signing in again ends the earlier sign-in, and that computer is told why.
 {
   const e = `one.computer+${Date.now()}@example.com`;

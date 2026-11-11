@@ -524,11 +524,18 @@ final class Account: ObservableObject {
         refreshWeek()
         cloudWords = usage.words
         defaults.set(cloudWords, forKey: "account.cloudWords")
+        // The taste of Pro follows the account, so a reinstall or a second computer doesn't start it again.
+        if let taste = usage.taste, taste.words > tasteWords {
+            tasteWords = taste.words
+            defaults.set(tasteWords, forKey: "account.tasteWords")
+        }
     }
 
     /// After Whisper or polishing: remember the server's count until the dictation is pasted and counted.
     func noteServerUsage(_ usage: SaydAPI.Usage) {
         serverWords = usage.words
+        // Not the taste here: the app adds this dictation's taste words itself once it's pasted, so taking the
+        // server's count (which already has them) would count it twice. The account check takes the larger of the two.
     }
 
     static func looksLikeEmail(_ text: String) -> Bool {

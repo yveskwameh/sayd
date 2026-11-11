@@ -8,7 +8,8 @@ import { appleCallback, appleFinish, appleNotification, appleStart, type AppleFo
 import type { Env, User, Variables } from "./env";
 import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
-import { cleanUp, countWords, overLimit, usageFor } from "./usage";
+import { cleanUp, countTaste, countWords, isProStyle, overLimit, usageFor } from "./usage";
+import { overRate, rateReply } from "./rate";
 import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
 import { moneyData, recentEmails } from "./admin";
@@ -270,7 +271,9 @@ for (const path of ["/v1/transcribe", "/v1/chat"]) {
   app.use(path, async (c, next) => {
     await next();
     const status = c.res.status;
-    c.executionCtx.waitUntil(countRequest(c.env, status >= 500 || status === 429));
+    // An account over its own request limit is not a backend failure, so it stays out of the errors alert.
+    const ours = c.res.headers.get("x-sayd-limited") === "1";
+    c.executionCtx.waitUntil(countRequest(c.env, status >= 500 || (status === 429 && !ours)));
   });
 }
 
@@ -292,7 +295,7 @@ const limitReply = (info: Awaited<ReturnType<typeof usageFor>>) => ({
  */
 app.post("/v1/chat", requireUser, async (c) => {
   const user = c.get("user");
-  const body = await c.req.json<{ instructions?: string; prompt?: string; maxTokens?: number; kind?: "rewrite" | "summary" }>();
+  const body = await c.req.json<{ instructions?: string; prompt?: string; maxTokens?: number; kind?: "rewrite" | "summary"; style?: string }>();
   const kind = body.kind === "summary" ? "summary" : "rewrite";
   if (!body.instructions || !body.prompt || body.prompt.length > 40_000 || body.instructions.length > 8_000) {
     return c.json({ error: "bad_request", message: "That request was too big or empty." }, 400);
@@ -301,18 +304,29 @@ app.post("/v1/chat", requireUser, async (c) => {
   if (kind === "summary" && user.plan === "free") {
     return c.json({ error: "pro_only", message: "AI summaries are part of Pro." }, 403);
   }
+  if (await overRate(c.env, user.id, "chat")) return c.json(rateReply, 429, { "x-sayd-limited": "1" });
+  // Polish, Structure and Pidgin laid out like Structure are Pro. Free gets a weekly taste of them, counted here.
+  const taste = kind === "rewrite" && user.plan === "free" && isProStyle(body.instructions);
   if (kind === "rewrite") {
     const over = await overLimit(c.env, user);
     if (over) return c.json(limitReply(over), 402);
+    if (taste) {
+      const info = await usageFor(c.env, user);
+      if (info.taste.left === 0) {
+        return c.json({ error: "taste_used", message: "This week's Pro words are used up. Sayd writes with Instant until Monday.", usage: info }, 403);
+      }
+    }
   }
 
   const started = Date.now();
   const bg = Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id });
   const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 4000), bg);
   if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
+  if (taste) await countTaste(c.env, user, wordsIn(text));
 
   const ms = Date.now() - started;
-  console.log(JSON.stringify({ event: "chat", kind, provider, model, ms, plan: user.plan }));
+  const style = typeof body.style === "string" ? body.style.slice(0, 16) : undefined;
+  console.log(JSON.stringify({ event: "chat", kind, style, provider, model, ms, plan: user.plan }));
   return c.json({ text, provider, model, ms, usage: await usageFor(c.env, user) });
 });
 
@@ -323,6 +337,7 @@ app.post("/v1/chat", requireUser, async (c) => {
 app.post("/v1/transcribe", requireUser, async (c) => {
   const user = c.get("user");
   if (user.suspended_at) return c.json(suspendedReply, 403);
+  if (await overRate(c.env, user.id, "transcribe")) return c.json(rateReply, 429, { "x-sayd-limited": "1" });
   const over = await overLimit(c.env, user);
   if (over) return c.json(limitReply(over), 402);
 
