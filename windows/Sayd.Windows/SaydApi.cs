@@ -78,9 +78,11 @@ internal static class SaydApi
         }
         if ((int)res.StatusCode == 402)
         {
-            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("usage", out var u)) Sayd.Account.SyncUsage(u);
+            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("usage", out var u)) Sayd.Account.SyncUsage(u, withTaste: true);
             throw new ApiError("weekly_limit", "This week's cloud words are used up.");
         }
+        // This week's Pro words are used, by the server's count (it keeps the true one): take it, then fall back.
+        if ((int)res.StatusCode == 403 && code == "taste_used" && json.TryGetProperty("usage", out var tu)) Sayd.Account.SyncUsage(tu, withTaste: true);
         throw new ApiError(code, msg.Length > 0 ? msg : $"Sayd's server didn't answer ({(int)res.StatusCode}). Try again.");
     }
 

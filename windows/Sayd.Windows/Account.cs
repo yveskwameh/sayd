@@ -159,7 +159,7 @@ internal static class Account
                 if (Plan != "free" && st.ProSince == null) { st.ProSince = DateTime.Now; st.Save(); }
                 if (Plan == "free" && st.ProSince != null) { st.ProSince = null; st.Save(); }
             }
-            if (r.TryGetProperty("usage", out var usage)) SyncUsage(usage);
+            if (r.TryGetProperty("usage", out var usage)) SyncUsage(usage, withTaste: true);
             // A gift link that came while signed out opens as soon as someone signs in.
             if (!wasSignedIn && Name != null && Settings.Current.PendingGift != null) OpenPendingGift();
         }
@@ -229,12 +229,23 @@ internal static class Account
     }
 
     /// The server's count is the true one.
-    public static void SyncUsage(JsonElement usage)
+    /// `withTaste`: also take the server's taste count. Only from the account check and refusals, never from a
+    /// successful rewrite, because the app counts that dictation's taste itself once it's pasted.
+    public static void SyncUsage(JsonElement usage, bool withTaste = false)
     {
         RefreshWeek();
         if (usage.ValueKind != JsonValueKind.Object) return;
         bool wasUnder = CloudWords < Pricing.FreeCloudWords;
         if (Int(usage, "words") is int words) CloudWords = words;
+        // The taste of Pro is counted by the server since 11 Nov 2026 and follows the account, so a reinstall or a
+        // second computer doesn't start it again. Only the account check and refusals call this, so a dictation the
+        // app has just counted itself is never counted twice.
+        if (withTaste && usage.TryGetProperty("taste", out var taste) && taste.ValueKind == JsonValueKind.Object
+            && Int(taste, "words") is int tasted && tasted > TasteWords)
+        {
+            Settings.Current.TasteWords = tasted;
+            Settings.Current.Save();
+        }
         Changed?.Invoke();
         // Crossing the line shows the limit sheet once a week.
         if (!IsPro && wasUnder && CloudWords >= Pricing.FreeCloudWords && Settings.Current.LimitSheetWeek != weekKey)
