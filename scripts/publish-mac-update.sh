@@ -145,13 +145,12 @@ else
   echo "Checked live: appcast.xml and update.json both show $VERSION."
 fi
 
-# Keep the bucket small: only the newest versioned dmg stays (Yves, 11 Nov 2026). The appcast only ever offers
-# the newest, and Sayd.dmg is the same file under the website's link.
+# Keep the bucket small: the newest three versioned dmgs stay, so a broken release can be rolled back (Yves, 11 Nov 2026).
 "${S3[@]}" s3 ls "s3://$BUCKET/mac/" | awk '{print $4}' | /usr/bin/python3 -c '
 import re, sys
 names = [l.strip() for l in sys.stdin if re.fullmatch(r"Sayd-[0-9.]+\.dmg", l.strip())]
 names.sort(key=lambda n: [int(x) for x in n[5:-4].split(".")])
-print("\n".join(names[:-1]))' | while read -r old; do
+print("\n".join(names[:-3]))' | while read -r old; do
   [ -n "$old" ] || continue
   "${S3[@]}" s3 rm "s3://$BUCKET/mac/$old"
 done
