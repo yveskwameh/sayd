@@ -376,9 +376,22 @@ final class AIWriter {
     }
 
     /// Catches the model answering your text instead of editing it, or dropping half of it.
+    private static let spokenSymbolWords = [
+        "open quotes?", "close quotes?", "end quotes?", "unquote", "in quotes", "in quotation marks", "quote",
+        "open brackets?", "close brackets?", "in brackets", "open parenthes[ie]s", "close parenthes[ie]s", "in parenthes[ie]s",
+        "forward slash(?:es)?", "back slash(?:es)?", "slash(?:es)?", "colon", "dot", "two", "double", "then",
+    ]
+
     /// Also run by the Writing test (Developer options), so a test shows what the app would really paste.
     static func looksLikeAnEdit(of original: String, result: String, mode: WritingMode, loose: Bool = false) -> Bool {
         guard !result.isEmpty else { return false }
+        // Words that only name a symbol ("quote", "forward slash", "dot", "open bracket") turn into the symbol,
+        // so they don't count as words the result lost (11 Nov 2026: a spoken web address was rejected for being
+        // too short once it was written as a real address).
+        let original = spokenSymbolWords.reduce(original) { text, word in
+            text.replacingOccurrences(of: "\\b\(word)\\b[,.]?\\s*", with: "", options: [.regularExpression, .caseInsensitive])
+        }
+        guard !original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
         let before = Double(original.count)
         let after = Double(result.count)
         if mode == .pidgin {

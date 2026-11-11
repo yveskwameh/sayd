@@ -215,7 +215,9 @@ struct OverlayView: View {
         switch notice {
         case .pasted(let words, _, let copied):
             HugeIcon("hi-check", size: 18).foregroundStyle(Palette.accentText)
-            Text(copied ? "Copied" : "Pasted").font(.geist(13, .semibold)).foregroundStyle(Palette.ink)
+            // When the AI style didn't go through, the label itself says what was pasted (short, so it never cuts off).
+            Text(copied ? "Copied" : (state.rewriteFailed != nil && !Account.shared.limitReached ? "Pasted as Instant" : "Pasted"))
+                .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
             if Account.shared.limitReached {
                 // Free plan, cloud words used up: a small reminder each time you dictate.
                 Button { state.openSettings(.account) } label: {
@@ -230,10 +232,7 @@ struct OverlayView: View {
                 }
                 .buttonStyle(.pointer)
             } else {
-                if let failed = state.rewriteFailed {
-                    // The AI style didn't go through, so this one was pasted as Instant.
-                    Text("\(failed.shortTitle) didn't go through").font(.geist(12, .medium)).foregroundStyle(Palette.warnText).lineLimit(1)
-                } else {
+                if state.rewriteFailed == nil {
                     Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
                 }
             }

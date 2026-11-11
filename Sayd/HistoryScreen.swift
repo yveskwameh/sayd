@@ -402,14 +402,16 @@ struct HistoryScreen: View {
             }
             .transition(.opacity)
         } else {
+            VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("Restyle").font(.geist(12, .semibold)).foregroundStyle(Palette.muted).padding(.trailing, 2)
+                Text("Restyle").font(.geist(12, .semibold)).foregroundStyle(Palette.muted).padding(.trailing, 2).fixedSize()
                 ForEach(WritingMode.allCases.filter { $0 != (entry.mode ?? .instant) }) { mode in
                     Button { restyle(entry, to: mode) } label: {
                         HStack(spacing: 5) {
                             if restyling == mode { Spinner(size: 12, color: Palette.accentText) } else { HugeIcon(mode.icon, size: 13) }
-                            Text(mode.shortTitle).font(.geist(12, .semibold))
+                            Text(mode.shortTitle).font(.geist(12, .semibold)).lineLimit(1)
                         }
+                        .fixedSize()
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
@@ -421,10 +423,14 @@ struct HistoryScreen: View {
                     .tip(isPro ? "Write it again as \(mode.title)" : "Restyling is part of Pro")
                 }
                 if !isPro { ProBadge() }
-                if restyleFailed {
-                    Text("Couldn't restyle this time.").font(.geist(12)).foregroundStyle(Palette.warnText).lineLimit(1)
-                }
                 Spacer(minLength: 0)
+            }
+            // On its own line, so the styles never get squeezed and the whole message can be read.
+            if restyleFailed {
+                Text("That restyle didn't go through. Try it again in a moment.")
+                    .font(.geist(12)).foregroundStyle(Palette.warnText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             }
             .transition(.opacity)
         }

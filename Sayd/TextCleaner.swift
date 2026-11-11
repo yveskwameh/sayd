@@ -121,7 +121,7 @@ enum TextCleaner {
     static func applySpokenSymbols(_ text: String) -> String {
         let ending = "(?:com|org|net|io|xyz|co|app|dev|ai|ng|uk|me|so|tv|info|edu|gov)"
         var result = text
-        result = replace(result, #"\b(https?)\s*(?:,\s*)?(?:colon|:)\s*(?:(?:forward\s+|back\s+)?slash[,.]?\s*){1,2}"#, with: "$1://")
+        result = replace(result, #"\b(https?)\b[\s,]*(?:colon|:)?[\s,]*(?:(?:(?:two|double)\s+)?(?:forward\s+|back\s+)?slash(?:es)?[\s,.]*(?:(?:then|and)\s+)?)+"#, with: "$1://")
         result = replace(result, #"\bwww\s+dot\s+"#, with: "www.")
         for _ in 0..<3 {
             result = replace(result, #"\b([a-z0-9-]+)\s+dot\s+("# + ending + #")\b"#, with: "$1.$2")
