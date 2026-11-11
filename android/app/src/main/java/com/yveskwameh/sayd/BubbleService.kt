@@ -49,7 +49,11 @@ class BubbleService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.packageName?.toString()?.let { if (it != packageName) lastPackage = it }
+        // Keyboards (Gboard, Samsung Keyboard) send events too; remember the app being typed in, not the keyboard.
+        event?.packageName?.toString()?.let {
+            val keyboard = it.contains("inputmethod") || it.contains("honeyboard") || it.contains("keyboard")
+            if (it != packageName && !keyboard) lastPackage = it
+        }
         main.removeCallbacks(check)
         main.postDelayed(check, 120)
     }

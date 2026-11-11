@@ -18,6 +18,7 @@ class Inserter(private val service: AccessibilityService) {
 
     fun insert(raw: String): How {
         val field = focusedField()
+        field?.let { SaydLog.add("insert: field ${describe(it)}") }
         if (field != null && field.isPassword) {
             SaydLog.add("insert: password field, leaving on clipboard")
             copy(raw)
@@ -111,9 +112,24 @@ class Inserter(private val service: AccessibilityService) {
         clip.setPrimaryClip(ClipData.newPlainText("Sayd", text))
     }
 
-    /** The field's own text, not its grey placeholder. */
-    private fun visibleText(field: AccessibilityNodeInfo): String =
-        if (field.isShowingHintText) "" else field.text?.toString() ?: ""
+    /**
+     * The field's own text, not its grey placeholder. Some apps (Samsung Messages, WhatsApp on some phones) report
+     * the placeholder ("Message") as the field's text without saying it's a hint, so text that matches the hint
+     * or the field's description counts as empty.
+     */
+    private fun visibleText(field: AccessibilityNodeInfo): String {
+        if (field.isShowingHintText) return ""
+        val text = field.text?.toString() ?: return ""
+        val hint = field.hintText?.toString()
+        val label = field.contentDescription?.toString()
+        if ((hint != null && text == hint) || (label != null && text == label)) return ""
+        return text
+    }
+
+    private fun describe(field: AccessibilityNodeInfo): String =
+        "text ${field.text?.length ?: 0} chars, hint=${field.hintText != null}, showingHint=${field.isShowingHintText}, " +
+            "matchesHint=${field.text != null && field.text?.toString() == field.hintText?.toString()}, " +
+            "selection ${field.textSelectionStart}-${field.textSelectionEnd}, app ${field.packageName}"
 }
 
 /** The test build's stand-in for the Instant style: tidy ends and spacing so the text sits right next to what's there. */
