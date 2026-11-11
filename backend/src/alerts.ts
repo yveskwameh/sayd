@@ -156,7 +156,7 @@ async function checkBounces(env: Env): Promise<void> {
   const list = await recentEmails(env, 100).catch(() => null);
   if (!list) return;
   const since = now() - 3600;
-  // Sign-in code emails: today's subject, and the older one that ended "is your Sayd code".
+  // Sign-in code emails: "482 913 is your Sayd code", and "Your Sayd sign-in code" (sent on 11 Nov 2026 only).
   const codes = list.emails.filter((e) => e.createdAt >= since && (e.subject === SIGN_IN_SUBJECT || / is your Sayd code$/.test(e.subject)));
   const bounced = codes.filter((e) => e.status === "bounced").length;
   if (bounced < 2 || bounced / codes.length <= 0.05) return;

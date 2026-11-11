@@ -84,7 +84,7 @@ api.get('/founders', need('founders'), async (c) => c.json(await founders(c)))
 api.post('/founders/check', ownerOnly, checkFounders)
 api.get('/infrastructure', need('infrastructure'), async (c) => c.json(await infrastructure(c)))
 api.get('/usage', need('usage'), async (c) => c.json(await usage(c)))
-api.get('/emails', need('emails'), async (c) => c.json(await emails(c)))
+api.get('/emails', ownerOnly, async (c) => c.json(await emails(c)))
 // Pricing: anyone with Money can look; only owners change a price.
 api.get('/pricing', need('money'), async (c) => c.json(await getPricing(c)))
 api.post('/pricing', ownerOnly, changePrice)

@@ -2,7 +2,7 @@ import { createMiddleware } from 'hono/factory'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Context } from 'hono'
 import type { App, Env } from './env'
-import { SECTIONS, type Me, type Section } from '../shared/types'
+import { MEMBER_SECTIONS, SECTIONS, type Me, type Section } from '../shared/types'
 import { checkPassword, hashPassword, needsRehash, randomToken, sha256 } from './passwords'
 import { passkeyState, PASSKEY_OPEN_PATHS } from './passkeys'
 
@@ -61,7 +61,8 @@ type MemberRow = {
 export const parseAccess = (json: string): Section[] => {
   try {
     const list = JSON.parse(json) as unknown
-    return Array.isArray(list) ? SECTIONS.filter((s) => list.includes(s)) : []
+    // A team member's sections never include an owner-only one, even if an older row still lists it.
+    return Array.isArray(list) ? MEMBER_SECTIONS.filter((s) => list.includes(s)) : []
   } catch {
     return []
   }

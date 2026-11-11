@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { Icon } from '../ui/icons'
 import { ago, dayYear, initials } from '../ui/format'
-import { SECTIONS, SECTION_NAMES, type InviteResult, type Member, type Section } from '../../shared/types'
+import { MEMBER_SECTIONS, SECTION_NAMES, type InviteResult, type Member, type Section } from '../../shared/types'
 
 // Owners only. Invite someone with a temporary password, choose what they can see, resend or remove.
 
@@ -43,10 +43,10 @@ const ACTIONS: Record<string, (target: string) => string> = {
 }
 
 function AccessPicker({ value, onChange }: { value: Section[]; onChange: (v: Section[]) => void }) {
-  const toggle = (s: Section) => onChange(value.includes(s) ? value.filter((x) => x !== s) : SECTIONS.filter((x) => x === s || value.includes(x)))
+  const toggle = (s: Section) => onChange(value.includes(s) ? value.filter((x) => x !== s) : MEMBER_SECTIONS.filter((x) => x === s || value.includes(x)))
   return (
     <div className="access-pick" role="group" aria-label="Sections they can see">
-      {SECTIONS.map((s) => (
+      {MEMBER_SECTIONS.map((s) => (
         <button type="button" key={s} className={`chip${value.includes(s) ? ' on' : ''}`} aria-pressed={value.includes(s)} onClick={() => toggle(s)}>
           {SECTION_NAMES[s]}
         </button>

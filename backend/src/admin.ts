@@ -114,8 +114,8 @@ export async function recentEmails(env: Env, limit: number, after?: string) {
     emails: (json.data ?? []).map((e) => ({
       id: String(e.id),
       to: Array.isArray(e.to) ? e.to.join(", ") : String(e.to ?? ""),
-      // Any 6-digit code is masked (security review, 11 Nov 2026): sign-in emails sent before the subject change had
-      // the code in the subject, and the dashboard's Emails screen can be given to team members.
+      // Any 6-digit code is masked (security review, 11 Nov 2026): sign-in emails have the code in the subject, and
+      // nobody reads a live code on the dashboard, owners included. The Emails screen is also owner-only.
       subject: maskCodes(String(e.subject ?? "")),
       createdAt: Math.floor(Date.parse(e.created_at) / 1000),
       status: String(e.last_event ?? "sent"),

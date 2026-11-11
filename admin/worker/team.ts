@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { App } from './env'
-import { SECTIONS, type AuditEntry, type InviteResult, type Member, type Section, type Team } from '../shared/types'
+import { MEMBER_SECTIONS, SECTIONS, type AuditEntry, type InviteResult, type Member, type Section, type Team } from '../shared/types'
 import { owners, parseAccess } from './auth'
 import { hashPassword, randomId, temporaryPassword } from './passwords'
 
@@ -31,7 +31,7 @@ const toMember = (r: Row): Member => ({
   lastSignInAt: r.last_sign_in_at,
 })
 
-const cleanAccess = (list: unknown): Section[] => (Array.isArray(list) ? SECTIONS.filter((s) => list.includes(s)) : [])
+const cleanAccess = (list: unknown): Section[] => (Array.isArray(list) ? MEMBER_SECTIONS.filter((s) => list.includes(s)) : [])
 
 function log(c: Context<App>, action: string, target: string, detail?: unknown) {
   return c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)').bind(

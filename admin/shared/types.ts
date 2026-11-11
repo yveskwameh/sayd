@@ -154,6 +154,9 @@ export type Alerts = {
 // The dashboard's sections. Owners see all of them; a team member sees only the ones they were given.
 export const SECTIONS = ['overview', 'users', 'money', 'usage', 'infrastructure', 'emails', 'founders'] as const
 export type Section = (typeof SECTIONS)[number]
+// Owners only, never given to a team member (11 Nov 2026): Emails lists every sent email, sign-in codes included.
+export const OWNER_ONLY_SECTIONS: readonly Section[] = ['emails']
+export const MEMBER_SECTIONS: readonly Section[] = SECTIONS.filter((s) => !OWNER_ONLY_SECTIONS.includes(s))
 export const SECTION_NAMES: Record<Section, string> = {
   overview: 'Overview',
   users: 'Users',

@@ -149,17 +149,18 @@ function plain(lines: string[]): string {
 
 // MARK: The emails
 
+// Sent 11 Nov 2026 only (the code was briefly kept out of the subject). Still matched by the bounce alert.
 export const SIGN_IN_SUBJECT = "Your Sayd sign-in code";
 
 export function signInEmail(env: Env, code: string, minutes: number): Email {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   const note = "Didn't ask for this? Someone may have typed your email by mistake. You can ignore it, because nobody can sign in without this code.";
   return {
-    // Never the code itself in the subject (security review, 11 Nov 2026): subjects show in inbox lists, lock screens
-    // and the dashboard's Emails screen, which team members can be given. The code is only in the body.
-    subject: SIGN_IN_SUBJECT,
+    // The code is in the subject so it can be read from the phone's notification (Yves, 11 Nov 2026). The dashboard
+    // never shows it: subjects are masked by the backend (admin.ts maskCodes) and the Emails screen is owner-only.
+    subject: `${spaced} is your Sayd code`,
     html: layout(env, {
-      title: SIGN_IN_SUBJECT,
+      title: `${spaced} is your Sayd code`,
       preheader: `Enter it in Sayd to finish signing in. It works for ${minutes} minutes.`,
       fillers: [["um", -8, 6], ["so", 6, 10], ["like", -4, 6]],
       art: blocks(code.split(""), { width: 46, wideGapAfter: [2] }),
