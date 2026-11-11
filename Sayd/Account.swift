@@ -274,6 +274,31 @@ final class Account: ObservableObject {
         apply(reply)
     }
 
+    /// The account was signed in on another computer, which signed this one out (one computer per account,
+    /// Yves 11 Nov 2026). The sign-in screen says so until someone signs in again.
+    @Published private(set) var signedOutElsewhere = UserDefaults.standard.bool(forKey: "account.signedOutElsewhere")
+
+    private func setSignedOutElsewhere(_ value: Bool) {
+        if signedOutElsewhere != value { signedOutElsewhere = value }
+        defaults.set(value, forKey: "account.signedOutElsewhere")
+    }
+
+    /// The server said this sign-in is over. Forget it without asking the server again.
+    func serverSignedOut(otherComputer: Bool) {
+        guard user != nil || SaydAPI.token != nil else { return }
+        SaydAPI.token = nil
+        setSignedOutElsewhere(otherComputer)
+        signOut()
+    }
+
+    /// Checks the account with the server when the last check is older than `seconds`. Called when you dictate, so a
+    /// Sayd that only lives in the menu bar still learns that it was signed out or that the plan changed.
+    func refreshIfStale(after seconds: TimeInterval = 3600) {
+        guard user != nil, Date().timeIntervalSince(lastRefresh) > seconds else { return }
+        lastRefresh = Date()
+        Task { await refresh() }
+    }
+
     func signOut() {
         // Tell the server first (it needs the token), then forget it.
         if SaydAPI.token != nil {
@@ -332,6 +357,7 @@ final class Account: ObservableObject {
 
     private func apply(_ reply: SaydAPI.AccountReply) {
         if let token = reply.token { SaydAPI.token = token }
+        setSignedOutElsewhere(false)
         setNeedsName(reply.needsName ?? false)
         setAdmin(reply.isAdmin ?? false)
         setUser(User(name: reply.user.name, email: reply.user.email, method: Method(rawValue: reply.user.method) ?? .email))

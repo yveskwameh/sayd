@@ -461,7 +461,7 @@ struct SetupView: View {
                     ("hi-download", "\(state.qwen.downloadSize) download, a few seconds a polish"),
                 ])
             }
-            if state.cloud.enabled && !state.cloud.hasKey(state.cloud.provider) {
+            if state.cloud.enabled && !state.cloud.isReady {
                 Text("Cloud isn't connected on this Mac yet, so Sayd writes with Instant for now.")
                     .font(.geist(12))
                     .foregroundStyle(Palette.warnText)

@@ -238,7 +238,14 @@ struct SignInFlow: View {
 
     private var choose: some View {
         VStack(spacing: 0) {
-            title("Make your Sayd account")
+            title(account.signedOutElsewhere ? "Sign in again" : "Make your Sayd account")
+            if account.signedOutElsewhere {
+                Text("Your account was signed in on another computer, so Sayd signed out here. An account works on one computer at a time. Sign in to use this one instead.")
+                    .font(.geist(13))
+                    .foregroundStyle(Palette.warnText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 14)
+            }
             lead(AttributedString("Free forever on this Mac: unlimited private dictation and \(Pricing.freeCloudWordsText) cloud words every week."))
             VStack(spacing: 10) {
                 // Apple and Google side by side (Yves picked option C, 10 Nov 2026), email underneath.

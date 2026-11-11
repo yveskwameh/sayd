@@ -24,13 +24,35 @@ export class AuthError extends Error {
 export async function createSession(env: Env, userId: string): Promise<string> {
   const token = randomToken(32);
   const t = now();
+  const tokenHash = await hmac(env.AUTH_SECRET, "session:" + token);
   await env.DB.prepare(
     "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)"
   )
-    .bind(await hmac(env.AUTH_SECRET, "session:" + token), userId, t, t, t + SESSION_DAYS * 86_400)
+    .bind(tokenHash, userId, t, t, t + SESSION_DAYS * 86_400)
     .run();
+  // One computer per account (Yves, 11 Nov 2026): signing in ends the account's other sign-ins. They are kept,
+  // marked, until that computer next asks, so it can be told why it was signed out. Sayd's admins are left alone,
+  // because they test on several computers.
+  const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>();
+  if (!owner || !isAdminEmail(env, owner.email)) {
+    await env.DB.prepare("UPDATE sessions SET replaced_at = ? WHERE user_id = ? AND token_hash <> ? AND replaced_at IS NULL")
+      .bind(t, userId, tokenHash)
+      .run();
+  }
   return token;
 }
+
+/** True for the accounts listed in ADMIN_EMAILS (wrangler.toml). */
+export function isAdminEmail(env: Env, email: string): boolean {
+  const admins = (env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return admins.includes(email.toLowerCase());
+}
+
+const otherComputerReply = {
+  error: "signed_out",
+  reason: "other_computer",
+  message: "Your Sayd account was signed in on another computer, so this one was signed out. An account works on one computer at a time.",
+};
 
 /** Middleware: needs `Authorization: Bearer <session token>`. Puts the user on the context. */
 export async function requireUser(c: C, next: Next) {
@@ -40,13 +62,18 @@ export async function requireUser(c: C, next: Next) {
 
   const tokenHash = await hmac(c.env.AUTH_SECRET, "session:" + token);
   const row = await c.env.DB.prepare(
-    `SELECT u.*, s.expires_at AS session_expires, s.last_used_at AS session_used, s.app_version AS session_version, s.device AS session_device
+    `SELECT u.*, s.expires_at AS session_expires, s.last_used_at AS session_used, s.app_version AS session_version, s.device AS session_device, s.replaced_at AS session_replaced
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
   )
     .bind(tokenHash)
-    .first<User & { session_expires: number; session_used: number; session_version: string | null; session_device: string | null }>();
+    .first<User & { session_expires: number; session_used: number; session_version: string | null; session_device: string | null; session_replaced: number | null }>();
 
   const t = now();
+  // The account has since been signed in on another computer: this sign-in is over, and the app is told why.
+  if (row?.session_replaced) {
+    await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+    return c.json(otherComputerReply, 401);
+  }
   if (!row || row.session_expires < t) {
     return c.json({ error: "signed_out", message: "Sign in to Sayd again." }, 401);
   }
@@ -70,7 +97,7 @@ export async function requireUser(c: C, next: Next) {
       await write;
     }
   }
-  const { session_expires: _a, session_used: _b, session_version: _c, session_device: _d, ...user } = row;
+  const { session_expires: _a, session_used: _b, session_version: _c, session_device: _d, session_replaced: _e, ...user } = row;
   c.set("user", user as User);
   c.set("tokenHash", tokenHash);
   await next();

@@ -40,6 +40,9 @@ enum PillNotice: Equatable {
     case update
     /// A dictation didn't go through. Its recording is kept, so Try again sends it again (FailedDictation).
     case failed(UUID)
+    /// The talk key was pressed with no account signed in, or before setup is finished: nothing is recorded,
+    /// and Open Sayd shows the window. `signedIn` is true when only setup is left.
+    case signIn(signedIn: Bool)
 }
 
 /// The last few loudness readings from the mic, newest last. Drives the waveforms.
@@ -240,13 +243,16 @@ final class AppState: ObservableObject {
         if handsFree && phase == .listening { return true }
         switch notice {
         case .some(.pasted(_, _, let copied)): return !copied
-        case .some(.nothingHeard), .some(.limitReached), .some(.tasteUsed), .some(.update), .some(.failed): return true
+        case .some(.nothingHeard), .some(.limitReached), .some(.tasteUsed), .some(.update), .some(.failed), .some(.signIn): return true
         default: return false
         }
     }
 
     private func showNotice(_ newNotice: PillNotice, seconds: Double) {
-        guard showPill || newNotice == .nothingHeard else { return }
+        // The sign-in prompt shows even with the pill switched off, or the key would seem to do nothing.
+        var always = newNotice == .nothingHeard
+        if case .signIn = newNotice { always = true }
+        guard showPill || always else { return }
         noticeID += 1
         let id = noticeID
         notice = newNotice
@@ -523,7 +529,9 @@ final class AppState: ObservableObject {
     /// still in front) or copy it (from History, where Sayd's window is in front).
     private var retrying: (item: FailedDictation, paste: Bool)?
     /// How Sayd writes up your words: Instant, Polish, Structure or Pidgin to English.
-    @Published var writingMode: WritingMode = WritingMode(rawValue: UserDefaults.standard.string(forKey: "writingMode") ?? "") ?? .instant {
+    @Published var writingMode: WritingMode = WritingMode(rawValue: UserDefaults.standard.string(forKey: "writingMode") ?? "")
+        // New installs start on Structure (Yves, 11 Nov 2026). Anyone who finished setup before that keeps Instant.
+        ?? (UserDefaults.standard.bool(forKey: "setupDone") ? .instant : .structure) {
         didSet { UserDefaults.standard.set(writingMode.rawValue, forKey: "writingMode") }
     }
     /// Which instant cleanup rules are on.
@@ -604,6 +612,10 @@ final class AppState: ObservableObject {
     // MARK: Start-up
 
     func start() {
+        // Keep the starting style (Structure for new installs), so it doesn't change once setup is done.
+        if UserDefaults.standard.string(forKey: "writingMode") == nil {
+            UserDefaults.standard.set(writingMode.rawValue, forKey: "writingMode")
+        }
         overlay.attach(state: self)
         // An important update finished downloading: the pill says so for a few seconds, with Restart.
         Updates.shared.onImportantReady = { [weak self] in
@@ -791,6 +803,17 @@ final class AppState: ObservableObject {
         guard phase == .idle || isError else { return }
         noticeID += 1
         notice = nil
+        // No account, no dictation (Yves, 11 Nov 2026): the talk key works only once you're signed in and setup is
+        // finished. Until then nothing is recorded, and the pill asks you to open Sayd. Setup's own practice still works.
+        Account.shared.refreshIfStale()
+        rewriteFailed = nil
+        let hasAccount = Account.shared.signedIn
+        let settingUp = !UserDefaults.standard.bool(forKey: "setupDone")
+        if !hasAccount || (settingUp && !practicing) {
+            Telemetry.count("gate", hasAccount ? "setup_unfinished" : "signed_out")
+            showNotice(.signIn(signedIn: hasAccount), seconds: 8)
+            return
+        }
         // Too old to work with Sayd's server: the window shows Update Sayd to keep dictating.
         if Updates.shared.required {
             showNotice(.update, seconds: 6)
@@ -987,6 +1010,7 @@ final class AppState: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             var final = instant
+            self.rewriteFailed = nil
             var usedMode = mode
             var usedEngine: String? = engineLabel
             // Free: decided before writing, so a dictation that ends the taste still counts in full.
@@ -994,13 +1018,34 @@ final class AppState: ObservableObject {
             do {
                 // Your own style settings are part of Pro.
                 let tuning = Account.shared.isPro ? StyleTuning.load(mode) : StyleTuning.standard(for: mode)
-                let rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                let rewritten: String
+                do {
+                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                } catch let failure where !(failure is AIWriter.Failure) && !(failure is CancellationError) {
+                    // The AI service didn't answer (busy, a dropped connection): one more try before giving up.
+                    debugLog("Sayd: AI rewrite failed, trying once more:", failure)
+                    Telemetry.count("fallback", "rewrite_retry")
+                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                }
                 // The model can undo dictionary spellings, so apply them again. Then your sign-off, if you set one.
                 final = tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, self.dictionary)))
                 debugLog("Sayd: AI rewrite done (\(instant.count) → \(final.count) characters)")
             } catch {
                 debugLog("Sayd: AI rewrite skipped, pasting the instant version:", error)
                 Telemetry.count("fallback", "rewrite_failed")
+                // Why, without any of the text: the pill says the style didn't go through, and the counts show the cause.
+                let reason: String
+                switch error {
+                case AIWriter.Failure.timedOut: reason = "timed_out"
+                case AIWriter.Failure.suspicious: reason = "check_rejected"
+                case AIWriter.Failure.tooLong: reason = "too_long"
+                case AIWriter.Failure.unavailable: reason = "no_model"
+                default: reason = "service_error"
+                }
+                Telemetry.count("rewrite_failed", reason)
+                self.rewriteFailed = mode
+                // A long dictation still gets paragraphs, so it never lands as one block.
+                if mode == .structure { final = TextCleaner.paragraphs(instant) }
                 usedMode = .instant
                 usedEngine = nil
             }
@@ -1403,6 +1448,9 @@ final class AppState: ObservableObject {
     /// Progress of the writing test: "12 of 88", nil when it isn't running.
     @Published var writingTestProgress: String?
 
+    /// The AI style that didn't go through for the dictation just pasted (it was pasted as Instant). The pill says so.
+    @Published var rewriteFailed: WritingMode?
+
     /// Runs writing-test.json from a folder you pick through Sayd's cloud writer, once per prompt variant, and saves
     /// writing-results.json beside it, so new prompts can be compared with today's on the same dictations and model.
     /// The test file and the results stay in that folder. File shape:
@@ -1446,6 +1494,7 @@ final class AppState: ObservableObject {
                 }
                 if let kept = earlier.first(where: { $0.id == item.id && $0.mode == item.mode })?.outputs[name], !kept.hasPrefix("ERROR") {
                     outputs[name] = kept
+                    outputs[name + ".check"] = AIWriter.looksLikeAnEdit(of: instant, result: kept, mode: base) ? "pasted" : "rejected, Instant pasted"
                     continue
                 }
                 let words = instant.split(whereSeparator: \.isWhitespace).count
@@ -1454,7 +1503,10 @@ final class AppState: ObservableObject {
                 for attempt in 0..<6 {
                     do {
                         let reply = try await writer.cloud.respond(instructions: prompt.instructions, prompt: full, maxTokens: words * 2 + 400)
-                        outputs[name] = TextCleaner.tidy(TextCleaner.applyDictionary(AIWriter.stripWrapping(reply), dictionary))
+                        let cleaned = AIWriter.stripWrapping(reply)
+                        outputs[name] = TextCleaner.tidy(TextCleaner.applyDictionary(cleaned, dictionary))
+                        // What the app would do with it: paste it, or reject it and paste Instant.
+                        outputs[name + ".check"] = AIWriter.looksLikeAnEdit(of: instant, result: cleaned, mode: base) ? "pasted" : "rejected, Instant pasted"
                         break
                     } catch {
                         outputs[name] = "ERROR: \(error)"

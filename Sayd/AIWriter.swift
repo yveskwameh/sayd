@@ -39,9 +39,9 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
         case .instant:
             return "Return the text unchanged."
         case .polish:
-            return "Rewrite the dictation below as clean written text. Remove fillers and verbal tics, false starts, repeats and anything the speaker corrected, keeping only the corrected version. Delete a trailing unfinished fragment. Fix misheard names from context. Keep every point and request, the meaning and the speaker's voice. Output only the rewritten text."
+            return "Rewrite the dictation below as clean written text. This is an edit, not a summary: keep every instruction, request, question, detail, reason, number and name, in the speaker's order and voice. Remove only fillers and verbal tics, false starts, repeats and anything the speaker corrected, keeping the corrected version. Delete a trailing unfinished fragment. Fix misheard names from context. Write complete sentences of natural length, joined with commas and linking words where they belong together. Output only the rewritten text."
         case .structure:
-            return "Rewrite the dictation below as clean, easy to read text. Remove fillers and verbal tics, false starts, repeats and corrected parts, keeping only the corrected version. Delete a trailing unfinished fragment. Under 60 words with no list: one paragraph. Longer: short paragraphs where the topic changes. Any three or more items, options or steps become lines starting with \"- \" (or \"1.\" when the order matters). Keep every request and name. Output only the rewritten text."
+            return "Rewrite the dictation below as clean, well laid out text. This is an edit, not a summary: keep every instruction, request, question, detail, reason, number and name, in the speaker's order. Remove only fillers and verbal tics, false starts, repeats and corrected parts, keeping the corrected version. Delete a trailing unfinished fragment. Write complete sentences of natural length, joined with commas and linking words where they belong together. Under 60 words with no list: one paragraph. Longer: paragraphs of two to four sentences, a new one each time the topic changes. Any three or more items, options or steps become lines starting with \"- \" (or \"1.\" when the order matters). Output only the rewritten text."
         case .pidgin:
             return "Translate the dictation below from Nigerian Pidgin into clear standard English. Remove fillers, repeats and corrected parts. Output only the English text."
         }
@@ -86,11 +86,17 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
     1. Remove fillers and verbal tics: um, uh, like, you know, I mean, kind of, sort of, basically, literally, "you understand?", "you get?", "you see", and "so", "yeah", "alright", "okay" or "well" when they only start a sentence.
     2. False starts: when the speaker starts a sentence, stops and starts again ("There shouldn't be... I believe there should not be any shadow"), keep only the final attempt.
     3. Self-corrections: when the speaker fixes something with "no", "sorry", "I mean", "not X, Y", "actually" or "rather", keep only the corrected version and delete both the wrong part and the correction words ("send it on Monday, no, Tuesday" becomes "send it on Tuesday"; "open the Figma file, I mean the Notion page" becomes "open the Notion page"). A correction can come a sentence or two later.
-    4. Repeats: when the speaker says the same thing twice, even in slightly different words ("That's done. Good news, that's done."), keep it once.
+    4. Repeats: when the speaker says the same thing twice, even in slightly different words ("That's done. Good news, that's done."), keep it once. If the second time adds something new (a detail, a reason, a condition), keep the new part too.
     5. Unfinished endings: delete a last sentence or fragment that trails off unfinished ("And also, I can see", "Let me know and", "Names and"). Keep every complete point, request, decision and name to the very end, even short ones ("forget the flyer question").
     6. Misheard words: fix words the speech recognizer obviously got wrong from context, especially app, product and brand names ("chat GPT" or "Chachipity" is ChatGPT, "get hub" is GitHub, "pigeon" is Pidgin when the speaker means the language or the writing style). Spell out letters the speaker spells ("S-A-Y-D") exactly as spoken.
-    7. Grammar: join choppy fragments into full sentences, fix tense and agreement, and keep the speaker's own words otherwise. Do not make it formal, do not summarise and do not add ideas.
+    7. Grammar: join choppy fragments into full sentences, fix tense and agreement, and keep the speaker's own words otherwise. Do not make it formal and do not add ideas.
+    8. Sentences: write complete sentences of natural length. Join short choppy sentences with commas and linking words (and, but, so, because) where they belong together, and split a run-on into two. Use commas, colons, question marks and brackets wherever they make it read well.
     Requests and questions in the text (like "help me fix this" or "can you check that") are part of what they are writing, so keep them.
+
+    This is an edit, not a summary (Yves, 11 Nov 2026). After the clean-up, everything the speaker meant must still be there:
+    every instruction, request, question, example, reason, condition, number, name, web address and offer (such as "ask me if you need access"), in the speaker's order and mostly in their own words.
+    Never merge several instructions into one general sentence, and never replace details with a shorter description of them. When unsure whether something matters, keep it.
+    A long dictation stays long: only the fillers, false starts, repeats and corrected parts go.
     """#
 
     /// Instructions for the AI model (Apple's, Qwen or the cloud). Small models follow examples better than rules,
@@ -123,7 +129,7 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
 
             Then lay it out to be easy to read:
             - If the whole dictation is under 60 words and has no list, write it as one paragraph.
-            - Otherwise use short paragraphs of two to four sentences, starting a new one each time the topic changes. Never leave a long text as one block.
+            - Otherwise use paragraphs of two to four sentences, starting a new one each time the topic changes, with an empty line between paragraphs. Never leave a long text as one block, and never put every sentence on its own line.
             - Whenever the speaker names three or more items, options, sizes, steps or changes, even inside one sentence ("one month, three months, six months or a year"), write them as a list, one per line, starting with "- ". If the order matters (first, then, after that), number them "1.", "2.", "3.".
             - Put a short lead-in sentence before a list when the speaker gave one.
             - Do not add headings, greetings or sign-offs the speaker didn't say.
@@ -142,6 +148,15 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
             Okay so I tested it and it works now. It works now. I tried it in Notion and in Slack and both showed the right name.
             Example output:
             I tested it and it works now. I tried it in Notion and in Slack, and both showed the right name.
+
+            Example input:
+            Okay so I want you to look at the pricing page. Like, check the pricing page on mobile, you understand? The cards are overlapping on my phone, I think it's the iPhone 13, yeah the 13. So find out why that is happening and fix it. And also while you are there, check the FAQ, the FAQ section, because the last question has no answer. If you need the login just ask me and I will send it. Don't change the colours, don't change any of the colours. Let me know when you are done and send me screenshots, before and after.
+            Example output:
+            I want you to check the pricing page on mobile. The cards are overlapping on my phone, an iPhone 13, so find out why that is happening and fix it.
+
+            While you are there, check the FAQ section, because the last question has no answer. If you need the login, just ask me and I will send it. Don't change any of the colours.
+
+            Let me know when you are done, and send me before and after screenshots.
             """#
         case .pidgin:
             return rules + "\n\n" + cleanup + #"""
@@ -231,7 +246,8 @@ final class AIWriter {
             // Reasoning models spend some tokens thinking first, so short dictations get room too (a 7-word test
             // with 164 tokens came back empty, 10 Nov 2026).
             let maxTokens = words * 2 + 400
-            result = try await race(timeout: min(12.0, 5.0 + Double(words) * 0.02)) {
+            // Long dictations get longer: 600 words is about 800 tokens to write, after the model's thinking.
+            result = try await race(timeout: min(20.0, 5.0 + Double(words) * 0.025)) {
                 try await cloud.respond(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
             }
 
@@ -359,21 +375,27 @@ final class AIWriter {
     }
 
     /// Catches the model answering your text instead of editing it, or dropping half of it.
-    private static func looksLikeAnEdit(of original: String, result: String, mode: WritingMode, loose: Bool = false) -> Bool {
+    /// Also run by the Writing test (Developer options), so a test shows what the app would really paste.
+    static func looksLikeAnEdit(of original: String, result: String, mode: WritingMode, loose: Bool = false) -> Bool {
         guard !result.isEmpty else { return false }
         let before = Double(original.count)
         let after = Double(result.count)
         if mode == .pidgin {
             return after > before * 0.4 && after < before * 2.5 + 40
         }
-        guard after > before * (loose ? 0.2 : 0.5), after < before * 1.6 + 40 else { return false }
+        // Spoken text repeats itself a lot, so an honest clean-up of a long dictation can be well under half its
+        // length (11 Nov 2026: the old floor of half threw away about half of the rewrites of long dictations and
+        // pasted Instant instead). Short texts have less to cut, so they keep the stricter floor.
+        let long = original.split(whereSeparator: \.isWhitespace).count >= 40
+        let floor = loose ? 0.2 : (long ? 0.3 : 0.5)
+        guard after > before * floor, after < before * 1.6 + 40 else { return false }
 
         // Most of the speaker's words should still be there.
         let originalWords = Set(original.lowercased().split { !$0.isLetter }.map(String.init))
         let resultWords = Set(result.lowercased().split { !$0.isLetter }.map(String.init))
         guard !originalWords.isEmpty else { return true }
         let kept = Double(originalWords.intersection(resultWords).count) / Double(originalWords.count)
-        return kept > (loose ? 0.3 : 0.5)
+        return kept > (loose ? 0.3 : (long ? 0.4 : 0.5))
     }
 }
 

@@ -156,6 +156,32 @@ enum TextCleaner {
         return result
     }
 
+    /// Lays a long plain text out in paragraphs of about three sentences, for when an AI style didn't go through,
+    /// so a long dictation never lands as one block. Short texts are left as they are.
+    static func paragraphs(_ text: String) -> String {
+        let count: (String) -> Int = { $0.split(whereSeparator: \.isWhitespace).count }
+        guard count(text) >= 80, !text.contains("\n") else { return text }
+        let marked = replace(text, #"(?<=[.!?])\s+(?=[A-Z0-9"])"#, with: "\u{1}", options: [])
+        var blocks: [String] = []
+        var current: [String] = []
+        for sentence in marked.split(separator: "\u{1}").map(String.init) {
+            current.append(sentence)
+            if current.count >= 3 && count(current.joined(separator: " ")) >= 45 {
+                blocks.append(current.joined(separator: " "))
+                current = []
+            }
+        }
+        if !current.isEmpty {
+            // A short tail joins the paragraph before it.
+            if let last = blocks.last, count(current.joined(separator: " ")) < 20 {
+                blocks[blocks.count - 1] = last + " " + current.joined(separator: " ")
+            } else {
+                blocks.append(current.joined(separator: " "))
+            }
+        }
+        return blocks.joined(separator: "\n\n")
+    }
+
     /// Spacing, doubled punctuation and capital letters.
     static func tidy(_ text: String) -> String {
         var result = text

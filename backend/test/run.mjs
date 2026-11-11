@@ -834,5 +834,34 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   certs2.close();
 }
 
+// One computer per account (11 Nov 2026): signing in again ends the earlier sign-in, and that computer is told why.
+{
+  const e = `one.computer+${Date.now()}@example.com`;
+  const signIn = async () => {
+    sql(`DELETE FROM email_codes WHERE email = '${e}'`);
+    const st = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    return (await call("POST", "/v1/auth/email/verify", { body: { email: e, code: st.json?.devCode } })).json?.token;
+  };
+  const first = await signIn();
+  check("one computer: the first sign-in works", (await call("GET", "/v1/me", { token: first })).status === 200);
+  const second = await signIn();
+  const old = await call("GET", "/v1/me", { token: first });
+  check("one computer: a new sign-in ends the earlier one, with the reason", old.status === 401 && old.json?.error === "signed_out" && old.json?.reason === "other_computer", JSON.stringify(old.json));
+  check("one computer: the new sign-in works", (await call("GET", "/v1/me", { token: second })).status === 200);
+  check("one computer: the ended sign-in is removed once told", sqlRows(`SELECT COUNT(*) AS n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = '${e}'`)[0]?.n === 1);
+  const again = await call("GET", "/v1/me", { token: first });
+  check("one computer: the ended sign-in stays ended", again.status === 401 && again.json?.reason === undefined, JSON.stringify(again.json));
+  // Admins test on several computers, so theirs are left alone.
+  const a = "kvonsaata@gmail.com";
+  const adminIn = async () => {
+    sql(`DELETE FROM email_codes WHERE email = '${a}'`);
+    const st = await call("POST", "/v1/auth/email/start", { body: { email: a } });
+    return (await call("POST", "/v1/auth/email/verify", { body: { email: a, code: st.json?.devCode } })).json?.token;
+  };
+  const a1 = await adminIn();
+  const a2 = await adminIn();
+  check("one computer: admins keep every sign-in", (await call("GET", "/v1/me", { token: a1 })).status === 200 && (await call("GET", "/v1/me", { token: a2 })).status === 200);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

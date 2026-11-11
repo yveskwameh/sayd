@@ -42,7 +42,7 @@ enum SaydAPI {
     struct Sent: Decodable, Sendable { let sent: Bool }
     struct Link: Decodable, Sendable { let url: String }
     struct OK: Decodable, Sendable { let ok: Bool }
-    private struct ErrorReply: Decodable { let error: String; let message: String?; let usage: Usage? }
+    private struct ErrorReply: Decodable { let error: String; let message: String?; let usage: Usage?; let reason: String? }
 
     enum APIError: LocalizedError {
         case signedOut
@@ -115,7 +115,12 @@ enum SaydAPI {
         let reply = try? JSONDecoder().decode(ErrorReply.self, from: data)
         debugLog("Sayd server:", path, status, reply?.error ?? "")
         switch (status, reply?.error) {
-        case (401, "signed_out"): throw APIError.signedOut
+        case (401, "signed_out"):
+            // The server ended this sign-in (signed out everywhere, the account deleted, or signed in on another
+            // computer: one account works on one computer at a time). Sign out here too, whichever call found out.
+            let elsewhere = reply?.reason == "other_computer"
+            await MainActor.run { Account.shared.serverSignedOut(otherComputer: elsewhere) }
+            throw APIError.signedOut
         case (402, _): throw APIError.weeklyLimit(reply?.usage)
         case (403, "pro_only"): throw APIError.proOnly
         default: throw APIError.server(reply?.message ?? "Sayd's server didn't answer (\(status)). Try again.")

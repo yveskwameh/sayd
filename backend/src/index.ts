@@ -308,7 +308,7 @@ app.post("/v1/chat", requireUser, async (c) => {
 
   const started = Date.now();
   const bg = Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id });
-  const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 2000), bg);
+  const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 4000), bg);
   if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
 
   const ms = Date.now() - started;

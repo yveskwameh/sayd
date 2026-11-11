@@ -157,6 +157,7 @@ struct OverlayView: View {
             case .some(.tasteUsed): return "taste"
             case .some(.update): return "update"
             case .some(.failed(let id)): return "failed-\(id)"
+            case .some(.signIn(let signedIn)): return "signin-\(signedIn)"
             case .none: return "idle"
             }
         case .listening: return state.handsFree ? "handsfree" : "listening"
@@ -229,7 +230,12 @@ struct OverlayView: View {
                 }
                 .buttonStyle(.pointer)
             } else {
-                Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
+                if let failed = state.rewriteFailed {
+                    // The AI style didn't go through, so this one was pasted as Instant.
+                    Text("\(failed.shortTitle) didn't go through").font(.geist(12, .medium)).foregroundStyle(Palette.warnText).lineLimit(1)
+                } else {
+                    Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
+                }
             }
             if !copied {
                 Color.clear.frame(width: 4, height: 1)
@@ -287,6 +293,16 @@ struct OverlayView: View {
             HugeIcon("hi-laptop", size: 18).foregroundStyle(Palette.accentText)
             Text("Private mode until Monday").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             PillAction(label: "Upgrade", icon: "hi-sparkles") { state.openSettings(.account) }
+        case .signIn(let signedIn):
+            HugeIcon("hi-mic", size: 18).foregroundStyle(Palette.accentText)
+            Text(signedIn ? "Finish setup to start dictating"
+                 : Account.shared.signedOutElsewhere ? "Signed in on another computer" : "Sign in to start dictating")
+                .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            PillAction(label: "Open Sayd", icon: "hi-home", primary: true) {
+                state.dismissNotice()
+                state.openMainWindow?()
+                NSApp.activate()
+            }
         case .failed(let id):
             HugeIcon("hi-refresh", size: 18).foregroundStyle(Palette.warnText)
             Text("Didn't go through").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)

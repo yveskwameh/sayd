@@ -61,5 +61,7 @@ export async function cleanUp(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM counted WHERE week <> ?").bind(week),
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    // Sign-ins replaced by another computer more than 30 days ago, whose computer never asked again.
+    env.DB.prepare("DELETE FROM sessions WHERE replaced_at IS NOT NULL AND replaced_at < ?").bind(t - 30 * 86_400),
   ]);
 }
