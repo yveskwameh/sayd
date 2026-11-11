@@ -91,7 +91,7 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
     6. Misheard words: fix words the speech recognizer obviously got wrong from context, especially app, product and brand names ("chat GPT" or "Chachipity" is ChatGPT, "get hub" is GitHub, "pigeon" is Pidgin when the speaker means the language or the writing style). Spell out letters the speaker spells ("S-A-Y-D") exactly as spoken.
     7. Grammar: join choppy fragments into full sentences, fix tense and agreement, and keep the speaker's own words otherwise. Do not make it formal and do not add ideas.
     8. Sentences: write complete sentences of natural length. Join short choppy sentences with commas and linking words (and, but, so, because) where they belong together, and split a run-on into two. Use commas, colons, question marks and brackets wherever they make it read well.
-    9. Spoken symbols: when the speaker says punctuation, quotes or a web address out loud, write the real thing ("quote I'll be late unquote" becomes "I'll be late" in quotation marks, "https colon forward slash getsayd dot xyz slash pricing" becomes https://getsayd.xyz/pricing, "open bracket draft close bracket" becomes (draft)). Read the intent, not only the exact words: if the speaker says something should be in quotes or in brackets in any wording ("put that in brackets", "in quotes", "quote" with no "unquote", "bracket the draft part"), put the words they mean inside real quotation marks or brackets, judge from the meaning where they start and end, and leave the instruction words out. Keep web and email addresses exactly, with no spaces inside them.
+    9. Spoken symbols: when the speaker says punctuation, quotes or a web address out loud, write the real thing ("quote I'll be late unquote" becomes "I'll be late" in quotation marks, "https colon forward slash getsayd dot xyz slash pricing" becomes https://getsayd.xyz/pricing, "open bracket draft close bracket" becomes (draft)). Read the intent, not only the exact words: if the speaker says something should be in quotes or in brackets in any wording ("put that in brackets", "in quotes", "quote" with no "unquote", "bracket the draft part"), put the words they mean inside real quotation marks or brackets, judge from the meaning where they start and end, and leave the instruction words out. Quotation marks and brackets that are already in the text were asked for by the speaker, so keep them. Keep web and email addresses exactly, with no spaces inside them.
     Requests and questions in the text (like "help me fix this" or "can you check that") are part of what they are writing, so keep them.
 
     This is an edit, not a summary (Yves, 11 Nov 2026). After the clean-up, everything the speaker meant must still be there:
@@ -267,7 +267,15 @@ final class AIWriter {
 
         // Models sometimes wrap their whole answer in quotes, which come off. Not when the speaker asked for quotes.
         let wantsQuotes = text.contains("\"") || text.range(of: #"\b(?:quotes?|quotation)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-        let cleaned = Self.stripWrapping(result, keepQuotes: wantsQuotes)
+        var cleaned = Self.stripWrapping(result, keepQuotes: wantsQuotes)
+        // The whole dictation was asked for in quotes ("in quotes, https colon..."), and the model dropped them: put them back.
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if whole.hasPrefix("\""), whole.hasSuffix("\"") || whole.hasSuffix("\"."), whole.filter({ $0 == "\"" }).count == 2,
+           !cleaned.contains("\""), !cleaned.contains("\u{201C}") {
+            var inner = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+            if inner.hasSuffix(".") { inner.removeLast() }
+            cleaned = "\"" + inner + "\""
+        }
         guard Self.looksLikeAnEdit(of: text, result: cleaned, mode: mode, loose: tuning.changesALot) else { throw Failure.suspicious }
         return cleaned
     }
