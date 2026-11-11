@@ -7,22 +7,39 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-class ApiError(val status: Int, message: String) : Exception(message)
+/** `code` is the server's error name ("weekly_limit", "taste_used", "signed_out"...). */
+class ApiError(val status: Int, val code: String, message: String) : Exception(message)
 
 /** Sayd's own server, the same routes the Mac and Windows apps use. Call these off the main thread. */
 object Api {
     private const val BASE = "https://api.getsayd.xyz"
-    private const val VERSION = "android-0.0.1"
+    private const val VERSION = "android-0.0.2"
     private val device = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(60)
 
     fun startEmail(email: String) {
-        postJson("/v1/auth/email/start", JSONObject().put("email", email), null)
+        send("POST", "/v1/auth/email/start", JSONObject().put("email", email), null)
     }
 
-    /** Returns the session token. */
+    /** Signs in and returns the session token; the account reply goes to Account. */
     fun verifyEmail(email: String, code: String): String {
-        val reply = postJson("/v1/auth/email/verify", JSONObject().put("email", email).put("code", code), null)
+        val reply = send("POST", "/v1/auth/email/verify", JSONObject().put("email", email).put("code", code), null)
+        Account.apply(reply)
         return reply.getString("token")
+    }
+
+    /** The plan and this week's words. Returns false when the session ended. */
+    fun refreshAccount(token: String): Boolean = try {
+        Account.apply(send("GET", "/v1/me", null, token))
+        true
+    } catch (e: ApiError) {
+        if (e.code == "signed_out") false else true
+    }
+
+    fun signOut(token: String) {
+        try {
+            send("POST", "/v1/auth/signout", null, token)
+        } catch (_: Exception) {
+        }
     }
 
     /** Whisper through the Worker. `wav` is 16 kHz mono 16-bit. */
@@ -32,27 +49,42 @@ object Api {
         body.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".toByteArray())
         body.write(wav)
         body.write("\r\n--$boundary--\r\n".toByteArray())
-
-        val conn = open("/v1/transcribe", token)
+        val conn = open("POST", "/v1/transcribe", token, 25_000)
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         conn.setRequestProperty("X-Sayd-Dictation", dictationId)
         conn.outputStream.use { it.write(body.toByteArray()) }
-        return read(conn).getString("text")
+        val reply = read(conn)
+        Account.applyUsage(reply.optJSONObject("usage"))
+        return reply.optString("text", "")
     }
 
-    private fun postJson(path: String, json: JSONObject, token: String?): JSONObject {
-        val conn = open(path, token)
+    /** The writing styles through the Worker (kind rewrite counts toward the week's words, and the taste of Pro on Free). */
+    fun chat(token: String, instructions: String, prompt: String, maxTokens: Int, timeoutMs: Int, dictationId: String): String {
+        val body = JSONObject().put("instructions", instructions).put("prompt", prompt).put("maxTokens", maxTokens).put("kind", "rewrite")
+        val conn = open("POST", "/v1/chat", token, timeoutMs)
         conn.setRequestProperty("Content-Type", "application/json")
-        conn.outputStream.use { it.write(json.toString().toByteArray()) }
+        conn.setRequestProperty("X-Sayd-Dictation", dictationId)
+        conn.outputStream.use { it.write(body.toString().toByteArray()) }
+        val reply = read(conn)
+        Account.applyUsage(reply.optJSONObject("usage"))
+        return reply.optString("text", "")
+    }
+
+    private fun send(method: String, path: String, json: JSONObject?, token: String?): JSONObject {
+        val conn = open(method, path, token, 20_000)
+        if (json != null) {
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(json.toString().toByteArray()) }
+        }
         return read(conn)
     }
 
-    private fun open(path: String, token: String?): HttpURLConnection {
+    private fun open(method: String, path: String, token: String?, readTimeoutMs: Int): HttpURLConnection {
         val conn = URL(BASE + path).openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.doOutput = true
+        conn.requestMethod = method
+        conn.doOutput = method != "GET"
         conn.connectTimeout = 10_000
-        conn.readTimeout = 25_000
+        conn.readTimeout = readTimeoutMs
         conn.setRequestProperty("X-Sayd-Version", VERSION)
         conn.setRequestProperty("X-Sayd-Device", device)
         if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
@@ -70,7 +102,9 @@ object Api {
             JSONObject()
         }
         if (status !in 200..299) {
-            throw ApiError(status, json.optString("message", "Sayd's server answered $status."))
+            // Refusals carry this week's usage too (limits and the taste of Pro).
+            json.optJSONObject("usage")?.let { Account.applyUsage(it) }
+            throw ApiError(status, json.optString("error", "server"), json.optString("message", "Sayd's server answered $status."))
         }
         return json
     }

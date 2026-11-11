@@ -1,33 +1,104 @@
 package com.yveskwameh.sayd
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
-/** The sign-in token and a short history, kept on the phone only. */
+/** Everything Sayd keeps, on the phone only: sign-in, settings, History, Dictionary, a failed recording. */
 object Store {
     private const val PREFS = "sayd"
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun token(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
+    // MARK: Sign-in
 
-    fun setToken(context: Context, token: String?, email: String?) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("token", token)
-            .putString("email", email)
-            .apply()
+    fun token(c: Context): String? = prefs(c).getString("token", null)
+    fun email(c: Context): String? = prefs(c).getString("email", null)
+    fun setToken(c: Context, token: String?, email: String?) {
+        prefs(c).edit().putString("token", token).putString("email", email).apply()
     }
 
-    fun email(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("email", null)
+    // MARK: Writing styles
 
-    /** Every dictation is kept here first, so nothing is lost even when typing it in fails. */
-    fun addHistory(context: Context, text: String, how: String) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val old = prefs.getString("history", "") ?: ""
-        val line = "[$how] " + text.replace("\n", " ")
-        val lines = (listOf(line) + old.split("\n").filter { it.isNotBlank() }).take(30)
-        prefs.edit().putString("history", lines.joinToString("\n")).apply()
+    /** The style for every app without its own (Polish by default, like the Mac). */
+    fun mode(c: Context): String = prefs(c).getString("mode", "polish") ?: "polish"
+    fun setMode(c: Context, mode: String) = prefs(c).edit().putString("mode", mode).apply()
+
+    /** Each app's own style, by package name (com.whatsapp -> instant). */
+    fun appStyles(c: Context): Map<String, String> {
+        val json = JSONObject(prefs(c).getString("appStyles", "{}") ?: "{}")
+        return json.keys().asSequence().associateWith { json.getString(it) }
     }
 
-    fun history(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("history", "") ?: ""
+    fun setAppStyle(c: Context, pkg: String, mode: String?) {
+        val json = JSONObject(prefs(c).getString("appStyles", "{}") ?: "{}")
+        if (mode == null) json.remove(pkg) else json.put(pkg, mode)
+        prefs(c).edit().putString("appStyles", json.toString()).apply()
+    }
+
+    fun styleFor(c: Context, pkg: String?): String {
+        val chosen = pkg?.let { appStyles(c)[it] } ?: mode(c)
+        return if (Account.allows(chosen)) chosen else "instant"
+    }
+
+    // MARK: Dictionary
+
+    fun dictionary(c: Context): List<String> =
+        (prefs(c).getString("dictionary", "") ?: "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun setDictionary(c: Context, words: List<String>) =
+        prefs(c).edit().putString("dictionary", words.joinToString("\n")).apply()
+
+    // MARK: History (newest first, up to 200)
+
+    data class Entry(val time: Long, val app: String?, val mode: String, val raw: String, val text: String, val how: String, val engine: String)
+
+    @Synchronized
+    fun add(c: Context, e: Entry) {
+        val old = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
+        val next = JSONArray()
+        next.put(
+            JSONObject().put("time", e.time).put("app", e.app ?: "").put("mode", e.mode).put("raw", e.raw)
+                .put("text", e.text).put("how", e.how).put("engine", e.engine)
+        )
+        for (i in 0 until minOf(old.length(), 199)) next.put(old.get(i))
+        prefs(c).edit().putString("history2", next.toString()).apply()
+    }
+
+    fun history(c: Context): List<Entry> {
+        val arr = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Entry(o.optLong("time"), o.optString("app").ifEmpty { null }, o.optString("mode"), o.optString("raw"),
+                o.optString("text"), o.optString("how"), o.optString("engine"))
+        }
+    }
+
+    // MARK: A dictation that didn't go through (kept on the phone for 24 hours, never on the server)
+
+    data class Failed(val app: String?, val mode: String, val reason: String, val time: Long)
+
+    private fun failedFile(c: Context) = File(c.filesDir, "failed.wav")
+
+    fun saveFailed(c: Context, wav: ByteArray, f: Failed) {
+        failedFile(c).writeBytes(wav)
+        prefs(c).edit().putString("failed", JSONObject().put("app", f.app ?: "").put("mode", f.mode)
+            .put("reason", f.reason).put("time", f.time).toString()).apply()
+    }
+
+    fun failed(c: Context): Pair<Failed, ByteArray>? {
+        val raw = prefs(c).getString("failed", null) ?: return null
+        val o = JSONObject(raw)
+        val f = Failed(o.optString("app").ifEmpty { null }, o.optString("mode"), o.optString("reason"), o.optLong("time"))
+        val file = failedFile(c)
+        if (!file.exists() || System.currentTimeMillis() - f.time > 24 * 3600_000L) {
+            clearFailed(c); return null
+        }
+        return f to file.readBytes()
+    }
+
+    fun clearFailed(c: Context) {
+        failedFile(c).delete()
+        prefs(c).edit().remove("failed").apply()
+    }
 }

@@ -154,15 +154,11 @@ class Inserter(private val service: AccessibilityService) {
             "selection ${field.textSelectionStart}-${field.textSelectionEnd}, app ${field.packageName}"
 }
 
-/** The test build's stand-in for the Instant style: tidy ends and spacing so the text sits right next to what's there. */
+/** Fits finished text next to what's already in the field: a space between them when needed. Lists and paragraphs stay. */
 object Instant {
-    fun fit(raw: String, before: String): String {
-        var t = raw.trim().replace(Regex("\\s+"), " ")
+    fun fit(text: String, before: String): String {
+        val t = text.trim()
         if (t.isEmpty()) return t
-        val prev = before.trimEnd()
-        val startsSentence = prev.isEmpty() || prev.last() in ".!?\n"
-        if (startsSentence) t = t.replaceFirstChar { it.uppercaseChar() }
-        if (t.last().isLetterOrDigit()) t += "."
         val needsSpace = before.isNotEmpty() && !before.last().isWhitespace()
         return if (needsSpace) " $t" else t
     }

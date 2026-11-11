@@ -46,6 +46,7 @@ class BubbleService : AccessibilityService() {
         SaydLog.init(this)
         windows = getSystemService(WindowManager::class.java)
         SaydLog.add("bubble: service connected (Android ${android.os.Build.VERSION.SDK_INT})")
+        Store.token(this)?.let { t -> worker.execute { if (!Api.refreshAccount(t)) Store.setToken(this, null, null) } }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -210,6 +211,7 @@ class BubbleService : AccessibilityService() {
                 return@postDelayed
             }
             recorder = r
+            lowerOtherSounds(true)
             state = State.RECORDING
             paint(State.RECORDING)
             pulse()
@@ -233,6 +235,7 @@ class BubbleService : AccessibilityService() {
         paint(State.WORKING)
         val seconds = r.seconds()
         val wav = r.stop()
+        lowerOtherSounds(false)
         stopService(Intent(this, MicService::class.java))
         SaydLog.add("tap: stop, %.1f s recorded".format(seconds))
         if (seconds < 0.4f) {
@@ -247,29 +250,57 @@ class BubbleService : AccessibilityService() {
             return
         }
         val token = Store.token(this) ?: return reset()
-        val started = System.currentTimeMillis()
+        val app = lastPackage
         worker.execute {
             try {
-                val text = Api.transcribe(token, wav, UUID.randomUUID().toString())
-                SaydLog.add("server: text back in ${System.currentTimeMillis() - started} ms (${text.length} chars)")
-                if (text.isBlank()) {
-                    main.post { toast("Sayd didn't hear any words."); reset() }
-                    return@execute
-                }
-                val how = Inserter(this).insert(text)
-                Store.addHistory(this, text.trim(), how.label)
-                SaydLog.add("done: ${how.label}")
+                val result = Dictation.run(this, token, wav, app)
+                val how = Inserter(this).insert(result.text)
+                Store.add(this, Store.Entry(System.currentTimeMillis(), app, result.mode, result.raw, result.text, how.label, result.engine))
+                SaydLog.add("done: ${Writer.shortTitle(result.mode)}, ${how.label}")
                 main.post {
-                    if (how == Inserter.How.CLIPBOARD) toast("Copied. Long-press the field and tap Paste.")
+                    when {
+                        how == Inserter.How.CLIPBOARD -> toast("Copied. Long-press the field and tap Paste.")
+                        result.note != null -> toast(result.note)
+                    }
                     reset()
                 }
+            } catch (e: Dictation.NothingHeard) {
+                main.post { toast(e.message ?: ""); reset() }
             } catch (e: ApiError) {
-                SaydLog.add("server: ${e.status} ${e.message}")
-                main.post { toast(e.message ?: "Sayd's server didn't answer."); reset() }
+                SaydLog.add("server: ${e.status} ${e.code}")
+                if (e.code == "signed_out") Store.setToken(this, null, null)
+                val retryable = e.status >= 500 || e.status == 429
+                if (retryable) Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "Sayd's server was busy", System.currentTimeMillis()))
+                main.post { toast(if (retryable) "Didn't go through. Open Sayd to try again." else e.message ?: "Sayd's server didn't answer."); reset() }
             } catch (e: Exception) {
+                // Keep the recording on the phone so it can be tried again without saying it again.
                 SaydLog.add("server: failed ${e.javaClass.simpleName}: ${e.message}")
-                main.post { toast("Couldn't reach Sayd. Check your connection."); reset() }
+                Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "No internet", System.currentTimeMillis()))
+                main.post { toast("Didn't go through. Open Sayd to try again."); reset() }
             }
+        }
+    }
+
+    // MARK: Lowering other sounds while you talk (like "Lower other sounds" on the Mac)
+
+    private var focus: android.media.AudioFocusRequest? = null
+
+    private fun lowerOtherSounds(on: Boolean) {
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        if (on) {
+            val attrs = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attrs)
+                .build()
+            val granted = audio.requestAudioFocus(req)
+            focus = req
+            SaydLog.add("sound: other sounds lowered (${if (granted == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) "granted" else "refused"})")
+        } else {
+            focus?.let { audio.abandonAudioFocusRequest(it) }
+            focus = null
         }
     }
 

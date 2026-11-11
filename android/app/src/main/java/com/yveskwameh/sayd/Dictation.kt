@@ -1,0 +1,51 @@
+package com.yveskwameh.sayd
+
+import android.content.Context
+import java.util.UUID
+
+/**
+ * One dictation, from recording to finished text, the same order as the Mac and Windows:
+ * Whisper through Sayd's server, Instant cleanup, then the app's writing style through the server.
+ * If the style fails or Free's Pro words are used up, the Instant version is used, so nothing is lost.
+ */
+object Dictation {
+
+    class Result(val raw: String, val text: String, val mode: String, val engine: String, val note: String?)
+
+    class NothingHeard : Exception("Sayd didn't hear any words.")
+
+    /** Call off the main thread. Throws ApiError (signed out, weekly limit) or IOException (no internet). */
+    fun run(c: Context, token: String, wav: ByteArray, pkg: String?): Result {
+        val id = UUID.randomUUID().toString()
+        if (Account.limitReached) throw ApiError(402, "weekly_limit", "This week's cloud words are used up. They come back on Monday.")
+
+        val started = System.currentTimeMillis()
+        val raw = Api.transcribe(token, wav, id).trim()
+        SaydLog.add("server: words back in ${System.currentTimeMillis() - started} ms (${raw.length} chars)")
+        var text = TextCleaner.clean(raw)
+        if (text.isBlank()) throw NothingHeard()
+
+        var mode = Store.styleFor(c, pkg)
+        var engine = "Instant"
+        var note: String? = null
+        if (Writer.usesAI(mode)) {
+            val t = System.currentTimeMillis()
+            try {
+                text = TextCleaner.tidy(Writer.rewrite(token, text, mode, Store.dictionary(c), id))
+                engine = "Sayd cloud"
+                SaydLog.add("style: ${Writer.shortTitle(mode)} in ${System.currentTimeMillis() - t} ms")
+            } catch (e: ApiError) {
+                SaydLog.add("style: ${e.code}, used Instant")
+                note = if (e.code == "taste_used") "Pro words used until Monday, so Sayd used Instant." else "The ${Writer.shortTitle(mode)} style didn't go through, so Sayd used Instant."
+                if (mode == "structure") text = TextCleaner.paragraphs(text)
+                mode = "instant"
+            } catch (e: Exception) {
+                SaydLog.add("style: failed ${e.javaClass.simpleName}, used Instant")
+                note = "The ${Writer.shortTitle(mode)} style didn't go through, so Sayd used Instant."
+                if (mode == "structure") text = TextCleaner.paragraphs(text)
+                mode = "instant"
+            }
+        }
+        return Result(raw, text, mode, engine, note)
+    }
+}

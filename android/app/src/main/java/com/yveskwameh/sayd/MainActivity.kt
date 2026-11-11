@@ -2,6 +2,8 @@ package com.yveskwameh.sayd
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,18 +23,27 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Test build screen: sign in, allow the mic, read the disclosure and turn on the bubble, battery,
- * then the History and the log that show which way each dictation went in. Plain views on purpose;
- * the real Sayd design comes after the bubble works.
+ * Test build screen: sign in, the mic, the disclosure and the bubble, battery, plan, writing styles,
+ * each app's style, Dictionary, a dictation to try again, History and the log. Plain views on purpose;
+ * the real Sayd design comes after the design round.
  */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var account: TextView
+    private lateinit var plan: TextView
     private lateinit var email: EditText
     private lateinit var code: EditText
+    private lateinit var styles: LinearLayout
+    private lateinit var appStyles: LinearLayout
+    private lateinit var dictionary: EditText
+    private lateinit var failed: LinearLayout
     private lateinit var history: TextView
     private lateinit var log: TextView
 
@@ -58,7 +69,13 @@ class MainActivity : Activity() {
         code = field("6-digit code", InputType.TYPE_CLASS_NUMBER)
         col.addView(code)
         col.addView(button("Sign in") { verify() })
-        col.addView(button("Sign out") { Store.setToken(this, null, null); refresh() })
+        col.addView(button("Sign out") {
+            val t = Store.token(this)
+            Store.setToken(this, null, null)
+            Account.forget()
+            if (t != null) Thread { Api.signOut(t) }.start()
+            refresh()
+        })
 
         col.addView(heading("2. Microphone"))
         col.addView(button("Allow microphone") {
@@ -85,6 +102,37 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         })
 
+        col.addView(heading("Plan"))
+        plan = text("")
+        col.addView(plan)
+
+        col.addView(heading("Writing style"))
+        col.addView(text("Used in every app that doesn't have its own style."))
+        styles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(styles)
+
+        col.addView(heading("Each app's style"))
+        col.addView(text("Apps you've dictated in. Tap one to change its style."))
+        appStyles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(appStyles)
+
+        col.addView(heading("Dictionary"))
+        col.addView(text("Names and words Sayd should spell your way, one per line."))
+        dictionary = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            setText(Store.dictionary(this@MainActivity).joinToString("\n"))
+        }
+        col.addView(dictionary)
+        col.addView(button("Save Dictionary") {
+            Store.setDictionary(this, dictionary.text.toString().split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+        })
+
+        failed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(failed)
+
         col.addView(heading("History"))
         history = mono()
         col.addView(history)
@@ -101,6 +149,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        Store.token(this)?.let { t ->
+            Thread {
+                val ok = Api.refreshAccount(t)
+                runOnUiThread {
+                    if (!ok) Store.setToken(this, null, null)
+                    refresh()
+                }
+            }.start()
+        }
     }
 
     private fun refresh() {
@@ -116,9 +173,77 @@ class MainActivity : Activity() {
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}",
         ).joinToString("\n")
         account.text = Store.email(this)?.let { "Signed in as $it" } ?: "Not signed in"
-        history.text = Store.history(this).ifBlank { "Nothing yet. Tap into a text field in another app and tap the bubble." }
+
+        plan.text = if (!signedIn) "Sign in to see your plan." else if (Account.isPro) {
+            "${Account.planTitle}: unlimited words, every style."
+        } else {
+            val taste = Account.tasteLeft ?: Account.WEEKLY_PRO_TASTE
+            "Free: ${"%,d".format(Account.cloudLeft)} of ${"%,d".format(Account.FREE_CLOUD_WORDS)} cloud words left this week.\n" +
+                "${"%,d".format(taste)} of ${"%,d".format(Account.WEEKLY_PRO_TASTE)} Pro words left this week, then Instant until Monday."
+        }
+
+        styles.removeAllViews()
+        val current = Store.mode(this)
+        for (m in Writer.modes) {
+            val pro = m == "polish" || m == "structure"
+            val label = (if (m == current) "● " else "○ ") + Writer.title(m) + (if (pro && !Account.isPro) "  (Pro)" else "")
+            styles.addView(button(label) { Store.setMode(this, m); refresh() })
+        }
+        styles.addView(text(Writer.summary(current)))
+
+        appStyles.removeAllViews()
+        val own = Store.appStyles(this)
+        val apps = (Store.history(this).mapNotNull { it.app } + own.keys).distinct().take(12)
+        if (apps.isEmpty()) appStyles.addView(text("None yet."))
+        for (pkg in apps) {
+            val style = own[pkg]?.let { Writer.shortTitle(it) } ?: "Same as above"
+            appStyles.addView(button("${appName(pkg)}: $style") {
+                // Same as above, then each style in turn.
+                val order = listOf<String?>(null) + Writer.modes
+                val next = order[(order.indexOf(own[pkg]) + 1) % order.size]
+                Store.setAppStyle(this, pkg, next)
+                refresh()
+            })
+        }
+
+        failed.removeAllViews()
+        Store.failed(this)?.let { (f, wav) ->
+            failed.addView(heading("Didn't go through"))
+            failed.addView(text("${f.reason}, ${time(f.time)}${f.app?.let { " in ${appName(it)}" } ?: ""}. Kept on this phone for 24 hours."))
+            failed.addView(button("Try again (copies the text)") { retry(f, wav) })
+            failed.addView(button("Delete") { Store.clearFailed(this); refresh() })
+        }
+
+        history.text = Store.history(this).take(30).joinToString("\n\n") { e ->
+            "${time(e.time)}  ${e.app?.let { appName(it) } ?: "?"}  ${Writer.shortTitle(e.mode)}, ${e.how}\n${e.text}"
+        }.ifBlank { "Nothing yet. Tap into a text field in another app and tap the bubble." }
         log.text = SaydLog.read().ifBlank { "Empty" }
     }
+
+    private fun retry(f: Store.Failed, wav: ByteArray) {
+        val token = Store.token(this) ?: return
+        Toast.makeText(this, "Trying again...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val message = try {
+                val r = Dictation.run(this, token, wav, f.app)
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sayd", r.text))
+                Store.add(this, Store.Entry(System.currentTimeMillis(), f.app, r.mode, r.raw, r.text, "copied after trying again", r.engine))
+                Store.clearFailed(this)
+                "Copied. Paste it where you need it."
+            } catch (e: Exception) {
+                "It still didn't go through. Try again in a moment."
+            }
+            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); refresh() }
+        }.start()
+    }
+
+    private fun appName(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) {
+        pkg
+    }
+
+    private fun time(ms: Long) = SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(ms))
 
     private fun bubbleOn(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
