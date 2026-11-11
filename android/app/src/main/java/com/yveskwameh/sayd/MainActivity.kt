@@ -148,6 +148,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        DevAccess.reEnableBubble(this)
         refresh()
         Store.token(this)?.let { t ->
             Thread {

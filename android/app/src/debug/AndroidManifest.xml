@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug builds only. Android Studio's Run force-stops the app before launching it, and Android switches off an
+  accessibility service whenever its app is force-stopped. With this permission (granted once per phone with
+  adb, see DevAccess.kt), the debug app turns its own bubble back on when it opens. Never in release builds.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+</manifest>
