@@ -217,8 +217,9 @@ final class AIWriter {
         }
     }
 
+    /// `learned`: a few lines on how this person writes in this app (StyleLearner, Pro), or "".
     func rewrite(_ text: String, mode: WritingMode, vocabulary: [DictionaryEntry] = [],
-                 tuning: StyleTuning? = nil) async throws -> String {
+                 tuning: StyleTuning? = nil, learned: String = "") async throws -> String {
         guard mode.usesAI else { return text }
         guard let engine else { throw Failure.unavailable }
 
@@ -230,7 +231,7 @@ final class AIWriter {
         let rich = mode == .pidgin && Account.shared.richPidgin
         let reminder = rich ? WritingMode.richPidginReminder : mode.taskReminder
         let instructions = self.instructions(for: mode)
-        let prompt = reminder + tuning.promptNote(for: mode) + Self.vocabularyHint(vocabulary) + "\n\n<text>\n\(text)\n</text>"
+        let prompt = reminder + tuning.promptNote(for: mode) + learned + Self.vocabularyHint(vocabulary) + "\n\n<text>\n\(text)\n</text>"
         let result: String
 
         switch engine {

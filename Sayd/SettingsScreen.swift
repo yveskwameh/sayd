@@ -6,6 +6,7 @@ import LocalAuthentication
 
 /// Settings: seven sections down the left, the chosen one on the right.
 struct SettingsScreen: View {
+    @State private var learnStyle = StyleLearner.isOn
     @ObservedObject var state: AppState
     @State private var pane: Pane = .general
     @Namespace private var paneSlider
@@ -456,6 +457,10 @@ struct SettingsScreen: View {
                 .buttonStyle(.pointer)
             }
 
+            SettingsGroup(title: "Learns how you write") {
+                learnStyleRow
+            }
+
             if !Account.shared.isPro {
                 HStack(spacing: 8) {
                     ProBadge()
@@ -482,6 +487,43 @@ struct SettingsScreen: View {
             }
         }
         return ids
+    }
+
+    /// Sayd learns from your History on this Mac how you write in each app (Pro). Shows what it has learned so far.
+    @ViewBuilder
+    private var learnStyleRow: some View {
+        if Account.shared.isPro {
+            SettingRow(icon: "hi-sparkles", title: "Learn how I write",
+                       sub: StyleLearner.isOn
+                           ? StyleLearner.shared.summary(appName: { AppNames.name(for: $0) })
+                           : "Off. Polish and Structure write the same way in every app.",
+                       divider: StyleLearner.isOn) {
+                SaydSwitch(isOn: Binding(
+                    get: { learnStyle },
+                    set: { on in
+                        learnStyle = on
+                        StyleLearner.isOn = on
+                        if on { StyleLearner.shared.learn(from: state.history, force: true) }
+                    }))
+            }
+            if learnStyle {
+                SettingRow(title: "Forget what Sayd learned", sub: "Starts again from your next dictations. Your History stays.", divider: false) {
+                    Button("Forget") {
+                        StyleLearner.shared.reset()
+                        StyleLearner.shared.learn(from: state.history, force: true)
+                        state.flash("Sayd will learn again from your History")
+                    }
+                    .buttonStyle(SoftButton())
+                }
+            }
+        } else {
+            SettingRow(icon: "hi-sparkles", title: "Learn how I write",
+                       sub: "Sayd learns from your dictations on this Mac how you write in each app, like short messages in Slack or greetings in email. Part of Pro.",
+                       divider: false) {
+                Button { state.openSettings(.account) } label: { ProBadge() }
+                    .buttonStyle(.pointer)
+            }
+        }
     }
 
     private func appRow(_ bundleID: String) -> some View {

@@ -272,6 +272,7 @@ final class AppState: ObservableObject {
 
     /// Undo the paste in the app you're in.
     func undoPaste() {
+        StyleLearner.shared.undone()
         dismissNotice()
         Paster.undo()
     }
@@ -279,6 +280,7 @@ final class AppState: ObservableObject {
     /// Swap the pasted text for exactly what you said.
     func pasteOriginal() {
         guard case .some(.pasted(_, let raw, _)) = notice else { return }
+        StyleLearner.shared.undone()
         dismissNotice()
         Paster.undo()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -627,7 +629,10 @@ final class AppState: ObservableObject {
         pruneFailed()
         CelebrationCheck.seed(stats)
         // New words from your dictations, once Sayd has settled in.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.learnWords(force: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            self?.learnWords(force: true)
+            if let self { StyleLearner.shared.learn(from: self.history) }
+        }
         warmUpAudio()
         #if DEBUG
         LagWatch.start(self)
@@ -991,6 +996,8 @@ final class AppState: ObservableObject {
         }
 
         let mode = style(for: targetApp?.bundleID)
+        // How this person writes in this app, learned on this Mac (Pro). Taken now, before the app in front changes.
+        let learnedNote = StyleLearner.shared.note(for: targetApp?.bundleID, mode: mode)
         if mode.usesAI && !writer.isAvailable {
             debugLog("Sayd: \(mode.title) needs an AI model. Download Qwen in Settings. Pasting the Instant version.")
         } else {
@@ -1020,12 +1027,12 @@ final class AppState: ObservableObject {
                 let tuning = Account.shared.isPro ? StyleTuning.load(mode) : StyleTuning.standard(for: mode)
                 let rewritten: String
                 do {
-                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning, learned: learnedNote)
                 } catch let failure where !(failure is AIWriter.Failure) && !(failure is CancellationError) {
                     // The AI service didn't answer (busy, a dropped connection): one more try before giving up.
                     debugLog("Sayd: AI rewrite failed, trying once more:", failure)
                     Telemetry.count("fallback", "rewrite_retry")
-                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning)
+                    rewritten = try await self.writer.rewrite(instant, mode: mode, vocabulary: self.dictionary, tuning: tuning, learned: learnedNote)
                 }
                 // The model can undo dictionary spellings, so apply them again. Then your sign-off, if you set one.
                 final = tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, self.dictionary)))
@@ -1092,6 +1099,11 @@ final class AppState: ObservableObject {
         }
         lastPaste = (targetAppName, Date())
         addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+        // What you do with an AI style's result teaches Sayd how you write (StyleLearner, Pro). Counts only.
+        if !practicing {
+            StyleLearner.shared.pasted(bundleID: targetApp?.bundleID, mode: mode)
+            StyleLearner.shared.learn(from: history)
+        }
         // Anonymous usage data (Telemetry.swift): which engine, how long, which style. Never the words.
         if !practicing {
             let words = Stats.words(text)
@@ -1539,7 +1551,8 @@ final class AppState: ObservableObject {
         guard mode.usesAI else { return instant }
         guard writer.isAvailable else { throw AIWriter.Failure.unavailable }
         let tuning = StyleTuning.load(mode)
-        let rewritten = try await writer.rewrite(instant, mode: mode, vocabulary: dictionary, tuning: tuning)
+        let rewritten = try await writer.rewrite(instant, mode: mode, vocabulary: dictionary, tuning: tuning,
+                                                learned: StyleLearner.shared.note(for: entry.bundleID, mode: mode))
         return tuning.finish(TextCleaner.tidy(TextCleaner.applyDictionary(rewritten, dictionary)))
     }
 
