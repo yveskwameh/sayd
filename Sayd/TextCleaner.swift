@@ -131,7 +131,15 @@ enum TextCleaner {
             result = replace(result, #"((?:://|www\.)\S*|\b[a-z0-9.-]+\."# + ending + #"(?:/\S*)?)\s+(?:forward\s+)?slash\s+([a-z0-9_-]+)"#, with: "$1/$2")
         }
         result = replace(result, #"\b(?:open quotes?|quote)\b[,.:]?\s+(.+?)[,.]?\s+\b(?:close quotes?|end quotes?|unquote)\b"#, with: "\"$1\"")
-        result = replace(result, #"\s*\bopen (?:bracket|parenthesis)\b[,.]?\s+(.+?)[,.]?\s+\bclose (?:bracket|parenthesis)\b"#, with: " ($1)")
+        result = replace(result, #"\s*\bopen (?:brackets?|parenthes[ie]s)\b[,.]?\s+(.+?)[,.]?\s+\bclose (?:brackets?|parenthes[ie]s)\b"#, with: " ($1)")
+        // No closing word (Yves, 11 Nov 2026): the meaning is still clear. Quotes run to the end of the sentence
+        // ("he said quote I'll be late." is he said "I'll be late".), brackets to the end of the clause
+        // ("the plan, in brackets draft, is ready" is the plan (draft), is ready). A bare "quote" counts only
+        // after a word like said or wrote, so "I want to quote the price" and "the tax bracket" stay as they are.
+        // Looser wordings are left to the AI styles, which read the intent.
+        result = replace(result, #"\b(said|says|say|wrote|writes|write|called|titled|named|replied|asked|reads|typed?)\b[,:]?\s+(?:open quotes?|quote|in quotes|in quotation marks)\b[,:]?\s+([^.!?\n]+)"#, with: "$1 \"$2\"")
+        result = replace(result, #"(?<![\w\"])(?:open quotes?|in quotes|in quotation marks)\b[,:]?\s+([^.!?\n]+)"#, with: "\"$1\"")
+        result = replace(result, #"\s*,?\s*\b(?:open brackets?|open parenthes[ie]s|in brackets|in parenthes[ie]s)\b[,:]?\s+([^.,!?\n]+)"#, with: " ($1)")
         return result
     }
 
