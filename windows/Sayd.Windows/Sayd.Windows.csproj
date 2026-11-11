@@ -39,16 +39,16 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.*" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.*" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
-    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.*" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
     <!-- Updates: Setup.exe, background downloads of only what changed, install on restart. Keep in step with vpk in the workflow. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Sentry" Version="6.12.1" />
     <!-- Private mode: Whisper on this PC (whisper.cpp). The runtime package carries the native library for x64 and ARM64. -->
-    <PackageReference Include="Whisper.net" Version="1.*" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.*" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <!-- Private writing: Qwen on this PC through llama.cpp, processor only (PrivateWriter.cs). 0.27 added Qwen3.5 and
          Windows on Arm; the backend version must match LLamaSharp's. -->
     <PackageReference Include="LLamaSharp" Version="0.30.0" />

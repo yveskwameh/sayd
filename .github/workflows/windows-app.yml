@@ -47,6 +47,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # only to delete this repository's older test files (the "Remove the older" steps)
 
 jobs:
   build:
@@ -219,20 +220,22 @@ jobs:
           $setup = Get-ChildItem releases -Filter "*Setup.exe" | Select-Object -First 1
           aws s3 cp $setup.FullName "s3://$env:BUCKET/windows/Sayd-Setup-${{ matrix.arch }}.exe" --endpoint-url $env:R2 --cache-control "no-cache"
 
-      - name: Remove old releases (stays well inside R2's free 10 GB)
+      - name: Remove old releases (only the newest stays in R2)
         if: env.PUBLISH == 'true'
         shell: pwsh
         run: |
-          # Keeps the newest 3 full packages and the newest 10 partial (delta) updates for this channel; deletes the rest.
+          # Keeps only the newest full package and the newest partial (delta) update for this channel (Yves, 11 Nov 2026);
+          # deletes the rest. Copies two or more versions behind download the full package instead, which Velopack does
+          # by itself when a partial update isn't there. The next build still finds the newest full package to compare with.
           $keys = (aws s3api list-objects-v2 --bucket $env:BUCKET --prefix "windows/" --endpoint-url $env:R2 --query "Contents[].Key" --output json | ConvertFrom-Json)
           function ver($k) { if ($k -match '-(\d+\.\d+\.\d+)-') { [version]$Matches[1] } else { [version]"0.0.0" } }
           $mine = $keys | Where-Object { $_ -like "*-$env:CHANNEL-*" -or $_ -match "-$($env:CHANNEL -replace '^win-','')-" }
           $full = $mine | Where-Object { $_ -like "*-full.nupkg" } | Sort-Object { ver $_ } -Descending
           $delta = $mine | Where-Object { $_ -like "*-delta.nupkg" } | Sort-Object { ver $_ } -Descending
-          $old = @($full | Select-Object -Skip 3) + @($delta | Select-Object -Skip 10)
+          $old = @($full | Select-Object -Skip 1) + @($delta | Select-Object -Skip 1)
           foreach ($k in $old) { if ($k) { Write-Host "Removing $k"; aws s3 rm "s3://$env:BUCKET/$k" --endpoint-url $env:R2 } }
           $global:LASTEXITCODE = 0
-          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 3).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 10).Count) delta packages."
+          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 1).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 1).Count) delta packages."
 
       - name: Publish update.json (important and minimum versions)
         if: env.PUBLISH == 'true' && matrix.arch == 'x64'
@@ -298,6 +301,18 @@ jobs:
           New-Item -ItemType Directory -Force upload | Out-Null
           Get-ChildItem releases -Filter "*Setup.exe" | Copy-Item -Destination "upload/Sayd-Setup-${{ matrix.arch }}.exe"
 
+      # Only the newest copy stays in GitHub's storage (free 500 MB): older ones with the same name are deleted first.
+      - name: Remove the older Sayd-Setup-${{ matrix.arch }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = "Sayd-Setup-${{ matrix.arch }}"
+          $ids = gh api "repos/${{ github.repository }}/actions/artifacts?name=$name&per_page=100" --paginate --jq '.artifacts[].id'
+          foreach ($id in $ids) { if ($id) { gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"; Write-Host "Removed an older $name ($id)" } }
+          $global:LASTEXITCODE = 0
+
       # Kept 2 days only, and a full Actions storage quota never fails the build (11 Nov 2026: 30-day copies of every
       # build filled the free 500 MB). Released installers live on download.getsayd.xyz, not here.
       - uses: actions/upload-artifact@v4
@@ -328,6 +343,19 @@ jobs:
           $files | Format-Table FullName, Length
           New-Item -ItemType Directory -Force store-upload | Out-Null
           $files | Where-Object Extension -eq ".msixupload" | Copy-Item -Destination "store-upload/Sayd-Store-${{ matrix.arch }}-$env:VERSION.msixupload"
+
+      # Only the newest copy stays in GitHub's storage (free 500 MB): older ones with the same name are deleted first.
+      - name: Remove the older Sayd-Store-${{ matrix.arch }}
+        if: env.STORE == 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = "Sayd-Store-${{ matrix.arch }}"
+          $ids = gh api "repos/${{ github.repository }}/actions/artifacts?name=$name&per_page=100" --paginate --jq '.artifacts[].id'
+          foreach ($id in $ids) { if ($id) { gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"; Write-Host "Removed an older $name ($id)" } }
+          $global:LASTEXITCODE = 0
 
       - uses: actions/upload-artifact@v4
         if: env.STORE == 'true'
