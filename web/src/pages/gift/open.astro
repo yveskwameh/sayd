@@ -65,11 +65,13 @@ import GiftCard from '../../sections/gift/GiftCard.astro';
   const root = document.querySelector<HTMLElement>('[data-open]')!;
   const show = (state: string) => root.querySelectorAll<HTMLElement>('[data-state]').forEach((e) => (e.hidden = e.dataset.state !== state));
   const set = (sel: string, text: string) => root.querySelectorAll<HTMLElement>(sel).forEach((e) => (e.textContent = text));
-  const code = (new URLSearchParams(location.search).get('c') ?? '').trim();
+  // The code comes after # (never sent to any server, so it stays out of request logs); older emails used ?c=.
+  const code = (new URLSearchParams(location.hash.slice(1)).get('c') ?? new URLSearchParams(location.search).get('c') ?? '').trim();
   (async () => {
     if (!code) return show('missing');
     try {
-      const res = await fetch(`${API}/v1/gift/open/${encodeURIComponent(code)}`);
+      // POST, so the code travels in the body and stays out of the server's request logs (security plan item 9).
+      const res = await fetch(`${API}/v1/gift/open`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
       if (res.status === 404) return show('missing');
       const g = await res.json();
       if (g.state === 'opened') return show('opened');
