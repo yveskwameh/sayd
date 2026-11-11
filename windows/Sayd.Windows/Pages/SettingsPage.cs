@@ -359,6 +359,8 @@ internal sealed class SettingsPage : UserControl
         appRows.Add(add);
         col.Children.Add(Group(this, "Per app", appRows.ToArray()));
 
+        col.Children.Add(Group(this, "Learns how you write", LearnStyleRows()));
+
         if (!Account.IsPro)
         {
             var note = Ui.Row(8, new ProBadge(), Ui.Text("Your own style settings below (tone, length, lists, sign-off) apply with Pro.", 12, "regular", Br("Muted")));
@@ -367,6 +369,42 @@ internal sealed class SettingsPage : UserControl
         }
         col.Children.Add(StyleEditor());
         return col;
+    }
+
+    /// Sayd learns from your History on this PC how you write in each app (Pro). Shows what it has learned so far.
+    private UIElement[] LearnStyleRows()
+    {
+        var s = Settings.Current;
+        if (!Account.IsPro)
+        {
+            var badge = Ui.Plain(new ProBadge(), () => App.Shared.OpenPage("Settings", "account"));
+            return new UIElement[] { Row(this, "hi-sparkles", "Learn how I write",
+                "Sayd learns from your dictations on this PC how you write in each app, like short messages in Slack or greetings in email. Part of Pro.", badge, divider: false) };
+        }
+        var learn = new SaydSwitch { IsOn = s.LearnStyle, VerticalAlignment = VerticalAlignment.Center };
+        learn.Toggled += on =>
+        {
+            s.LearnStyle = on; Save();
+            if (on) StyleLearner.Learn(force: true);
+            ShowPane(false);
+        };
+        string sub = s.LearnStyle
+            ? StyleLearner.Summary(p => Store.History.FirstOrDefault(h => h.Program == p)?.AppName ?? FrontApp.NameFor(p, null))
+            : "Off. Polish and Structure write the same way in every app.";
+        var rows = new List<UIElement> { Row(this, "hi-sparkles", "Learn how I write", sub, learn, divider: s.LearnStyle) };
+        if (s.LearnStyle)
+        {
+            var forget = new Button { Style = Ui.Style("SoftButton"), Content = "Forget" };
+            forget.Click += (_, _) =>
+            {
+                StyleLearner.Reset();
+                StyleLearner.Learn(force: true);
+                App.Shared.Flash("Sayd will learn again from your History");
+                ShowPane(false);
+            };
+            rows.Add(Row(this, null, "Forget what Sayd learned", "Starts again from your next dictations. Your History stays.", forget, divider: false));
+        }
+        return rows.ToArray();
     }
 
     private FrameworkElement ProNote(string mode)

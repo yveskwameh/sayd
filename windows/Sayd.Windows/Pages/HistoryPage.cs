@@ -407,7 +407,7 @@ internal sealed class HistoryPage : UserControl
             {
                 bool cloud = Settings.Current.CloudEnabled && Account.CanUseCloud;
                 if (!cloud && !PrivateWriter.IsReady) throw new InvalidOperationException("No writing model");
-                text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, mode, onDevice: !cloud)));
+                text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, mode, onDevice: !cloud, program: entry.Program)));
             }
             restyled = (entry.Id, mode, text);
         }

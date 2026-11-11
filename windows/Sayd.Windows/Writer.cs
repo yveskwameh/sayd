@@ -182,14 +182,15 @@ internal static class Writer
 
     /// Rewrites the text in the chosen style through Sayd's server (/v1/chat, kind rewrite), with the Mac's timeout,
     /// or with Qwen on this PC (PrivateWriter) when onDevice is true: Private mode, or Free with the week's cloud words used up.
-    public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null, bool onDevice = false)
+    /// `program`: the app it's for (like "slack.exe"), so the note on how this person writes there can go along (StyleLearner, Pro).
+    public static async Task<string> Rewrite(string text, string mode, StyleTuning? tuning = null, bool onDevice = false, string? program = null)
     {
         // Your own style settings are part of Pro.
         tuning ??= Account.IsPro ? StyleTuning.Load(mode) : StyleTuning.Standard(mode);
         if (!UsesAI(mode)) return text;
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words > 1200) throw new InvalidOperationException("Too long to polish");
-        string prompt = (Rich(mode) ? RichPidginReminder : TaskReminder(mode)) + tuning.PromptNote(mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
+        string prompt = (Rich(mode) ? RichPidginReminder : TaskReminder(mode)) + tuning.PromptNote(mode) + StyleLearner.Note(program, mode) + VocabularyHint(Store.Dictionary) + "\n\n<text>\n" + text + "\n</text>";
         string result;
         if (onDevice)
         {

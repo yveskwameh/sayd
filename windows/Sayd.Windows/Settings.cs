@@ -78,6 +78,8 @@ internal sealed class Settings
     public string ShareSize { get; set; } = "portrait";
     /// The Dictionary fills itself (Pro): Sayd adds names and words you use often (the switch on the Dictionary page).
     public bool LearnWords { get; set; } = true;
+    /// Learn how I write (Pro): StyleLearner reads History on this PC. On unless switched off in Writing styles.
+    public bool LearnStyle { get; set; } = true;
     /// Free's weekly taste of Pro: words written with Pro styles this week, and which week ("2026-46").
     public int TasteWords { get; set; }
     public string TasteWeek { get; set; } = "";

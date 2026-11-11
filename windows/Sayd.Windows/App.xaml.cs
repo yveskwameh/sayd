@@ -81,7 +81,7 @@ public partial class App : Application
         if (talkKey != null) talkKey.Shortcut = vk => queue.TryEnqueue(() => ShortcutPressed(vk));
         recorder.Level += level => queue.TryEnqueue(() => PushLevel(level));
         // New words from your dictations, once Sayd has settled in (the Dictionary fills itself, Pro).
-        _ = System.Threading.Tasks.Task.Delay(20_000).ContinueWith(_ => queue.TryEnqueue(() => WordLearner.Learn(force: true)));
+        _ = System.Threading.Tasks.Task.Delay(20_000).ContinueWith(_ => queue.TryEnqueue(() => { WordLearner.Learn(force: true); StyleLearner.Learn(force: true); }));
         try { pill = new PillWindow(); } catch (Exception e) { Log(e); }
         Account.LimitCrossed += () => queue.TryEnqueue(() => { LimitSheetPending = true; LimitSheet?.Invoke(); });
         Account.Upgraded += founder => queue.TryEnqueue(() => Celebrate(new() { Celebration.Pro(founder, Account.FounderSeat) }));
@@ -709,7 +709,7 @@ public partial class App : Application
                 Changed?.Invoke();
                 try
                 {
-                    text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style, onDevice: !cloudWriter)));
+                    text = TextCleaner.Tidy(Store.ApplyDictionary(await Writer.Rewrite(text, style, onDevice: !cloudWriter, program: TargetApp?.Program)));
                     engine = cloudWriter ? "Sayd cloud" : "This PC";
                 }
                 catch (Exception e)
@@ -740,6 +740,9 @@ public partial class App : Application
                     Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
                 });
             queue.TryEnqueue(() => WordLearner.Learn());
+            // What you do with an AI style's result teaches Sayd how you write (StyleLearner, Pro). Counts only.
+            StyleLearner.Pasted(TargetApp?.Program, style);
+            queue.TryEnqueue(() => StyleLearner.Learn());
             SetPhase(Phase.Idle);
             SetStatus($"{(copy ? "Copied" : "Pasted")} in {watch.Elapsed.TotalSeconds:0.0} s");
             ShowNotice(copy ? Notice.Copied : Notice.Pasted, "", 4, Stats.Words(text));
@@ -810,6 +813,7 @@ public partial class App : Application
     public void UndoPaste()
     {
         if (CurrentNotice != Notice.Pasted) return;
+        StyleLearner.Undone();
         Paster.Undo();
         HidePill();
     }
@@ -818,6 +822,7 @@ public partial class App : Application
     public async void PasteOriginal()
     {
         if (CurrentNotice != Notice.Pasted || lastRaw.Length == 0) return;
+        StyleLearner.Undone();
         HidePill();
         Paster.Undo();
         await Task.Delay(60);
