@@ -35,7 +35,9 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
-        // Test builds: any crash is written to the shared project folder (Z:\windows\last-crash.txt), so it can be read from the Mac.
+        // Crashes are written to %LOCALAPPDATA%\Sayd\last-crash.txt. Debug builds also write to the shared project folder
+        // (Z:\windows\last-crash.txt), so it can be read from the Mac; release builds never write anywhere else, because on a
+        // real PC Z: can be someone's network drive (security plan item 9, 11 Nov 2026).
         // A mistake in drawing something is written down and Sayd keeps running, instead of closing on you mid-dictation.
         // Real crashes also go to Sayd as anonymous crash reports while that switch is on (CrashReports.cs).
         UnhandledException += (_, e) => { Log(e.Exception); CrashReports.Capture(e.Exception); e.Handled = true; };
@@ -47,7 +49,11 @@ public partial class App : Application
     public static void Log(Exception? e)
     {
         var text = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e}\n\n";
-        foreach (var dir in new[] { @"Z:\windows", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd") })
+        var dirs = new List<string> { System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd") };
+#if DEBUG
+        dirs.Add(@"Z:\windows");
+#endif
+        foreach (var dir in dirs)
         {
             try { System.IO.Directory.CreateDirectory(dir); System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "last-crash.txt"), text); } catch { }
         }

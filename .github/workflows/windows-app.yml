@@ -88,6 +88,19 @@ jobs:
             --self-contained true -p:Version=$env:VERSION `
             -o out/Sayd-${{ matrix.arch }}
 
+      # Which exact package versions this build used (security plan item 18): the project asks for "2.*" and "1.*" for a
+      # few packages, so these are written to the run's summary to pin them to exact versions.
+      - name: Package versions used
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $assets = Get-Content windows/Sayd.Windows/obj/project.assets.json -Raw | ConvertFrom-Json
+          $names = 'Microsoft.WindowsAppSDK', 'Microsoft.Windows.SDK.BuildTools', 'H.NotifyIcon.WinUI', 'Whisper.net', 'Whisper.net.Runtime'
+          $lines = $assets.libraries.PSObject.Properties.Name | Where-Object { $names -contains ($_ -split '/')[0] } | Sort-Object
+          "### Package versions (${{ matrix.arch }})" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          $lines | ForEach-Object { "- $_" } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          $lines | ForEach-Object { Write-Host $_ }
+
       - name: Check the app has its screens
         shell: pwsh
         run: |
