@@ -228,7 +228,19 @@ enum TextCleaner {
         result = replace(result, #"[ \t]{2,}"#, with: " ")
         result = replace(result, #"[ \t]*\n[ \t]*"#, with: "\n")
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
-        return capitalizeSentences(result)
+        return fixWebAddresses(capitalizeSentences(result))
+    }
+
+    /// Web addresses keep their real form (Yves, 11 Nov 2026): the "https://" and the site name are lower case even
+    /// at the start of a sentence, and a dictation that is only an address gets no full stop stuck on the end.
+    static func fixWebAddresses(_ text: String) -> String {
+        guard text.range(of: "://") != nil, let regex = try? NSRegularExpression(pattern: #"\bhttps?://[^\s/"”)]+"#, options: [.caseInsensitive]) else { return text }
+        var result = text
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: result[range].lowercased())
+        }
+        return replace(result, #"^(["“]?https?://\S+?["”]?)\.$"#, with: "$1")
     }
 
     /// Capital letter at the start, after a newline, and after . ! ? followed by a space.
