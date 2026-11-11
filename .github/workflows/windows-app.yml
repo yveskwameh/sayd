@@ -94,9 +94,10 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $assets = Get-Content windows/Sayd.Windows/obj/project.assets.json -Raw | ConvertFrom-Json
+          # Directory.Build.props puts obj under %LOCALAPPDATA%\SaydBuild, not next to the project.
+          $assets = Get-Content "$env:LOCALAPPDATA\SaydBuild\obj\Sayd.Windows\project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
           $names = 'Microsoft.WindowsAppSDK', 'Microsoft.Windows.SDK.BuildTools', 'H.NotifyIcon.WinUI', 'Whisper.net', 'Whisper.net.Runtime'
-          $lines = $assets.libraries.PSObject.Properties.Name | Where-Object { $names -contains ($_ -split '/')[0] } | Sort-Object
+          $lines = $assets.libraries.Keys | Where-Object { $names -contains ($_ -split '/')[0] } | Sort-Object
           "### Package versions (${{ matrix.arch }})" | Out-File -Append $env:GITHUB_STEP_SUMMARY
           $lines | ForEach-Object { "- $_" } | Out-File -Append $env:GITHUB_STEP_SUMMARY
           $lines | ForEach-Object { Write-Host $_ }
