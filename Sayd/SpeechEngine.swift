@@ -272,6 +272,21 @@ enum SpeechCompare {
                                     disagreement: Double(editDistance(a, w)) / Double(max(a.count, w.count)), pidgin: pidgin))
         if samples.count > 3000 { samples.removeFirst(samples.count - 3000) }
         Store.saveInBackground(samples, to: "speech-compare.json")
+        // Kept up to date in the folder it was last saved to (the project's Backups folder), so Claude can read
+        // the latest numbers there without another Save.
+        if let path = UserDefaults.standard.string(forKey: "speechCompareFolder") {
+            _ = export(to: URL(fileURLWithPath: path, isDirectory: true))
+        }
+    }
+
+    /// Why nothing is being recorded right now, or nil when it is. Shown under the Speech comparison row.
+    static func blocker(state speechChoice: SpeechChoice) -> String? {
+        if !Account.developerOptionsOn { return "Not recording: developer options are off." }
+        if !isOn { return "Not recording: switched off." }
+        if speechChoice != .whisper { return "Not recording: speech is set to Apple only, so Whisper doesn't run. Pick Whisper in AI and privacy." }
+        if !WhisperCloud.isReady { return "Not recording: Whisper isn't connected (sign in again)." }
+        if Account.shared.limitReached { return "Not recording: this week's cloud words are used up, so Whisper doesn't run." }
+        return nil
     }
 
     static func clear() {
@@ -325,6 +340,7 @@ enum SpeechCompare {
         do {
             try encoder.encode(samples).write(to: folder.appendingPathComponent("speech-compare.json"))
             try report().write(to: folder.appendingPathComponent("speech-compare.txt"), atomically: true, encoding: .utf8)
+            UserDefaults.standard.set(folder.path, forKey: "speechCompareFolder")
             return true
         } catch {
             return false

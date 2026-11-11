@@ -847,7 +847,10 @@ struct SettingsScreen: View {
                     .disabled(state.writingTestProgress != nil)
                 }
                 SettingRow(icon: "hi-mic", title: "Speech comparison",
-                           sub: "\(SpeechCompare.samples.count) dictations recorded. Apple's confidence against how much Whisper disagreed, numbers only. Save it to the project's Backups folder for Claude to read.") {
+                           sub: (SpeechCompare.blocker(state: state.speechChoice) ?? "\(SpeechCompare.samples.count) dictations recorded.")
+                               + " Apple's confidence against how much Whisper disagreed, numbers only."
+                               + (UserDefaults.standard.string(forKey: "speechCompareFolder") != nil
+                                  ? " Kept up to date in the folder you saved it to." : " Save it once to the project's Backups folder; it then stays up to date there.")) {
                     HStack(spacing: 8) {
                         Button("Clear") { SpeechCompare.clear(); state.flash("Speech comparison cleared") }
                             .buttonStyle(SoftButton())
