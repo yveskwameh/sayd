@@ -230,8 +230,8 @@ struct HistoryScreen: View {
 
     private func row(_ entry: HistoryEntry) -> some View {
         let on = entry.id == selected?.id
-        return Button { selectedID = entry.id; showRaw = false } label: {
-            HStack(spacing: 12) {
+        // Like Home's Recent rows: click the row to open it, and the copy button copies (Yves, 11 Nov 2026).
+        return HStack(spacing: 12) {
                 AppIconView(bundleID: entry.bundleID, name: entry.appName, size: 28)
                 Text(entry.cleaned.replacingOccurrences(of: "\n", with: " "))
                     .font(.geist(13))
@@ -244,14 +244,19 @@ struct HistoryScreen: View {
                     .font(.geist(12))
                     .foregroundStyle(Palette.muted)
                     .frame(width: 64, alignment: .trailing)
+                CopyIconButton(action: { state.copy(entry.cleaned) })
             }
             .padding(10)
             .hoverRow()
             .background(RoundedRectangle(cornerRadius: 12).fill(on ? Palette.surface : .clear))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Palette.accent : .clear))
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.pointer)
+            .onTapGesture { selectedID = entry.id; showRaw = false }
+            .linkPointer()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(entry.cleaned)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { selectedID = entry.id; showRaw = false }
     }
 
     private var empty: some View {

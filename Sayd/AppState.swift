@@ -479,7 +479,8 @@ final class AppState: ObservableObject {
             "", "you", "thank you", "thank you very much", "thank you so much", "thanks", "thanks for watching",
             "thank you for watching", "thanks for watching and see you next time", "bye", "bye bye", "okay", "ok",
             "please subscribe", "subscribe", "like and subscribe", "see you next time", "see you in the next video",
-            "the end", "music", "applause", "silence", "so", "um", "uh", "hmm",
+            "the end", "music", "applause", "silence", "so", "um", "uh", "hmm", "sigh", "sighs", "laughs", "laughter",
+            "cough", "coughs", "breathing", "inaudible", "blank audio", "no speech", "music playing",
         ]
         return phrases.contains(plain)
     }
@@ -881,9 +882,11 @@ final class AppState: ObservableObject {
                 if let whisperTask {
                     do {
                         var heard = try await whisperTask.value
-                        // Nothing was said: Apple's engine heard no words, and Whisper made up one of the phrases it
-                        // writes for silence ("Thank you.", "Thanks for watching!"). Paste nothing.
-                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, Self.isSilencePhrase(heard) {
+                        // Nothing was said: Apple's engine heard no words, and Whisper made up something for the silence
+                        // ("Thank you.", "Sigh.", "Thanks for watching!"). Apple hears any real word, even a short one,
+                        // so when it heard nothing, a reply of three words or fewer, or a known silence phrase, is dropped.
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           Self.isSilencePhrase(heard) || Stats.words(heard) <= 3 {
                             debugLog("Sayd: Whisper heard \"\(heard)\" in silence, ignoring it")
                             heard = ""
                         }
