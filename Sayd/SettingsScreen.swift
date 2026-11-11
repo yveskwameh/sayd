@@ -846,6 +846,24 @@ struct SettingsScreen: View {
                     .buttonStyle(SecondaryButton())
                     .disabled(state.writingTestProgress != nil)
                 }
+                SettingRow(icon: "hi-mic", title: "Speech comparison",
+                           sub: "\(SpeechCompare.samples.count) dictations recorded. Apple's confidence against how much Whisper disagreed, numbers only. Save it to the project's Backups folder for Claude to read.") {
+                    HStack(spacing: 8) {
+                        Button("Clear") { SpeechCompare.clear(); state.flash("Speech comparison cleared") }
+                            .buttonStyle(SoftButton())
+                        Button("Save") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = true
+                            panel.canChooseFiles = false
+                            panel.prompt = "Save here"
+                            panel.message = "Pick the folder for speech-compare.json and speech-compare.txt"
+                            if panel.runModal() == .OK, let folder = panel.url {
+                                state.flash(SpeechCompare.export(to: folder) ? "Saved speech-compare.json and .txt" : "Couldn't save the speech comparison")
+                            }
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+                }
                 SettingRow(icon: "hi-mic", title: "Make the next dictation fail", sub: state.failNextDictation ? "On. Dictate once to see Try again in the pill and in History" : "Tests Try again without switching the internet off") {
                     Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }
                         .buttonStyle(SecondaryButton())

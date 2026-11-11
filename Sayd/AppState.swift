@@ -908,8 +908,14 @@ final class AppState: ObservableObject {
                     }
                 }
                 if let whisperTask {
+                    let appleHeard = text
+                    let appleConfidence = self.speech.lastConfidence
                     do {
                         var heard = try await whisperTask.value
+                        // Developer options: Apple's engine against Whisper, numbers only (SpeechCompare).
+                        SpeechCompare.record(apple: appleHeard, whisper: heard, confidence: appleConfidence,
+                                             seconds: self.recordingStartedAt.map { Date().timeIntervalSince($0) } ?? 0,
+                                             pidgin: self.style(for: self.targetApp?.bundleID) == .pidgin)
                         // Nothing was said: Apple's engine heard no words, and Whisper made up something for the silence
                         // ("Thank you.", "Sigh.", "Thanks for watching!"). Apple hears any real word, even a short one,
                         // so when it heard nothing, a reply of three words or fewer, or a known silence phrase, is dropped.
