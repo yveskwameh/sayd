@@ -235,6 +235,13 @@ class BubbleService : AccessibilityService() {
             reset()
             return
         }
+        // Whisper invents words for silence ("Thank you.", "I'm not sure what it is."), so silent recordings never go to the server.
+        if (!r.heardSound) {
+            SaydLog.add("tap: nothing heard, not sent")
+            toast("Sayd didn't hear anything. Check the microphone.")
+            reset()
+            return
+        }
         val token = Store.token(this) ?: return reset()
         val started = System.currentTimeMillis()
         worker.execute {

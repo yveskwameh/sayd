@@ -17,6 +17,10 @@ class Recorder {
     @Volatile private var running = false
     @Volatile var level = 0f
         private set
+    /** True once anything louder than a quiet room was heard. All zeros means Android or the emulator muted the mic. */
+    @Volatile var heardSound = false
+        private set
+    @Volatile private var peakSeen = 0
 
     /** Returns false if Android refused the microphone (for example, no while-in-use access). */
     @SuppressLint("MissingPermission")
@@ -56,11 +60,15 @@ class Recorder {
                     peak = maxOf(peak, kotlin.math.abs(buf[i].toInt()))
                 }
                 level = peak / 32768f
-                if (peak > 1500) loudSeen = true
+                peakSeen = maxOf(peakSeen, peak)
+                if (peak > 1500) {
+                    loudSeen = true
+                    heardSound = true
+                }
                 synchronized(pcm) { pcm.write(bytes.array(), 0, n * 2) }
             }
             // Android silences the mic for apps it doesn't consider in use: all zeros means we were muted.
-            SaydLog.add(if (loudSeen) "mic: heard sound" else "mic: only silence (muted by Android, or nothing said)")
+            SaydLog.add((if (loudSeen) "mic: heard sound" else "mic: only silence (muted, or nothing said)") + ", loudest $peakSeen of 32767")
         }.also { it.start() }
         return true
     }
