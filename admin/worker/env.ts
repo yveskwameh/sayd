@@ -23,12 +23,16 @@ export type Env = {
     proCodes?(): Promise<{ codes: ProCodeRow[] }>
     createProCode?(input: NewProCode, by: string): Promise<{ code: ProCodeRow } | { error: string }>
     endProCode?(id: string): Promise<{ ok: true } | { error: string }>
+    dashboardSignIn?(s: { email: string; name: string; via: string; browser: string; country: string }): Promise<boolean>
   }
   ADMIN_EMAILS: string // the owners: full access, sign in with an email code
   BACKEND_URL: string
   SITE_URL: string
   DEV_SAMPLE_SERVICES?: string // "1" in .dev.vars only: fixed service results for screenshots
   DEV_NO_SIGNIN?: string // "1" in .dev.vars only: skips signing in on localhost
+  PASSKEY_ORIGINS?: string // .dev.vars only: local addresses passkeys may be used from, comma-separated
+  ADMIN_PEPPER?: string // secret: mixed into team member password hashes (security plan item 5)
+  RL_ADMIN?: RateLimit // Cloudflare rate limiter: sign-in requests per address (wrangler.jsonc ratelimits)
 }
 
 export type Vars = { me: Me & { id?: string } }

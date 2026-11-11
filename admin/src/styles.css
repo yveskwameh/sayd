@@ -476,3 +476,21 @@ tr.who-row td { background: var(--soft); padding-top: 12px; padding-bottom: 12px
 .mk-date input { color-scheme: light }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .mk-date input { color-scheme: dark } }
 :root[data-theme='dark'] .mk-date input { color-scheme: dark }
+
+/* Passkeys and backup codes (security plan item 25) */
+.backup { margin-bottom: 16px }
+.backup-codes { list-style: none; margin: 0; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 600; letter-spacing: .04em; text-align: center }
+.backup-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap }
+.backup-actions .btn { flex: 1; justify-content: center }
+.check { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; font-size: 14px; color: var(--ink); cursor: pointer }
+.check input { width: 18px; height: 18px; accent-color: var(--ink); flex: none }
+.pk-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.pk-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px }
+.pk-list li > div { display: flex; flex-direction: column; gap: 2px }
+.pk-list li .sub { font-size: 12px }
+.pk-backup { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line) }
+.pk-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+@media (max-width: 380px) { .backup-codes { grid-template-columns: 1fr } }
+.acct-col { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+@media (max-width: 440px) { .signin-card .backup-codes { grid-template-columns: 1fr } }
+.pk-confirm .sub { flex-basis: 100% }

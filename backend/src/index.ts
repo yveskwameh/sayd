@@ -592,6 +592,21 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
     if (what === "digest") return sendDigestIfDue(this.env, true);
     return raise(this.env, "test", { title: "Test alert from Sayd", lines: ["Alerts reach you here. Real ones say what happened and link to the right screen."], tag: "Test" }, { every: 0, dedupe: String(Date.now()) });
   }
+  /** Someone finished signing in to the admin dashboard (passkey or backup code): tell the owner by email and push. */
+  async dashboardSignIn(s: { email: string; name: string; via: string; browser: string; country: string }): Promise<boolean> {
+    const who = s.name ? `${s.name} (${s.email})` : s.email;
+    return raise(
+      this.env,
+      "signin",
+      {
+        title: `Dashboard sign-in: ${s.name || s.email}`,
+        lines: [`${who} signed in to the admin dashboard with a ${s.via}, from ${s.browser}, country ${s.country}.`, "If this wasn't you or your team, change the password or remove the person from Team, and check Account, Passkeys."],
+        url: "https://admin.getsayd.xyz/team",
+        tag: "Sign-in",
+      },
+      { every: 0, dedupe: String(Date.now()) }
+    );
+  }
   /** The dashboard's health check found the backend down or back up (push is sent by the dashboard itself). */
   async healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean> {
     return raise(this.env, "health", { title: down ? "Sayd's server isn't answering" : "Sayd's server is back", lines: [detail], url: "https://admin.getsayd.xyz/infrastructure", tag: down ? "Down" : "Back up" }, { every: 0, dedupe: String(Date.now()), pushedElsewhere: pushed });

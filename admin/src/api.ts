@@ -1,10 +1,12 @@
-import type { FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode, ProCodeRow, NewProCode } from '../shared/types'
+import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser'
+import type { PasskeyList, FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode, ProCodeRow, NewProCode } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
 
 export const SIGNED_OUT = 'sayd:signed-out'
 export const MUST_CHANGE_PASSWORD = 'sayd:change-password'
+export const PASSKEY_NEEDED = 'sayd:passkey-needed'
 
 async function send<T>(method: string, path: string, body?: unknown, params: Record<string, string> = {}): Promise<T> {
   const qs = method === 'GET' ? `?${new URLSearchParams({ ...params, tz: tz() })}` : ''
@@ -25,6 +27,11 @@ async function send<T>(method: string, path: string, body?: unknown, params: Rec
     window.dispatchEvent(new Event(MUST_CHANGE_PASSWORD))
     throw new Error(json.message ?? 'Choose your own password first.')
   }
+  if (res.status === 403 && (json.error === 'passkey_needed' || json.error === 'passkey_setup') && !path.startsWith('/auth/')) {
+    // This sign-in isn't confirmed with a passkey yet: the app shows that step.
+    window.dispatchEvent(new Event(PASSKEY_NEEDED))
+    throw new Error(json.message ?? 'Confirm with your passkey first.')
+  }
   if (!res.ok) throw new Error(json.message ?? json.error ?? `Error ${res.status}`)
   return json
 }
@@ -38,6 +45,15 @@ export const api = {
   signInWithPassword: (email: string, password: string) => send<{ ok: boolean; mustChangePassword: boolean }>('POST', '/auth/password', { email, password }),
   changePassword: (current: string, next: string) => send<{ ok: boolean }>('POST', '/auth/password/change', { current, next }),
   signOut: () => send<{ ok: boolean }>('POST', '/auth/signout', {}),
+  passkeyRegisterOptions: () => send<PublicKeyCredentialCreationOptionsJSON>('POST', '/auth/passkey/register/options', {}),
+  passkeyRegisterVerify: (response: RegistrationResponseJSON, name?: string) => send<{ ok: boolean; backupCodes?: string[] }>('POST', '/auth/passkey/register/verify', { response, name }),
+  passkeyLoginOptions: () => send<PublicKeyCredentialRequestOptionsJSON>('POST', '/auth/passkey/login/options', {}),
+  passkeyLoginVerify: (response: AuthenticationResponseJSON) => send<{ ok: boolean }>('POST', '/auth/passkey/login/verify', { response }),
+  useBackupCode: (code: string) => send<{ ok: boolean; backupLeft: number }>('POST', '/auth/backup-code', { code }),
+  passkeys: () => get<PasskeyList>('/account/passkeys'),
+  removePasskey: (id: string) => send<{ ok: boolean }>('DELETE', `/account/passkeys/${encodeURIComponent(id)}`, {}),
+  renewBackupCodes: () => send<{ backupCodes: string[] }>('POST', '/account/backup-codes', {}),
+  resetMemberPasskeys: (id: string) => send<{ ok: boolean }>('POST', `/team/${encodeURIComponent(id)}/passkeys/reset`, {}),
 
   overview: () => get<Overview>('/overview'),
   users: (filter: UserFilter, q: string, limit: number, offset: number) =>

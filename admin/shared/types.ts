@@ -125,7 +125,7 @@ export type UserActionRequest =
 
 // MARK: Alerts (email and phone push)
 
-export const ALERT_KINDS = ['capacity', 'errors', 'health', 'webhook', 'bounces', 'refunds', 'digest'] as const
+export const ALERT_KINDS = ['capacity', 'errors', 'health', 'webhook', 'bounces', 'refunds', 'signin', 'digest'] as const
 export type AlertKind = (typeof ALERT_KINDS)[number]
 export const ALERT_INFO: Record<AlertKind, { name: string; when: string }> = {
   capacity: { name: 'AI capacity running low', when: "A free daily AI limit (Groq or Workers AI) passes 80%, and again at 100%." },
@@ -134,6 +134,7 @@ export const ALERT_INFO: Record<AlertKind, { name: string; when: string }> = {
   webhook: { name: 'Payment webhook failing', when: 'A Polar webhook fails its signature check or errors, so someone may have paid without getting Pro.' },
   bounces: { name: 'Sign-in emails bouncing', when: 'More than 5% of sign-in code emails bounce in an hour.' },
   refunds: { name: 'Refunds', when: 'Any refund, with the amount and the product.' },
+  signin: { name: 'Dashboard sign-ins', when: 'Every time someone finishes signing in to this dashboard, with who, how, the browser and the country.' },
   digest: { name: 'Daily digest', when: 'Every morning: sign-ups, new Pro and founders, MRR, cancellations and the busiest AI limit yesterday.' },
 }
 
@@ -170,7 +171,13 @@ export type Me = {
   role: 'owner' | 'member'
   access: Section[]
   mustChangePassword: boolean
+  // The second sign-in step: 'ok' once confirmed with a passkey or backup code, 'needed' until then,
+  // 'setup' when this person has no passkey yet and must add one.
+  passkey?: 'ok' | 'needed' | 'setup'
 }
+
+export type Passkey = { id: string; name: string; createdAt: number; lastUsedAt: number | null }
+export type PasskeyList = { passkeys: Passkey[]; backupLeft: number }
 
 export type Member = {
   id: string

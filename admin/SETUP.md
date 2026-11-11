@@ -58,3 +58,18 @@ npm run dev                        # http://localhost:5173
 3. Tap Turn on for this device and allow notifications. A test arrives straight away.
 
 On a Mac or PC, open Alerts in Chrome, Edge, Firefox or Safari and tap Turn on for this device. The dashboard Worker also runs a health check every 5 minutes (`triggers.crons` in wrangler.jsonc).
+
+## Passkeys and sign-in alerts (security plan, 11 Nov 2026)
+
+Every new sign-in to the dashboard has two steps: the email code (owners) or the password (team members), then a passkey (Touch ID, Face ID, a phone or a security key). Someone without a passkey adds one before anything opens and gets 10 backup codes, each usable once. Account shows your passkeys, adds another, removes one (never the last) and makes new backup codes. Team, Reset passkeys clears a member's passkeys after a lost device. Sign-ins last 7 days.
+
+- Every finished sign-in emails and pushes the owner (Alerts, Dashboard sign-ins; it can be switched off there). It needs the backend deployed with `dashboardSignIn` on AdminRPC.
+- Lost every passkey and every backup code (owner): remove your passkeys in the database, then sign in and add a new one:
+  ```
+  cd ~/Documents/Porjects/sayd/admin
+  npx wrangler d1 execute sayd --remote --command "DELETE FROM admin_passkeys WHERE email = 'kvonsaata@gmail.com'; DELETE FROM admin_backup_codes WHERE email = 'kvonsaata@gmail.com'"
+  ```
+- Optional, recommended: a pepper for team member passwords. In Terminal, in the admin folder, run `openssl rand -base64 32`, copy the result, then `npx wrangler secret put ADMIN_PEPPER` and paste it. Passwords saved before are replaced with peppered ones on each member's next sign-in. Keep the value: if it's lost or changed, every member needs Reset password from Team.
+- Locally, passkeys need `PASSKEY_ORIGINS` in `.dev.vars` and `npx wrangler dev --port 8790 --local-upstream localhost:8790` (without `--local-upstream`, the local Worker sees the live hostname and the browser refuses the passkey). Then open http://localhost:8790.
+- Headers: `public/_headers` gives the pages a content policy (no inline scripts, which is why the theme script is `public/theme.js`), no framing, no indexing. The API sets the same in `worker/index.ts`. Sign-in tries are limited to 10 a minute per address (`ratelimits` in wrangler.jsonc).
+- `npm audit` lists 6 low and moderate issues in vite-plugin-pwa's build tools (glob, minimatch, workbox-build). They run only while building, never in the dashboard, and the only "fix" npm offers is going back to vite-plugin-pwa 1.1.0, so they stay until vite-plugin-pwa updates.

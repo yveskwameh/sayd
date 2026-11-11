@@ -11,17 +11,33 @@ export function randomBytes(n: number) {
   return crypto.getRandomValues(new Uint8Array(n))
 }
 
-export async function hashPassword(password: string, saltB64?: string) {
-  const salt = saltB64 ? fromB64(saltB64) : randomBytes(16)
-  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits'])
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITERATIONS }, key, 256)
-  return { hash: b64(new Uint8Array(bits)), salt: b64(salt) }
+/**
+ * With ADMIN_PEPPER (a Worker secret, security plan item 5, 11 Nov 2026) the password is first run through an HMAC
+ * with that secret, so a copied database alone can't be used to guess passwords. Such hashes start with "p1$".
+ * Hashes made before the pepper keep working and are replaced on the next sign-in.
+ */
+async function peppered(password: string, pepper: string) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(password))))
 }
 
+export async function hashPassword(password: string, saltB64?: string, pepper?: string) {
+  const salt = saltB64 ? fromB64(saltB64) : randomBytes(16)
+  const input = pepper ? await peppered(password, pepper) : password
+  const key = await crypto.subtle.importKey('raw', enc.encode(input), 'PBKDF2', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITERATIONS }, key, 256)
+  return { hash: (pepper ? 'p1$' : '') + b64(new Uint8Array(bits)), salt: b64(salt) }
+}
+
+/** True for a hash made without the pepper, while a pepper is set: it should be replaced. */
+export const needsRehash = (hash: string, pepper?: string) => !!pepper && !hash.startsWith('p1$')
+
 /** Compares in constant time, so the answer's timing gives nothing away. */
-export async function checkPassword(password: string, hash: string, salt: string) {
-  const got = fromB64((await hashPassword(password, salt)).hash)
-  const want = fromB64(hash)
+export async function checkPassword(password: string, hash: string, salt: string, pepper?: string) {
+  const withPepper = hash.startsWith('p1$')
+  if (withPepper && !pepper) return false
+  const got = fromB64((await hashPassword(password, salt, withPepper ? pepper : undefined)).hash.replace(/^p1\$/, ''))
+  const want = fromB64(hash.replace(/^p1\$/, ''))
   if (got.length !== want.length) return false
   let diff = 0
   for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i]

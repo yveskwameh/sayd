@@ -13,6 +13,11 @@ const ACTIONS: Record<string, (target: string) => string> = {
   'member.access_changed': (t) => `changed what ${t} can see`,
   'member.removed': (t) => `removed ${t}`,
   'member.password_changed': () => 'chose a new password',
+  'member.passkeys_reset': (t) => `reset ${t}'s passkeys`,
+  'passkey.added': () => 'added a passkey',
+  'passkey.removed': () => 'removed a passkey',
+  'backup_codes.renewed': () => 'made new backup codes',
+  'signin.confirmed': () => 'signed in',
   'cost.added': (t) => `added the cost ${t}`,
   'cost.changed': (t) => `changed the cost ${t}`,
   'cost.removed': (t) => `removed the cost ${t}`,
@@ -153,8 +158,11 @@ function MemberRow({ m, onSent }: { m: Member; onSent: (r: InviteResult) => void
   const save = useMutation({ mutationFn: () => api.setAccess(m.id, access), onSuccess: () => { setEditing(false); refresh() } })
   const resend = useMutation({ mutationFn: () => api.resendInvite(m.id), onSuccess: (r) => { refresh(); onSent(r) } })
   const remove = useMutation({ mutationFn: () => api.removeMember(m.id), onSuccess: refresh })
+  // A lost phone: their passkeys and backup codes are removed, and they add a new passkey on their next sign-in.
+  const resetKeys = useMutation({ mutationFn: () => api.resetMemberPasskeys(m.id), onSuccess: () => { setConfirmKeys(false); refresh() } })
+  const [confirmKeys, setConfirmKeys] = useState(false)
   const owner = m.status === 'owner'
-  const err = save.error ?? resend.error ?? remove.error
+  const err = save.error ?? resend.error ?? remove.error ?? resetKeys.error
 
   return (
     <div className="mem">
@@ -168,7 +176,7 @@ function MemberRow({ m, onSent }: { m: Member; onSent: (r: InviteResult) => void
           <div className="sub" style={{ overflowWrap: 'anywhere' }}>{m.email}</div>
           <div className="sub" style={{ fontSize: 12, marginTop: 2 }}>
             {owner
-              ? 'Sees everything, signs in with an email code'
+              ? 'Sees everything, signs in with an email code and a passkey'
               : m.status === 'invited'
                 ? `Invited ${m.invitedAt ? dayYear(m.invitedAt) : ''}${m.inviteExpiresAt ? `, link works until ${dayYear(m.inviteExpiresAt)}` : ''}`
                 : `Last signed in ${ago(m.lastSignInAt)}`}
@@ -180,6 +188,16 @@ function MemberRow({ m, onSent }: { m: Member; onSent: (r: InviteResult) => void
             <button className="btn" onClick={() => resend.mutate()} disabled={resend.isPending}>
               {resend.isPending ? 'Sending…' : m.status === 'invited' ? 'Resend invitation' : 'Reset password'}
             </button>
+            {m.status === 'active' &&
+              (confirmKeys ? (
+                <button className="btn dng" onClick={() => resetKeys.mutate()} disabled={resetKeys.isPending}>
+                  {resetKeys.isPending ? 'Resetting…' : 'Yes, reset passkeys'}
+                </button>
+              ) : (
+                <button className="btn" onClick={() => setConfirmKeys(true)} title="For a lost phone or computer: they add a new passkey on their next sign-in">
+                  {resetKeys.isSuccess ? 'Passkeys reset' : 'Reset passkeys'}
+                </button>
+              ))}
             {confirm ? (
               <button className="btn dng" onClick={() => remove.mutate()} disabled={remove.isPending}>
                 {remove.isPending ? 'Removing…' : 'Yes, remove'}

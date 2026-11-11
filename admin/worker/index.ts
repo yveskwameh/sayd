@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { App } from './env'
 import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, signInWithPassword, signOut, startCode } from './auth'
 import { getTeam, invite, remove, resend, setAccess } from './team'
+import { listPasskeys, loginOptions, loginVerify, registerOptions, registerVerify, removePasskey, renewBackupCodes, resetMemberPasskeys, tidyPasskeyRows, useBackupCode } from './passkeys'
 import { checkFounders, emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
 import { changePlaces, changePrice, getPricing } from './pricing'
@@ -18,14 +19,31 @@ import type { UserActionRequest, UserFilter } from '../shared/types'
 const api = new Hono<App>().basePath('/api')
 
 // An unexpected error says what went wrong, so the screen can show it (signed-in people only reach these routes).
+// The details stay in the Worker's logs, not on screen (security plan item 9): the reference finds them.
 api.onError((err, c) => {
-  console.log(JSON.stringify({ event: 'admin_error', path: c.req.path, message: String(err?.message ?? err).slice(0, 300) }))
-  return c.json({ error: 'server_error', message: `Something went wrong on the server: ${String(err?.message ?? err).slice(0, 200)}` }, 500)
+  const ref = crypto.randomUUID().slice(0, 8)
+  console.log(JSON.stringify({ event: 'admin_error', ref, path: c.req.path, message: String(err?.message ?? err).slice(0, 300) }))
+  return c.json({ error: 'server_error', message: `Something went wrong on the server. Try again. (Reference ${ref})` }, 500)
 })
 
 api.use('*', async (c, next) => {
   await next()
   c.header('Cache-Control', 'no-store')
+  c.header('X-Robots-Tag', 'noindex, nofollow')
+  c.header('X-Content-Type-Options', 'nosniff')
+  c.header('X-Frame-Options', 'DENY')
+  c.header('Referrer-Policy', 'no-referrer')
+})
+
+// Sign-in tries per address (security plan item 15): 10 a minute, so passwords and codes can't be guessed fast.
+const LIMITED = ['/api/auth/code/start', '/api/auth/code/verify', '/api/auth/password', '/api/auth/backup-code']
+api.use('/auth/*', async (c, next) => {
+  if (c.env.RL_ADMIN && LIMITED.includes(c.req.path)) {
+    const ip = c.req.header('cf-connecting-ip') ?? 'unknown'
+    const { success } = await c.env.RL_ADMIN.limit({ key: `admin-auth:${ip}` }).catch(() => ({ success: true }))
+    if (!success) return c.json({ error: 'rate_limited', message: 'Too many tries from your network. Wait a minute and try again.' }, 429)
+  }
+  return next()
 })
 api.use('*', jsonOnly)
 
@@ -43,12 +61,23 @@ api.get('/me', (c) => {
 })
 api.post('/auth/password/change', changePassword)
 
+// The second sign-in step: passkeys and backup codes (worker/passkeys.ts).
+api.post('/auth/passkey/register/options', registerOptions)
+api.post('/auth/passkey/register/verify', registerVerify)
+api.post('/auth/passkey/login/options', loginOptions)
+api.post('/auth/passkey/login/verify', loginVerify)
+api.post('/auth/backup-code', useBackupCode)
+api.get('/account/passkeys', async (c) => c.json(await listPasskeys(c)))
+api.delete('/account/passkeys/:id', removePasskey)
+api.post('/account/backup-codes', renewBackupCodes)
+
 // Team: owners only
 api.get('/team', ownerOnly, async (c) => c.json(await getTeam(c)))
 api.post('/team', ownerOnly, invite)
 api.post('/team/:id/resend', ownerOnly, resend)
 api.patch('/team/:id', ownerOnly, setAccess)
 api.delete('/team/:id', ownerOnly, remove)
+api.post('/team/:id/passkeys/reset', ownerOnly, resetMemberPasskeys)
 
 api.get('/money', need('money'), async (c) => c.json(await money(c)))
 api.get('/founders', need('founders'), async (c) => c.json(await founders(c)))
@@ -153,5 +182,6 @@ export default {
   // Every 5 minutes: is the backend answering? (wrangler.jsonc triggers)
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(healthCheck(env))
+    ctx.waitUntil(tidyPasskeyRows(env).catch(() => null))
   },
 } satisfies ExportedHandler<App['Bindings']>

@@ -21,7 +21,8 @@ import { ChoosePassword } from './screens/Password'
 import { Account } from './screens/Account'
 import { TeamPage } from './screens/Team'
 import { AlertsPage } from './screens/Alerts'
-import { api, MUST_CHANGE_PASSWORD, SIGNED_OUT } from './api'
+import { api, MUST_CHANGE_PASSWORD, PASSKEY_NEEDED, SIGNED_OUT } from './api'
+import { PasskeyGate } from './screens/Passkey'
 import { MeContext } from './me'
 import './styles.css'
 
@@ -99,17 +100,22 @@ function Gate() {
       setMe(null)
     }
     const change = () => setMe((m) => (m ? { ...m, mustChangePassword: true } : m))
+    // The server says this sign-in still needs its passkey: ask again what step it's on.
+    const passkey = () => load()
     addEventListener(SIGNED_OUT, out)
     addEventListener(MUST_CHANGE_PASSWORD, change)
+    addEventListener(PASSKEY_NEEDED, passkey)
     return () => {
       removeEventListener(SIGNED_OUT, out)
       removeEventListener(MUST_CHANGE_PASSWORD, change)
+      removeEventListener(PASSKEY_NEEDED, passkey)
     }
   }, [])
   const signOut = () => api.signOut().finally(() => setMe(null))
   if (me === undefined) return <div className="signin" aria-busy />
   if (me === null) return <SignIn onSignedIn={load} />
   if (me.mustChangePassword) return <ChoosePassword email={me.email} onDone={load} onSignOut={signOut} />
+  if (me.passkey && me.passkey !== 'ok') return <PasskeyGate me={me} onDone={load} onSignOut={signOut} />
   return (
     <MeContext.Provider value={me}>
       <RouterProvider router={router} />

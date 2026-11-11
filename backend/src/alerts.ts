@@ -11,7 +11,7 @@ import type { Env } from "./env";
 import { MRR_SQL } from "./stats";
 import { dollars, now } from "./util";
 
-export type AlertKind = "capacity" | "errors" | "health" | "webhook" | "bounces" | "refunds" | "budget" | "digest" | "test";
+export type AlertKind = "capacity" | "errors" | "health" | "webhook" | "bounces" | "refunds" | "budget" | "digest" | "signin" | "test";
 
 const ADMIN = "https://admin.getsayd.xyz";
 const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);

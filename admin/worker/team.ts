@@ -73,7 +73,7 @@ export async function getTeam(c: Context<App>): Promise<Team> {
 /** Sets a new temporary password and emails the invitation (through the backend's AdminMail). */
 async function sendInvitation(c: Context<App>, row: { id: string; email: string; name: string }): Promise<Omit<InviteResult, 'member'>> {
   const password = temporaryPassword()
-  const { hash, salt } = await hashPassword(password)
+  const { hash, salt } = await hashPassword(password, undefined, c.env.ADMIN_PEPPER)
   const expiresAt = nowSec() + INVITE_DAYS * 86400
   await c.env.DB.batch([
     c.env.DB.prepare(
@@ -110,7 +110,7 @@ export async function invite(c: Context<App>) {
   if (existing && existing.status !== 'removed') return c.json({ error: 'exists', message: 'This person is already on the team. Use Resend instead.' }, 409)
   const t = nowSec()
   const id = existing?.id ?? randomId()
-  const placeholder = await hashPassword(crypto.randomUUID())
+  const placeholder = await hashPassword(crypto.randomUUID(), undefined, c.env.ADMIN_PEPPER)
   await c.env.DB.batch([
     existing
       ? c.env.DB.prepare(`UPDATE admin_members SET name = ?, access = ?, invited_by = ?, invited_at = ?, last_sign_in_at = NULL WHERE id = ?`).bind(

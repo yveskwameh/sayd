@@ -3,7 +3,8 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Context } from 'hono'
 import type { App, Env } from './env'
 import { SECTIONS, type Me, type Section } from '../shared/types'
-import { checkPassword, hashPassword, randomToken, sha256 } from './passwords'
+import { checkPassword, hashPassword, needsRehash, randomToken, sha256 } from './passwords'
+import { passkeyState, PASSKEY_OPEN_PATHS } from './passkeys'
 
 // Two ways in:
 // - Owners (ADMIN_EMAILS) sign in with Sayd's own 6-digit email code, through the backend. Their cookie holds
@@ -13,7 +14,8 @@ import { checkPassword, hashPassword, randomToken, sha256 } from './passwords'
 // Either way the cookie is HttpOnly and SameSite Strict, so the page's code can't read it and other sites can't use it.
 
 const COOKIE = 'sayd_admin'
-const MAX_AGE = 30 * 86400
+// Sign-ins last 7 days (was 30; security plan item 27, 11 Nov 2026).
+const MAX_AGE = 7 * 86400
 const CHECK_TTL = 5 * 60_000
 const MAX_FAILS = 5
 const LOCK_SECONDS = 15 * 60
@@ -32,6 +34,9 @@ function backend(c: Context<App>, path: string, init: RequestInit = {}) {
   const viaBinding = env.BACKEND && !isLocal(c)
   const headers = new Headers(init.headers)
   headers.set('X-Sayd-Device', 'Admin dashboard')
+  // The person's own address, so the backend's per-address sign-in limits count them, not the dashboard.
+  const ip = c.req.header('cf-connecting-ip')
+  if (ip) headers.set('cf-connecting-ip', ip)
   if (init.body) headers.set('content-type', 'application/json')
   const req = new Request((viaBinding ? 'https://backend' : env.BACKEND_URL) + path, { ...init, headers })
   return viaBinding ? env.BACKEND!.fetch(req) : fetch(req)
@@ -100,7 +105,7 @@ async function memberFor(c: Context<App>, token: string): Promise<Me | null> {
 /** Every /api route after sign-in. Puts the signed-in person on the context. */
 export const requireSignIn = createMiddleware<App>(async (c, next) => {
   if (c.env.DEV_NO_SIGNIN === '1' && isLocal(c)) {
-    c.set('me', { email: owners(c.env)[0] ?? 'dev@localhost', name: 'Yves Kwameh', role: 'owner', access: [...SECTIONS], mustChangePassword: false })
+    c.set('me', { email: owners(c.env)[0] ?? 'dev@localhost', name: 'Yves Kwameh', role: 'owner', access: [...SECTIONS], mustChangePassword: false, passkey: 'ok' })
     return next()
   }
   const cookie = getCookie(c, COOKIE) ?? ''
@@ -110,14 +115,26 @@ export const requireSignIn = createMiddleware<App>(async (c, next) => {
       ? await memberFor(c, cookie.slice(2)).catch(() => null)
       : null
   if (!me) return c.json({ error: 'signed_out' }, 401)
+  // Second step (security plan item 25, 11 Nov 2026): a passkey, or a backup code, on every new sign-in.
+  me.passkey = await passkeyState(c.env, me.email, await sessionHash(c))
   c.set('me', me)
   // A new member must choose a password before seeing anything.
   const path = new URL(c.req.url).pathname
   if (me.mustChangePassword && path !== '/api/me' && path !== '/api/auth/password/change') {
     return c.json({ error: 'change_password', message: 'Choose your own password first.' }, 403)
   }
+  if (me.passkey !== 'ok' && !PASSKEY_OPEN_PATHS.includes(path)) {
+    return me.passkey === 'setup'
+      ? c.json({ error: 'passkey_setup', message: 'Add a passkey to finish signing in.' }, 403)
+      : c.json({ error: 'passkey_needed', message: 'Confirm with your passkey to finish signing in.' }, 403)
+  }
   return next()
 })
+
+/** A hash of this browser's dashboard cookie: which sign-in a passkey check belongs to. */
+export async function sessionHash(c: Context<App>) {
+  return sha256('admin-session:' + (getCookie(c, COOKIE) ?? ''))
+}
 
 /** Only for people given this section. */
 export const need = (section: Section) =>
@@ -172,13 +189,13 @@ export async function signInWithPassword(c: Context<App>) {
   const t = nowSec()
   const row = await c.env.DB.prepare(`SELECT * FROM admin_members WHERE email = ? AND status <> 'removed'`).bind(clean).first<MemberRow>()
   if (!row || !password) {
-    await hashPassword(password || 'x') // same work as a real check, so timing doesn't reveal who is a member
+    await hashPassword(password || 'x', undefined, c.env.ADMIN_PEPPER) // same work as a real check, so timing doesn't reveal who is a member
     return c.json(WRONG, 400)
   }
   if (row.locked_until && row.locked_until > t) {
     return c.json({ error: 'locked', message: `Too many tries. Try again in ${Math.ceil((row.locked_until - t) / 60)} minutes.` }, 429)
   }
-  if (!(await checkPassword(password, row.password_hash, row.password_salt))) {
+  if (!(await checkPassword(password, row.password_hash, row.password_salt, c.env.ADMIN_PEPPER))) {
     const fails = row.failed_attempts + 1
     await c.env.DB.prepare('UPDATE admin_members SET failed_attempts = ?, locked_until = ? WHERE id = ?')
       .bind(fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? t + LOCK_SECONDS : null, row.id)
@@ -189,6 +206,11 @@ export async function signInWithPassword(c: Context<App>) {
     return c.json({ error: 'expired', message: 'This temporary password has expired. Ask for a new invitation.' }, 400)
   }
   const token = randomToken()
+  // A password saved before the pepper existed is saved again with it, now that we have the password.
+  if (needsRehash(row.password_hash, c.env.ADMIN_PEPPER)) {
+    const again = await hashPassword(password, undefined, c.env.ADMIN_PEPPER)
+    await c.env.DB.prepare('UPDATE admin_members SET password_hash = ?, password_salt = ? WHERE id = ?').bind(again.hash, again.salt, row.id).run()
+  }
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE admin_members SET failed_attempts = 0, locked_until = NULL, last_sign_in_at = ? WHERE id = ?').bind(t, row.id),
     c.env.DB.prepare('INSERT INTO admin_sessions (token_hash, member_id, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)').bind(
@@ -219,13 +241,13 @@ export async function changePassword(c: Context<App>) {
   if (problem) return c.json({ error: 'weak', message: problem }, 400)
   const row = await c.env.DB.prepare('SELECT * FROM admin_members WHERE id = ?').bind(me.id).first<MemberRow>()
   if (!row) return c.json({ error: 'signed_out' }, 401)
-  if (!row.must_change_password && !(await checkPassword(current ?? '', row.password_hash, row.password_salt))) {
+  if (!row.must_change_password && !(await checkPassword(current ?? '', row.password_hash, row.password_salt, c.env.ADMIN_PEPPER))) {
     return c.json({ error: 'bad_password', message: "Your current password isn't right." }, 400)
   }
-  if (await checkPassword(next!, row.password_hash, row.password_salt)) {
+  if (await checkPassword(next!, row.password_hash, row.password_salt, c.env.ADMIN_PEPPER)) {
     return c.json({ error: 'same', message: 'Choose a password different from the one you have now.' }, 400)
   }
-  const { hash, salt } = await hashPassword(next!)
+  const { hash, salt } = await hashPassword(next!, undefined, c.env.ADMIN_PEPPER)
   const keep = await sha256((getCookie(c, COOKIE) ?? '').slice(2))
   await c.env.DB.batch([
     c.env.DB.prepare(
@@ -240,6 +262,7 @@ export async function changePassword(c: Context<App>) {
 
 export async function signOut(c: Context<App>) {
   const cookie = getCookie(c, COOKIE) ?? ''
+  await c.env.DB.prepare('DELETE FROM admin_verified WHERE session_hash = ?').bind(await sessionHash(c)).run().catch(() => null)
   if (cookie.startsWith('o.')) {
     ownerChecks.delete(cookie.slice(2))
     await backend(c, '/v1/auth/signout', { method: 'POST', headers: { authorization: `Bearer ${cookie.slice(2)}` } }).catch(() => null)

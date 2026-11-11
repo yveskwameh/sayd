@@ -1,2 +1,4 @@
 # Copy to .dev.vars for local work. Skips signing in on localhost only.
 DEV_NO_SIGNIN=1
+# Passkeys on localhost (the live dashboard only accepts https://admin.getsayd.xyz).
+PASSKEY_ORIGINS=http://localhost:5173,http://localhost:8790
