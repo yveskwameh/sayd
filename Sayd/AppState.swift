@@ -443,10 +443,45 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Sounds play on their own queue: the first sound sets up the Mac's audio output, which took over 2 seconds on
+    /// the main thread once (Sentry SAYD-MAC-5, 11 Nov 2026).
+    private static let soundQueue = DispatchQueue(label: "Sayd sounds", qos: .userInteractive)
+
     private func playSound(_ name: String) {
-        guard playSounds, let sound = NSSound(named: NSSound.Name(name)) else { return }
-        sound.volume = 0.35
-        sound.play()
+        guard playSounds else { return }
+        Self.soundQueue.async {
+            guard let sound = NSSound(named: NSSound.Name(name)) else { return }
+            sound.volume = 0.35
+            sound.play()
+        }
+    }
+
+    /// Sets up audio output and the microphone list in the background at launch, so the first press of the talk key
+    /// doesn't wait for them (Sentry SAYD-MAC-2 and SAYD-MAC-5).
+    private func warmUpAudio() {
+        Self.soundQueue.async {
+            guard let sound = NSSound(named: NSSound.Name("Pop")) else { return }
+            sound.volume = 0
+            sound.play()
+        }
+        DispatchQueue.global(qos: .utility).async {
+            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+            _ = AVCaptureDevice.default(for: .audio)
+        }
+    }
+
+    /// What Whisper writes when it gets silence or room noise instead of speech.
+    static func isSilencePhrase(_ text: String) -> Bool {
+        let plain = text.lowercased()
+            .components(separatedBy: CharacterSet.letters.union(.whitespaces).inverted).joined()
+            .split(separator: " ").joined(separator: " ")
+        let phrases: Set<String> = [
+            "", "you", "thank you", "thank you very much", "thank you so much", "thanks", "thanks for watching",
+            "thank you for watching", "thanks for watching and see you next time", "bye", "bye bye", "okay", "ok",
+            "please subscribe", "subscribe", "like and subscribe", "see you next time", "see you in the next video",
+            "the end", "music", "applause", "silence", "so", "um", "uh", "hmm",
+        ]
+        return phrases.contains(plain)
     }
     @Published var micGranted = false
     @Published var accessibilityGranted = false
@@ -580,6 +615,7 @@ final class AppState: ObservableObject {
         CelebrationCheck.seed(stats)
         // New words from your dictations, once Sayd has settled in.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.learnWords(force: true) }
+        warmUpAudio()
         #if DEBUG
         LagWatch.start(self)
         #endif
@@ -844,7 +880,13 @@ final class AppState: ObservableObject {
                 }
                 if let whisperTask {
                     do {
-                        let heard = try await whisperTask.value
+                        var heard = try await whisperTask.value
+                        // Nothing was said: Apple's engine heard no words, and Whisper made up one of the phrases it
+                        // writes for silence ("Thank you.", "Thanks for watching!"). Paste nothing.
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, Self.isSilencePhrase(heard) {
+                            debugLog("Sayd: Whisper heard \"\(heard)\" in silence, ignoring it")
+                            heard = ""
+                        }
                         if !heard.isEmpty {
                             text = heard
                             self.usedCloud = true
@@ -1324,9 +1366,23 @@ final class AppState: ObservableObject {
     /// Reads your dictations for new words, at most every 3 minutes unless forced (opening the Dictionary, the switch).
     /// With Pro and learning on, adds up to five at a time, marked "Learned".
     func learnWords(force: Bool = false) {
-        guard force || Date().timeIntervalSince(lastLearnAt) > 180 else { return }
+        guard !learningRunning, force || Date().timeIntervalSince(lastLearnAt) > 180 else { return }
         lastLearnAt = Date()
-        let found = WordLearner.candidates(history: history, dictionary: dictionary)
+        learningRunning = true
+        Task { [weak self] in
+            guard let self else { return }
+            let found = await WordLearner.candidates(history: self.history, dictionary: self.dictionary)
+            self.learningRunning = false
+            // Words added while Sayd was counting are left out.
+            let known = Set(self.dictionary.map { $0.word.lowercased() })
+            self.applyLearned(found.filter { !known.contains($0.word.lowercased()) })
+        }
+    }
+
+    /// Only one count at a time (it runs in the background).
+    private var learningRunning = false
+
+    private func applyLearned(_ found: [WordLearner.Found]) {
         guard Account.shared.isPro, learningWords else {
             foundWords = found
             return

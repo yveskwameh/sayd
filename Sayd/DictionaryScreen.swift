@@ -8,17 +8,34 @@ struct DictionaryScreen: View {
     @State private var heardAs = ""
     @State private var query = ""
     @FocusState private var wordFocused: Bool
+    /// How many past dictations used each word (lowercased), counted off the main thread whenever History or the
+    /// Dictionary changes. Counting inside the sort read the whole history thousands of times per redraw and froze
+    /// the window (Sentry SAYD-MAC-4, 11 Nov 2026).
+    @State private var uses: [String: Int] = [:]
 
     private var shown: [DictionaryEntry] {
         let list = query.isEmpty ? state.dictionary : state.dictionary.filter {
             $0.word.localizedCaseInsensitiveContains(query) || $0.heardAs.contains { $0.localizedCaseInsensitiveContains(query) }
         }
-        return list.sorted { usage($0) > usage($1) }
+        return list.sorted { (uses[$0.word.lowercased()] ?? 0) > (uses[$1.word.lowercased()] ?? 0) }
     }
 
-    /// How many past dictations used this word.
-    private func usage(_ entry: DictionaryEntry) -> Int {
-        state.history.filter { $0.cleaned.localizedCaseInsensitiveContains(entry.word) }.count
+    /// Changes when a dictation or a word is added or removed.
+    private var usageKey: String {
+        "\(state.history.count)-\(state.history.first?.id.uuidString ?? "")-\(state.dictionary.map(\.word).joined(separator: "|"))"
+    }
+
+    private func countUses() async {
+        let texts = state.history.map(\.cleaned)
+        let words = Set(state.dictionary.map { $0.word.lowercased() })
+        let counted = await Task.detached(priority: .utility) { () -> [String: Int] in
+            var result: [String: Int] = [:]
+            for word in words where !word.isEmpty {
+                result[word] = texts.reduce(0) { $0 + ($1.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) == nil ? 0 : 1) }
+            }
+            return result
+        }.value
+        uses = counted
     }
 
     var body: some View {
@@ -81,6 +98,7 @@ struct DictionaryScreen: View {
         .padding(.top, 28)
         .padding(.horizontal, 40)
         .onAppear { state.learnWords(force: true) }
+        .task(id: usageKey) { await countUses() }
         .animation(.spring(duration: 0.4, bounce: 0.15), value: state.foundWords)
     }
 
@@ -99,8 +117,8 @@ struct DictionaryScreen: View {
     }
 
     private func card(_ entry: DictionaryEntry) -> some View {
-        let uses = usage(entry)
-        let most = max(shown.map(usage).max() ?? 1, 1)
+        let uses = self.uses[entry.word.lowercased()] ?? 0
+        let most = max(self.uses.values.max() ?? 1, 1)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(String(entry.word.prefix(1)).uppercased())
@@ -247,8 +265,8 @@ private struct FoundWordsCard: View {
 @MainActor
 enum WordLearner {
     /// A word has to show up in this many dictations, on at least this many days, before Sayd learns it.
-    static let minDictations = 3
-    static let minDays = 2
+    nonisolated static let minDictations = 3
+    nonisolated static let minDays = 2
     /// At most this many new words in one go, so the Dictionary never fills with a surprise.
     static let maxPerPass = 5
 
@@ -284,8 +302,6 @@ enum WordLearner {
         "kinda", "sorta", "lemme", "gimme", "dunno", "ain't", "y'all",
     ]
 
-    /// Words in the dictations that could be names: letters and digits, with ' or - inside.
-    private static let token = try! NSRegularExpression(pattern: #"[\p{L}][\p{L}\p{N}'’-]*[\p{L}\p{N}]"#)
 
     private struct Tally {
         var dictations = 0
@@ -295,17 +311,30 @@ enum WordLearner {
     }
 
     /// The words Sayd would learn, most used first. Reads up to the newest 2,000 dictations from the last 120 days.
-    static func candidates(history: [HistoryEntry], dictionary: [DictionaryEntry]) -> [Found] {
+    /// The counting runs off the main thread and the spelling check uses the spell checker's own background request,
+    /// so the window never waits for either (Sentry SAYD-MAC-6, 11 Nov 2026: the old version froze the Dictionary page).
+    static func candidates(history: [HistoryEntry], dictionary: [DictionaryEntry]) async -> [Found] {
         let known = Set(dictionary.map { $0.word.lowercased() } + dictionary.flatMap { $0.heardAs.map { $0.lowercased() } })
         let skip = dismissed.union(known).union(ignore)
         let since = Date().addingTimeInterval(-120 * 86_400)
+        let texts = history.prefix(2_000).filter { $0.date >= since && $0.mode != .pidgin }.map { ($0.cleaned, $0.date) }
+        let pool = await Task.detached(priority: .utility) { tally(texts, skip: skip) }.value
+        let unknown = await misspelled(pool.map(\.word))
+        return pool.filter { special($0.word) || unknown.contains($0.word) }
+            .sorted { $0.uses == $1.uses ? $0.word < $1.word : $0.uses > $1.uses }
+    }
+
+    /// Words seen often enough, in the spelling used mid-sentence. Pure counting, safe on any thread.
+    nonisolated private static func tally(_ texts: [(String, Date)], skip: Set<String>) -> [Found] {
+        // Words in the dictations that could be names: letters and digits, with ' or - inside.
+        guard let token = try? NSRegularExpression(pattern: #"[\p{L}][\p{L}\p{N}'’-]*[\p{L}\p{N}]"#) else { return [] }
         let calendar = Calendar.current
         var tallies: [String: Tally] = [:]
 
-        for entry in history.prefix(2_000) where entry.date >= since && entry.mode != .pidgin {
-            let text = entry.cleaned as NSString
+        for (cleaned, date) in texts {
+            let text = cleaned as NSString
             var seen = Set<String>()
-            for match in token.matches(in: entry.cleaned, range: NSRange(location: 0, length: text.length)) {
+            for match in token.matches(in: cleaned, range: NSRange(location: 0, length: text.length)) {
                 let form = text.substring(with: match.range)
                 guard form.count >= 3, !partOfAddress(text, match.range) else { continue }
                 let key = form.lowercased()
@@ -315,23 +344,51 @@ enum WordLearner {
                 if !startsSentence(text, at: match.range.location) { tally.midForms[form, default: 0] += 1 }
                 if seen.insert(key).inserted {
                     tally.dictations += 1
-                    tally.days.insert(calendar.startOfDay(for: entry.date))
+                    tally.days.insert(calendar.startOfDay(for: date))
                 }
                 tallies[key] = tally
             }
         }
 
-        let checker = NSSpellChecker.shared
         var found: [Found] = []
         for (_, tally) in tallies where tally.dictations >= minDictations && tally.days.count >= minDays {
             // The spelling used in the middle of sentences, where a capital letter means a name.
             let pool = tally.midForms.isEmpty ? tally.forms : tally.midForms
             guard let form = pool.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key else { continue }
-            if special(form) || !isKnown(form, checker) {
-                found.append(Found(word: form, uses: tally.dictations))
+            found.append(Found(word: form, uses: tally.dictations))
+        }
+        return found
+    }
+
+    /// The words the English spell checker doesn't know. Uses the spell checker's background request, so the main
+    /// thread never waits for the spelling service.
+    private static func misspelled(_ words: [String]) async -> Set<String> {
+        guard !words.isEmpty else { return [] }
+        let text = words.joined(separator: "\n")
+        // Where each word starts, to match a misspelling back to its word.
+        var starts: [Int] = []
+        var offset = 0
+        for word in words { starts.append(offset); offset += (word as NSString).length + 1 }
+        let length = (text as NSString).length
+        return await withCheckedContinuation { continuation in
+            let options: [NSSpellChecker.OptionKey: Any] = [.orthography: NSOrthography.defaultOrthography(forLanguage: "en")]
+            NSSpellChecker.shared.requestChecking(
+                of: text, range: NSRange(location: 0, length: length),
+                types: NSTextCheckingResult.CheckingType.spelling.rawValue, options: options, inSpellDocumentWithTag: 0
+            ) { _, results, _, _ in
+                var out = Set<String>()
+                for result in results where result.resultType == .spelling {
+                    // The last word starting at or before the misspelling.
+                    var low = 0, high = starts.count - 1
+                    while low < high {
+                        let mid = (low + high + 1) / 2
+                        if starts[mid] <= result.range.location { low = mid } else { high = mid - 1 }
+                    }
+                    out.insert(words[low])
+                }
+                continuation.resume(returning: out)
             }
         }
-        return found.sorted { $0.uses == $1.uses ? $0.word < $1.word : $0.uses > $1.uses }
     }
 
     /// "iPhone", "B2B", "McDonald": capitals or digits inside a word mean it's written a special way.
@@ -341,14 +398,8 @@ enum WordLearner {
             || (word.contains(where: \.isNumber) && word.contains(where: \.isLetter))
     }
 
-    private static func isKnown(_ word: String, _ checker: NSSpellChecker) -> Bool {
-        let range = checker.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false,
-                                          inSpellDocumentWithTag: 0, wordCount: nil)
-        return range.location == NSNotFound
-    }
-
     /// True at the start of the text, a line or a sentence, where every word starts with a capital letter.
-    private static func startsSentence(_ text: NSString, at location: Int) -> Bool {
+    nonisolated private static func startsSentence(_ text: NSString, at location: Int) -> Bool {
         var index = location - 1
         while index >= 0 {
             let char = text.character(at: index)
@@ -363,7 +414,7 @@ enum WordLearner {
     }
 
     /// Skips the pieces of web and email addresses ("getsayd.xyz", "hello@getsayd.xyz").
-    private static func partOfAddress(_ text: NSString, _ range: NSRange) -> Bool {
+    nonisolated private static func partOfAddress(_ text: NSString, _ range: NSRange) -> Bool {
         let before = range.location > 0 ? text.character(at: range.location - 1) : 0
         let end = range.location + range.length
         let after = end < text.length ? text.character(at: end) : 0

@@ -192,6 +192,8 @@ struct Stats {
 @MainActor
 enum AppIcons {
     private static var cache: [String: NSImage] = [:]
+    /// Apps that aren't on this Mac, so History doesn't search for them again on every redraw.
+    private static var missing: Set<String> = []
 
     static func icon(bundleID: String?, name: String?) -> NSImage? {
         if let bundleID, bundleID.hasPrefix("site:") {
@@ -201,6 +203,7 @@ enum AppIcons {
         let key = bundleID ?? name ?? ""
         guard !key.isEmpty else { return nil }
         if let hit = cache[key] { return hit }
+        if missing.contains(key) { return nil }
         var url: URL?
         if let bundleID { url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
         if url == nil, let name {
@@ -209,7 +212,7 @@ enum AppIcons {
                 if FileManager.default.fileExists(atPath: candidate.path) { url = candidate; break }
             }
         }
-        guard let url else { return nil }
+        guard let url else { missing.insert(key); return nil }
         let image = NSWorkspace.shared.icon(forFile: url.path)
         cache[key] = image
         return image
