@@ -18,6 +18,11 @@
 #      saved as a profile:  aws configure --profile sayd-r2   (region: auto, the key id and secret from Cloudflare)
 #      and the R2 address:  export R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
 #      (Cloudflare, R2, sayd-downloads, Settings, S3 API).
+#   3. Clearing Cloudflare's saved copies after each publish (optional, but without it the script only warns):
+#      a token that can purge the cache of getsayd.xyz, saved in your Keychain (reads the clipboard, then clears it):
+#        security add-generic-password -U -a "$USER" -s sayd-cloudflare-purge -w "$(pbpaste)"; pbcopy < /dev/null
+#      and the zone's id (Cloudflare dashboard, getsayd.xyz, Overview, right column, Zone ID):
+#        export CF_ZONE_ID=<zone id>      (in ~/.zshrc, next to R2_ENDPOINT)
 
 set -euo pipefail
 
@@ -102,6 +107,43 @@ S3=(aws --profile "$PROFILE" --endpoint-url "$R2_ENDPOINT")
 "${S3[@]}" s3 cp "$WORK/appcast.xml" "s3://$BUCKET/mac/appcast.xml" --cache-control "no-cache" --content-type "application/xml"
 "${S3[@]}" s3 cp "$WORK/update.json" "s3://$BUCKET/mac/update.json" --cache-control "no-cache" --content-type "application/json"
 rm -rf "$WORK"
+
+# Cloudflare can keep serving the old feed files for a while after an upload (11 Nov 2026: update.json for a minute
+# or two, appcast.xml until it was purged by hand). With MINIMUM set that locks older copies with no update to
+# fetch, so the saved copies are cleared straight away, and the live files are checked before this script says Done.
+CF_TOKEN=$(security find-generic-password -a "$USER" -s sayd-cloudflare-purge -w 2>/dev/null || true)
+if [ -n "$CF_TOKEN" ] && [ -n "${CF_ZONE_ID:-}" ]; then
+  if curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+      -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+      --data "{\"files\":[\"$BASE/appcast.xml\",\"$BASE/update.json\",\"$BASE/Sayd.dmg\"]}" | grep -q '"success": *true'; then
+    echo "Cleared Cloudflare's saved copies of the feed files."
+  else
+    echo "WARNING: Cloudflare didn't clear its saved copies. Purge them by hand (see below)."
+  fi
+else
+  echo "No Cloudflare token saved, so the saved copies weren't cleared automatically (set-up steps are at the top of this script)."
+fi
+unset CF_TOKEN
+
+# What visitors really get now: both feed files must show this version. Tries for about two minutes.
+LIVE=""
+for _ in $(seq 1 12); do
+  JSON_OK=$(curl -fsS "$BASE/update.json?check=$RANDOM" 2>/dev/null | grep -c "\"latest\": *\"$VERSION\"" || true)
+  CAST_OK=$(curl -fsS "$BASE/appcast.xml?check=$RANDOM" 2>/dev/null | grep -c "<sparkle:shortVersionString>$VERSION<" || true)
+  if [ "$JSON_OK" != "0" ] && [ "$CAST_OK" != "0" ]; then LIVE=1; break; fi
+  sleep 10
+done
+if [ -z "$LIVE" ]; then
+  echo ""
+  echo "WARNING: the live feed files still show an older version. Until they change, nobody is offered $VERSION."
+  echo "Purge them by hand: Cloudflare dashboard, getsayd.xyz, Caching, Configuration, Purge Cache, Custom Purge:"
+  echo "  $BASE/appcast.xml"
+  echo "  $BASE/update.json"
+  echo "  $BASE/Sayd.dmg"
+  echo ""
+else
+  echo "Checked live: appcast.xml and update.json both show $VERSION."
+fi
 
 # Keep the bucket small: the newest three versioned dmgs stay.
 "${S3[@]}" s3 ls "s3://$BUCKET/mac/" | awk '{print $4}' | /usr/bin/python3 -c '
