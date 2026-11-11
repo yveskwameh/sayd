@@ -19,8 +19,8 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <!-- Program.cs starts Sayd, so Velopack (updates) runs before anything else. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <!-- The version shown in Settings and sent to the server. GitHub's build sets the last part (0.3.<build number>). -->
-    <Version>0.3.0</Version>
+    <!-- The version shown in Settings and sent to the server. GitHub's build sets the last part (1.0.<build number>, the same 1.0 line as the Mac since 11 Nov 2026; it was 0.3 before). -->
+    <Version>1.0.0</Version>
     <!-- Only English for Windows' own built-in text: about 80 fewer language folders in the app. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
