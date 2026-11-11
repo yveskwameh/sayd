@@ -220,22 +220,21 @@ jobs:
           $setup = Get-ChildItem releases -Filter "*Setup.exe" | Select-Object -First 1
           aws s3 cp $setup.FullName "s3://$env:BUCKET/windows/Sayd-Setup-${{ matrix.arch }}.exe" --endpoint-url $env:R2 --cache-control "no-cache"
 
-      - name: Remove old releases (only the newest stays in R2)
+      - name: Remove old releases (the newest 3 versions stay in R2)
         if: env.PUBLISH == 'true'
         shell: pwsh
         run: |
-          # Keeps only the newest full package and the newest partial (delta) update for this channel (Yves, 11 Nov 2026);
-          # deletes the rest. Copies two or more versions behind download the full package instead, which Velopack does
-          # by itself when a partial update isn't there. The next build still finds the newest full package to compare with.
+          # Keeps the newest 3 full packages (so a broken release can be rolled back, Yves, 11 Nov 2026) and the newest 10
+          # partial (delta) updates for this channel; deletes the rest. Stays well inside R2's free 10 GB.
           $keys = (aws s3api list-objects-v2 --bucket $env:BUCKET --prefix "windows/" --endpoint-url $env:R2 --query "Contents[].Key" --output json | ConvertFrom-Json)
           function ver($k) { if ($k -match '-(\d+\.\d+\.\d+)-') { [version]$Matches[1] } else { [version]"0.0.0" } }
           $mine = $keys | Where-Object { $_ -like "*-$env:CHANNEL-*" -or $_ -match "-$($env:CHANNEL -replace '^win-','')-" }
           $full = $mine | Where-Object { $_ -like "*-full.nupkg" } | Sort-Object { ver $_ } -Descending
           $delta = $mine | Where-Object { $_ -like "*-delta.nupkg" } | Sort-Object { ver $_ } -Descending
-          $old = @($full | Select-Object -Skip 1) + @($delta | Select-Object -Skip 1)
+          $old = @($full | Select-Object -Skip 3) + @($delta | Select-Object -Skip 10)
           foreach ($k in $old) { if ($k) { Write-Host "Removing $k"; aws s3 rm "s3://$env:BUCKET/$k" --endpoint-url $env:R2 } }
           $global:LASTEXITCODE = 0
-          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 1).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 1).Count) delta packages."
+          Write-Host "Kept $(@($full).Count - @($full | Select-Object -Skip 3).Count) full and $(@($delta).Count - @($delta | Select-Object -Skip 10).Count) delta packages."
 
       - name: Publish update.json (important and minimum versions)
         if: env.PUBLISH == 'true' && matrix.arch == 'x64'
