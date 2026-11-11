@@ -569,7 +569,7 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: a day more than a year ahead is refused", (await start({ sendOn: "2099-01-01" })).json?.error === "bad_date");
   check("gift: a day that doesn't exist is refused", (await start({ sendOn: "2027-02-30" })).json?.error === "bad_date");
   check("gift: a good gift waits for Polar (opens soon without a token)", (await start({})).status === 503);
-  check("gift: the website may call it (CORS)", (await fetch(`${BASE}/v1/gift/open/GIFT-AAAA-AAAA`, { headers: { origin: "http://localhost:4321" } })).headers.get("access-control-allow-origin") === "http://localhost:4321");
+  check("gift: the website may call it (CORS)", (await fetch(`${BASE}/v1/gift/open`, { method: "POST", headers: { origin: "http://localhost:4321", "content-type": "application/json", "x-test-ip": "10.9.9.9" }, body: JSON.stringify({ code: "GIFT-AAAA-AAAA" }) })).headers.get("access-control-allow-origin") === "http://localhost:4321");
 
   // Emailed right after paying.
   make("gtestgift1", "GIFT-AAAA-BBBB", 3, "email", null);
@@ -577,11 +577,12 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: paid and emailed to them straight away", p1.json?.outcome === "gift" && gift("gtestgift1")?.status === "sent" && gift("gtestgift1")?.buyer_email === buyerEmail, JSON.stringify([p1.json, gift("gtestgift1")]));
   check("gift: the buyer doesn't get Pro", (await me(buyer.token))?.plan === "free" && sqlRows(`SELECT COUNT(*) AS n FROM pass_orders WHERE order_id = 'ord_g1'`)[0]?.n === 0);
   check("gift: the same payment twice changes nothing", (await pay("gtestgift1", "ord_g1", PASS3)).json?.outcome?.startsWith("ignored"));
-  const st = await call("GET", "/v1/gift/status/gtestgift1");
+  const st = await call("POST", "/v1/gift/status", { body: { id: "gtestgift1" } });
   check("gift: the thank-you page sees it was sent, with the code", st.json?.status === "sent" && st.json?.code === "GIFT-AAAA-BBBB" && st.json?.toName === "Ada", JSON.stringify(st.json));
-  const view = await call("GET", "/v1/gift/open/gift-aaaa-bbbb");
+  const view = await call("POST", "/v1/gift/open", { body: { code: "gift-aaaa-bbbb" } });
   check("gift: the gift page shows who it's from and the message", view.json?.state === "ready" && view.json?.fromName === "Tunde" && view.json?.message === "Talk instead of type." && view.json?.months === 3, JSON.stringify(view.json));
-  check("gift: an unknown code is not found", (await call("GET", "/v1/gift/open/GIFT-ZZZZ-ZZZZ")).status === 404);
+  check("gift: an unknown code is not found", (await call("POST", "/v1/gift/open", { body: { code: "GIFT-ZZZZ-ZZZZ" } })).status === 404);
+  check("gift: the old GET lookups are gone", (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).status === 404 && (await call("GET", "/v1/gift/status/gtestgift1")).status === 404);
 
   // Opening it in Sayd.
   const o1 = await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "aaaabbbb" } });
@@ -589,7 +590,7 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: opening it starts a 3-month pass (any case, no dashes)", o1.status === 200 && o1.json?.opened?.months === 3 && o1.json?.opened?.fromName === "Tunde" && a1?.plan === "pro" && a1?.billing === "pass" && a1.endsAt - t0 > 88 * DAY && a1.endsAt - t0 < 93 * DAY, JSON.stringify([o1.json, a1]));
   check("gift: the reply carries the new account", o1.json?.account?.plan?.billing === "pass");
   check("gift: it can't be opened twice", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
-  check("gift: the gift page says it's been opened, without the message", (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.state === "opened" && (await call("GET", "/v1/gift/open/GIFT-AAAA-BBBB")).json?.message === null);
+  check("gift: the gift page says it's been opened, without the message", (await call("POST", "/v1/gift/open", { body: { code: "GIFT-AAAA-BBBB" } })).json?.state === "opened" && (await call("POST", "/v1/gift/open", { body: { code: "GIFT-AAAA-BBBB" } })).json?.message === null);
   check("gift: someone else can't open it either", (await call("POST", "/v1/gift/redeem", { token: buyer.token, body: { code: "GIFT-AAAA-BBBB" } })).json?.error === "gift_opened");
   check("gift: a code that can't be one is refused", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "!!" } })).json?.error === "bad_code");
   check("gift: an unknown code is not found", (await call("POST", "/v1/gift/redeem", { token: ada.token, body: { code: "hello" } })).json?.error === "no_code");

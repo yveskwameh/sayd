@@ -73,7 +73,7 @@ for (const [path, name] of AUTH_ROUTES) {
 app.use("/v1/auth/apple/callback", async (c, next) =>
   (await ipLimited(c, "auth", "apple_callback")) ? c.html(openPage(c.env, { title: "Too many tries", text: "Wait a minute, then choose Apple in Sayd again.", link: null }), 429) : next()
 );
-for (const [path, name] of [["/v1/events", "events"], ["/v1/gift/checkout", "gift_checkout"], ["/v1/gift/status/*", "gift_status"], ["/v1/gift/open/*", "gift_open"], ["/v1/gift/open", "gift_open"], ["/v1/gift/status", "gift_status"], ["/v1/gift/redeem", "gift_redeem"]] as const) {
+for (const [path, name] of [["/v1/events", "events"], ["/v1/gift/checkout", "gift_checkout"], ["/v1/gift/open", "gift_open"], ["/v1/gift/status", "gift_status"], ["/v1/gift/redeem", "gift_redeem"]] as const) {
   app.use(path, async (c, next) => ((await ipLimited(c, "public", name)) ? c.json(ipReply, 429) : next()));
 }
 
@@ -241,25 +241,15 @@ app.post("/v1/gift/checkout", async (c) => {
   return c.json(await startGiftCheckout(c.env, body));
 });
 
-/** For the thank-you page after paying: the gift's state, and its code once paid. */
-app.get("/v1/gift/status/:id", async (c) => {
-  const g = await giftById(c.env, c.req.param("id"));
-  return g ? c.json(buyerView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift." }, 404);
-});
-
-/** For the page the gift email opens: who it's from, the message and whether it can still be opened. */
-app.get("/v1/gift/open/:code", async (c) => {
-  const g = await giftByCode(c.env, c.req.param("code"));
-  return g ? c.json(receiverView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift code." }, 404);
-});
-
-// The same two as POST, so the gift code and gift id travel in the body and stay out of request logs, which keep
-// addresses (security plan item 9). The website uses these; the GET versions stay until every page has moved.
+// Gift lookups are POST only, so the gift code and gift id travel in the body and stay out of request logs, which
+// keep addresses (security plan item 9). The GET versions were removed on 11 Nov 2026, after the website moved.
+/** For the thank-you page after paying: the gift's state, and its code once paid. Body { id }. */
 app.post("/v1/gift/status", async (c) => {
   const { id } = await c.req.json<{ id?: string }>().catch(() => ({ id: undefined }));
   const g = typeof id === "string" && id.length <= 64 ? await giftById(c.env, id) : null;
   return g ? c.json(buyerView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift." }, 404);
 });
+/** For the page the gift email opens: who it's from, the message and whether it can still be opened. Body { code }. */
 app.post("/v1/gift/open", async (c) => {
   const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
   const g = typeof code === "string" && code.length <= 64 ? await giftByCode(c.env, code) : null;

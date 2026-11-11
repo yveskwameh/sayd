@@ -267,7 +267,8 @@ export function passStartedEmail(env: Env, name: string, months: number, endsAt:
 // MARK: Gift passes (Yves, 9 Nov 2026)
 
 type GiftInfo = { code: string; months: number; to_name: string; from_name: string; message: string | null; send_at: number | null; delivery: "email" | "me" };
-const giftOpenUrl = (code: string) => `${SITE}/gift/open?c=${encodeURIComponent(code)}`;
+// The code goes after #, which browsers never send to a server, so it stays out of request logs (the page reads both).
+const giftOpenUrl = (code: string) => `${SITE}/gift/open#c=${encodeURIComponent(code)}`;
 const giftMessage = (m: string | null) =>
   m ? `<br><br><span class="t-ink" style="color:${INK};font-family:${SERIF};font-size:18px;line-height:1.5">&ldquo;${escapeHtml(m).replace(/\n/g, "<br>")}&rdquo;</span>` : "";
 const giftCodeLine = (code: string) =>
