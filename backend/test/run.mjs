@@ -22,6 +22,8 @@ async function call(method, path, { body, token, headers = {}, raw } = {}) {
   const res = await fetch(BASE + path, {
     method,
     headers: {
+      // Each test request comes from its own address, so the per-address limits only apply where a test means them to.
+      "x-test-ip": `test-${Math.random().toString(36).slice(2)}`,
       ...(body ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...headers,
@@ -43,6 +45,9 @@ function sqlRows(query) {
 function sql(query) {
   execSync(`npx wrangler d1 execute sayd --local --command ${JSON.stringify(query)}`, { stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
 }
+
+// Daily limits per email address and per account start fresh on every run.
+sql("DELETE FROM limit_counts");
 
 const email = `test.person+${Date.now()}@example.com`;
 
@@ -906,6 +911,108 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   const a1 = await adminIn();
   const a2 = await adminIn();
   check("one computer: admins keep every sign-in", (await call("GET", "/v1/me", { token: a1 })).status === 200 && (await call("GET", "/v1/me", { token: a2 })).status === 200);
+}
+
+
+// Security fixes (security plan, 11 Nov 2026)
+{
+  const e = `security+${Date.now()}@example.com`;
+  const signIn = async (addr) => {
+    sql(`DELETE FROM email_codes WHERE email = '${addr}'`);
+    const st = await call("POST", "/v1/auth/email/start", { body: { email: addr } });
+    return (await call("POST", "/v1/auth/email/verify", { body: { email: addr, code: st.json?.devCode } })).json;
+  };
+  const acct = await signIn(e);
+  const t = acct.token, uid = acct.user.id;
+
+  // Item 2: one dictation id counts once across Whisper and polishing, but never gives free words when reused.
+  const count = (words, dictationId, route) => call("POST", "/__dev/count-words", { body: { userId: uid, words, dictationId, route } });
+  check("words: a polished dictation counts its words", (await count(100, "dict-a", "chat")).json?.words === 100);
+  check("words: Whisper for the same dictation adds nothing when it heard fewer words", (await count(90, "dict-a", "transcribe")).json?.words === 100);
+  check("words: the same id sent again counts in full (no free words)", (await count(100, "dict-a", "chat")).json?.words === 200);
+  check("words: and again for Whisper", (await count(80, "dict-a", "transcribe")).json?.words === 280);
+  await count(50, "dict-b", "transcribe");
+  check("words: polishing that writes more than was heard adds the difference", (await count(70, "dict-b", "chat")).json?.words === 350);
+  check("words: without an id every request counts", (await count(10, undefined, "chat")).json?.words === 360);
+
+  // Item 2: characters sent to the writing model, per day.
+  const today = new Date().toISOString().slice(0, 10);
+  sql(`INSERT INTO rate_counts (user_id, bucket, n, at) VALUES ('${uid}', 'chat:c:${today}', 299990, ${Math.floor(Date.now() / 1000)}) ON CONFLICT(user_id, bucket) DO UPDATE SET n = 299990`);
+  const heavy = await call("POST", "/v1/chat", { token: t, body: { instructions: "Fix it.", prompt: "hello there, this is a test of the daily budget" } });
+  check("budget: Free over 300,000 characters a day is refused (429)", heavy.status === 429 && heavy.json?.error === "rate_limited", `${heavy.status} ${JSON.stringify(heavy.json)}`);
+  sql(`DELETE FROM rate_counts WHERE user_id = '${uid}' AND bucket = 'chat:c:${today}'`);
+  const long = await call("POST", "/v1/chat", { token: t, body: { instructions: "Fix it.", prompt: "a".repeat(20_001), kind: "rewrite" } });
+  check("budget: a rewrite over 20,000 characters is refused (400)", long.status === 400, String(long.status));
+
+  // Item 13: only WAV recordings.
+  const send = async (bytes) => {
+    const f = new FormData();
+    f.append("file", new Blob([bytes], { type: "audio/wav" }), "audio.wav");
+    return fetch(BASE + "/v1/transcribe", { method: "POST", headers: { authorization: `Bearer ${t}` }, body: f });
+  };
+  const notWav = await send(new Uint8Array(8000));
+  check("upload: a file that isn't WAV is refused (400)", notWav.status === 400 && (await notWav.json()).error === "bad_audio");
+  const wav = new Uint8Array(8000);
+  wav.set([..."RIFF"].map((ch) => ch.charCodeAt(0)), 0);
+  wav.set([..."WAVE"].map((ch) => ch.charCodeAt(0)), 8);
+  check("upload: a WAV file is accepted (reaches the speech step)", (await send(wav)).status !== 400);
+
+  // Item 15: sign-in codes per email address per day.
+  const capped = `codes+${Date.now()}@example.com`;
+  let last;
+  for (let i = 0; i < 11; i++) {
+    sql(`DELETE FROM email_codes WHERE email = '${capped}'`);
+    last = await call("POST", "/v1/auth/email/start", { body: { email: capped } });
+  }
+  check("codes: an 11th code to the same address in a day is refused", last.status === 429 && last.json?.error === "too_many_codes", `${last.status} ${JSON.stringify(last.json)}`);
+
+  // Item 15: wrong codes per email address per day, across new codes.
+  const guessed = `guess+${Date.now()}@example.com`;
+  let code;
+  for (let round = 0; round < 4; round++) {
+    sql(`DELETE FROM email_codes WHERE email = '${guessed}'`);
+    code = (await call("POST", "/v1/auth/email/start", { body: { email: guessed } })).json?.devCode;
+    const wrong = code === "000000" ? "111111" : "000000";
+    for (let i = 0; i < 5; i++) await call("POST", "/v1/auth/email/verify", { body: { email: guessed, code: wrong } });
+  }
+  sql(`DELETE FROM email_codes WHERE email = '${guessed}'`);
+  code = (await call("POST", "/v1/auth/email/start", { body: { email: guessed } })).json?.devCode;
+  const blocked = await call("POST", "/v1/auth/email/verify", { body: { email: guessed, code } });
+  check("codes: after 20 wrong codes in a day even the right code waits until tomorrow", blocked.status === 429 && blocked.json?.error === "too_many_tries", `${blocked.status} ${JSON.stringify(blocked.json)}`);
+
+  // Item 15: requests per address on sign-in routes.
+  let limited = false;
+  for (let i = 0; i < 25 && !limited; i++) {
+    const r = await call("POST", "/v1/auth/email/start", { body: { email: "nope" }, headers: { "x-test-ip": "203.0.113.9" } });
+    limited = r.status === 429 && r.json?.error === "rate_limited";
+  }
+  check("address limit: over 20 sign-in requests a minute from one address is refused", limited);
+  check("address limit: another address is not affected", (await call("POST", "/v1/auth/email/start", { body: { email: "nope" } })).status === 400);
+
+  // Item 15: wrong codes in Have a code?, per account per day.
+  let redeem;
+  for (let i = 0; i < 21; i++) redeem = await call("POST", "/v1/gift/redeem", { token: t, body: { code: `NOSUCH${i}X` } });
+  check("redeem: after 20 wrong codes in a day the account waits until tomorrow", redeem.status === 429 && redeem.json?.error === "too_many_tries", `${redeem.status} ${JSON.stringify(redeem.json)}`);
+
+  // Item 21: a payment message already handled is not handled again.
+  const msg = JSON.stringify({ type: "checkout.updated", data: { id: "chk_replay" } });
+  const h = polarHeaders(msg);
+  const firstHook = await call("POST", "/v1/polar/webhook", { raw: msg, headers: h });
+  const replay = await call("POST", "/v1/polar/webhook", { raw: msg, headers: h });
+  check("webhook: a resent message is not handled twice", firstHook.status === 200 && firstHook.json?.outcome !== "duplicate" && replay.json?.outcome === "duplicate", `${JSON.stringify(firstHook.json)} ${JSON.stringify(replay.json)}`);
+  const forged = await call("POST", "/v1/polar/webhook", { raw: msg.replace("checkout.updated", "order.paid"), headers: h });
+  check("webhook: a changed message with a copied signature is refused", forged.status === 403);
+
+  // Items 12 and 16: security headers.
+  const page = await fetch(`${BASE}/open`);
+  check("headers: pages can't be framed and have a content policy", page.headers.get("x-frame-options") === "DENY" && (page.headers.get("content-security-policy") ?? "").includes("frame-ancestors 'none'"));
+  const api = await fetch(`${BASE}/health`);
+  check("headers: replies say nosniff and HTTPS only", api.headers.get("x-content-type-options") === "nosniff" && (api.headers.get("strict-transport-security") ?? "").includes("max-age"));
+
+  // Item 9: gift lookups by POST, so codes stay out of request logs.
+  check("gift: POST lookup of an unknown code is not found", (await call("POST", "/v1/gift/open", { body: { code: "GIFT-ZZZZ-ZZZZ" } })).status === 404);
+  check("gift: POST lookup of an unknown gift is not found", (await call("POST", "/v1/gift/status", { body: { id: "nope" } })).status === 404);
+  check("gift: a code that isn't text is refused", (await call("POST", "/v1/gift/open", { body: { code: { x: 1 } } })).status === 404);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -5,6 +5,7 @@ import type { Env, User, Variables } from "./env";
 import { signInEmail } from "./emails";
 import { clientValue } from "./stats";
 import { fromBase64url, hmac, looksLikeEmail, now, randomId, randomToken, safeEqual, sixDigitCode } from "./util";
+import { addToday, countToday } from "./rate";
 
 type C = Context<{ Bindings: Env; Variables: Variables }>;
 
@@ -12,6 +13,11 @@ const SESSION_DAYS = 180;
 const CODE_MINUTES = 10;
 const CODE_RESEND_SECONDS = 45;
 const CODE_MAX_ATTEMPTS = 5;
+// A day's limits per email address (security plan item 15, 11 Nov 2026): asking for a new code resets the 5 tries,
+// so without a daily cap a code could be guessed slowly, and anyone's inbox could be flooded with codes.
+const CODES_PER_DAY = 10;
+const FAILED_TRIES_PER_DAY = 20;
+const emailKey = (env: Env, email: string) => hmac(env.AUTH_SECRET, "limit-email:" + email);
 
 export class AuthError extends Error {
   constructor(public status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502 | 503, public code: string, message: string) {
@@ -169,6 +175,9 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
   if (pending && t - pending.sent_at < CODE_RESEND_SECONDS) {
     throw new AuthError(429, "too_soon", "A code was just sent. Wait a few seconds before asking for another.");
   }
+  if ((await addToday(env, "code:" + (await emailKey(env, email)))) > CODES_PER_DAY) {
+    throw new AuthError(429, "too_many_codes", "Too many codes were sent to this address today. Try again tomorrow, or sign in with Google or Apple.");
+  }
 
   const code = sixDigitCode();
   await env.DB.prepare(
@@ -215,10 +224,15 @@ export async function verifyEmailCode(env: Env, rawEmail: string, rawCode: strin
   const t = now();
   if (!row || row.expires_at < t) throw new AuthError(400, "code_expired", "That code has expired. Ask for a new one.");
   if (row.attempts >= CODE_MAX_ATTEMPTS) throw new AuthError(429, "too_many_tries", "Too many tries. Ask for a new code.");
+  const triesKey = "tries:" + (await emailKey(env, email));
+  if ((await countToday(env, triesKey)) >= FAILED_TRIES_PER_DAY) {
+    throw new AuthError(429, "too_many_tries", "Too many wrong codes today. Try again tomorrow, or sign in with Google or Apple.");
+  }
 
   const expected = await hmac(env.AUTH_SECRET, `code:${email}:${code}`);
   if (code.length !== 6 || !safeEqual(expected, row.code_hash)) {
     await env.DB.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?").bind(email).run();
+    await addToday(env, triesKey);
     throw new AuthError(400, "bad_code", "That code didn't work. Check it and try again.");
   }
 

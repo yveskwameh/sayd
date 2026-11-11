@@ -9,7 +9,7 @@ import type { Env, User, Variables } from "./env";
 import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countTaste, countWords, isProStyle, overLimit, usageFor } from "./usage";
-import { overRate, rateReply } from "./rate";
+import { addToday, countToday, ipLimited, ipReply, overChatChars, overRate, rateReply } from "./rate";
 import { countWords as wordsIn } from "./util";
 import { dailySnapshot, trimStats } from "./stats";
 import { moneyData, recentEmails } from "./admin";
@@ -44,6 +44,38 @@ app.onError((err, c) => {
   console.log(JSON.stringify({ event: "error", message: String(err) }));
   return c.json({ error: "server", message: "Something went wrong on Sayd's side." }, 500);
 });
+
+// Security headers on every reply (security plan items 12 and 16, 11 Nov 2026). The only pages this Worker serves
+// are /open and the Sign in with Apple result page; they use one inline style and one inline script, and load the
+// logo and fonts from /email.
+app.use("*", async (c, next) => {
+  await next();
+  const h = c.res.headers;
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "DENY");
+  h.set("Referrer-Policy", "no-referrer");
+  h.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if ((h.get("content-type") ?? "").startsWith("text/html")) {
+    h.set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  }
+});
+
+// Requests without an account are limited per address, so sign-in can't be used to flood someone's inbox or
+// guess codes, and gifts and usage counts can't be spammed (security plan item 15). Polar's and Apple's server
+// messages are not limited here: they're checked by their signatures.
+const AUTH_ROUTES: [string, string][] = [
+  ["/v1/auth/email/start", "email_start"], ["/v1/auth/email/verify", "email_verify"], ["/v1/auth/google", "google"],
+  ["/v1/auth/google/code", "google_code"], ["/v1/auth/apple/start", "apple_start"], ["/v1/auth/apple/finish", "apple_finish"],
+];
+for (const [path, name] of AUTH_ROUTES) {
+  app.use(path, async (c, next) => ((await ipLimited(c, "auth", name)) ? c.json(ipReply, 429) : next()));
+}
+app.use("/v1/auth/apple/callback", async (c, next) =>
+  (await ipLimited(c, "auth", "apple_callback")) ? c.html(openPage(c.env, { title: "Too many tries", text: "Wait a minute, then choose Apple in Sayd again.", link: null }), 429) : next()
+);
+for (const [path, name] of [["/v1/events", "events"], ["/v1/gift/checkout", "gift_checkout"], ["/v1/gift/status/*", "gift_status"], ["/v1/gift/open/*", "gift_open"], ["/v1/gift/open", "gift_open"], ["/v1/gift/status", "gift_status"], ["/v1/gift/redeem", "gift_redeem"]] as const) {
+  app.use(path, async (c, next) => ((await ipLimited(c, "public", name)) ? c.json(ipReply, 429) : next()));
+}
 
 app.get("/health", (c) => c.json({ ok: true }));
 
@@ -221,6 +253,19 @@ app.get("/v1/gift/open/:code", async (c) => {
   return g ? c.json(receiverView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift code." }, 404);
 });
 
+// The same two as POST, so the gift code and gift id travel in the body and stay out of request logs, which keep
+// addresses (security plan item 9). The website uses these; the GET versions stay until every page has moved.
+app.post("/v1/gift/status", async (c) => {
+  const { id } = await c.req.json<{ id?: string }>().catch(() => ({ id: undefined }));
+  const g = typeof id === "string" && id.length <= 64 ? await giftById(c.env, id) : null;
+  return g ? c.json(buyerView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift." }, 404);
+});
+app.post("/v1/gift/open", async (c) => {
+  const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
+  const g = typeof code === "string" && code.length <= 64 ? await giftByCode(c.env, code) : null;
+  return g ? c.json(receiverView(g)) : c.json({ error: "no_gift", message: "We couldn't find that gift code." }, 404);
+});
+
 /**
  * The app's "Have a code?" box: opens a gift, or a free Pro code made in the dashboard (procodes.ts).
  * Returns { opened: { months, endsAt, fromName, extended }, account }; free Pro codes are "from" Sayd.
@@ -228,14 +273,24 @@ app.get("/v1/gift/open/:code", async (c) => {
 app.post("/v1/gift/redeem", requireUser, async (c) => {
   const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
   const user = c.get("user");
+  // Guessing codes (security plan item 15): at most 20 wrong codes a day per account.
+  const wrongKey = "redeem:" + user.id;
+  if ((await countToday(c.env, wrongKey)) >= 20) {
+    return c.json({ error: "too_many_tries", message: "Too many wrong codes today. Check the code and try again tomorrow." }, 429);
+  }
   const giftCode = cleanCode(code);
   const proCode = cleanProCode(code);
   let opened;
-  if (giftCode && (await giftByCode(c.env, giftCode))) opened = await openGift(c.env, user, code);
-  else if (proCode && (await proCodeByCode(c.env, proCode))) opened = await openProCode(c.env, user, proCode);
-  else if (giftCode) opened = await openGift(c.env, user, code);
-  else if (proCode) throw new AuthError(404, "no_code", "We couldn't find that code. Check it and try again.");
-  else throw new AuthError(400, "bad_code", "That doesn't look like a code. Codes are letters and numbers, like GIFT-7KQ4-M2XP or SAYDTRIAL.");
+  try {
+    if (giftCode && (await giftByCode(c.env, giftCode))) opened = await openGift(c.env, user, code);
+    else if (proCode && (await proCodeByCode(c.env, proCode))) opened = await openProCode(c.env, user, proCode);
+    else if (giftCode) opened = await openGift(c.env, user, code);
+    else if (proCode) throw new AuthError(404, "no_code", "We couldn't find that code. Check it and try again.");
+    else throw new AuthError(400, "bad_code", "That doesn't look like a code. Codes are letters and numbers, like GIFT-7KQ4-M2XP or SAYDTRIAL.");
+  } catch (e) {
+    if (e instanceof AuthError && (e.status === 404 || e.code === "bad_code" || e.code === "no_gift" || e.code === "no_code")) await addToday(c.env, wrongKey);
+    throw e;
+  }
   c.executionCtx.waitUntil(notePlanEvent(c.env, "pass", 0));
   const fresh = await loadUser(c.env, user.id);
   return c.json({ opened, account: await account(c.env, fresh ?? user) });
@@ -297,7 +352,9 @@ app.post("/v1/chat", requireUser, async (c) => {
   const user = c.get("user");
   const body = await c.req.json<{ instructions?: string; prompt?: string; maxTokens?: number; kind?: "rewrite" | "summary"; style?: string }>();
   const kind = body.kind === "summary" ? "summary" : "rewrite";
-  if (!body.instructions || !body.prompt || body.prompt.length > 40_000 || body.instructions.length > 8_000) {
+  // A rewrite is one dictation (at most about 6 minutes of speech), so 20,000 characters is plenty; summaries read more.
+  const maxPrompt = kind === "rewrite" ? 20_000 : 40_000;
+  if (!body.instructions || !body.prompt || typeof body.prompt !== "string" || typeof body.instructions !== "string" || body.prompt.length > maxPrompt || body.instructions.length > 8_000) {
     return c.json({ error: "bad_request", message: "That request was too big or empty." }, 400);
   }
   if (user.suspended_at) return c.json(suspendedReply, 403);
@@ -305,6 +362,9 @@ app.post("/v1/chat", requireUser, async (c) => {
     return c.json({ error: "pro_only", message: "AI summaries are part of Pro." }, 403);
   }
   if (await overRate(c.env, user.id, "chat")) return c.json(rateReply, 429, { "x-sayd-limited": "1" });
+  if (await overChatChars(c.env, user, body.instructions.length + body.prompt.length)) {
+    return c.json({ error: "rate_limited", message: "This account has sent a lot of text to Sayd's AI today. Sayd keeps working privately on your computer, and the cloud is back tomorrow." }, 429, { "x-sayd-limited": "1" });
+  }
   // Polish, Structure and Pidgin laid out like Structure are Pro. Free gets a weekly taste of them, counted here.
   const taste = kind === "rewrite" && user.plan === "free" && isProStyle(body.instructions);
   if (kind === "rewrite") {
@@ -321,7 +381,7 @@ app.post("/v1/chat", requireUser, async (c) => {
   const started = Date.now();
   const bg = Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id });
   const { text, provider, model } = await chatFirst(c.env, modelsFor(c.env, user), body.instructions, body.prompt, Math.min(Math.max(body.maxTokens ?? 800, 16), 4000), bg);
-  if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
+  if (kind === "rewrite") await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"), "chat");
   if (taste) await countTaste(c.env, user, wordsIn(text));
 
   const ms = Date.now() - started;
@@ -346,11 +406,18 @@ app.post("/v1/transcribe", requireUser, async (c) => {
   if (!(file instanceof File) || file.size < 3_200 || file.size > 12_000_000) {
     return c.json({ error: "bad_audio", message: "That recording was empty or too long." }, 400);
   }
-  const prompt = typeof form.get("prompt") === "string" ? (form.get("prompt") as string) : "";
+  // Only WAV recordings, which is what both apps send (security plan item 13): "RIFF" then "WAVE".
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const tag = (from: number) => String.fromCharCode(...head.slice(from, from + 4));
+  if (tag(0) !== "RIFF" || tag(8) !== "WAVE") {
+    return c.json({ error: "bad_audio", message: "That recording wasn't in a format Sayd reads." }, 400);
+  }
+  // The person's own words, as spelling hints. Whisper reads only about 220 tokens of it, so longer is cut.
+  const prompt = typeof form.get("prompt") === "string" ? (form.get("prompt") as string).slice(0, 1_000) : "";
 
   const started = Date.now();
   const text = await transcribe(c.env, file, prompt, Object.assign((p: Promise<unknown>) => c.executionCtx.waitUntil(p), { userId: user.id }));
-  await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"));
+  await countWords(c.env, user, wordsIn(text), c.req.header("X-Sayd-Dictation"), "transcribe");
 
   const ms = Date.now() - started;
   console.log(JSON.stringify({ event: "transcribe", ms, kb: Math.round(file.size / 1024), plan: user.plan }));
@@ -373,6 +440,17 @@ app.post("/v1/admin/test-emails", requireUser, async (c) => {
 app.post("/__dev/user-action/:id", async (c) => {
   if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
   return c.json(await userAction(c.env, c.req.param("id"), await c.req.json<UserAction>()));
+});
+
+// Local testing only: counts words the way /v1/chat and /v1/transcribe do after the AI answers, because the
+// tests never reach a real AI model.
+app.post("/__dev/count-words", async (c) => {
+  if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
+  const { userId, words, dictationId, route } = await c.req.json<{ userId: string; words: number; dictationId?: string; route: "chat" | "transcribe" }>();
+  const user = await loadUser(c.env, userId);
+  if (!user) return c.json({ error: "no_user" }, 404);
+  await countWords(c.env, user, words, dictationId, route);
+  return c.json(await usageFor(c.env, user));
 });
 
 // Local testing only: the dashboard's founding places change over HTTP, for the same reason.
@@ -408,6 +486,12 @@ app.post("/v1/polar/webhook", async (c) => {
       })
     );
     return c.json({ error: "bad_signature" }, 403);
+  }
+  // A genuine message already handled is not handled again (security plan item 21), so one captured within its
+  // 5 minutes can't be sent twice. Recorded only after it was handled, so Polar's own retries of a failure still work.
+  const hookId = c.req.header("webhook-id")!;
+  if (await c.env.DB.prepare("SELECT 1 FROM webhook_seen WHERE id = ?").bind(hookId).first()) {
+    return c.json({ ok: true, outcome: "duplicate" });
   }
   const event = JSON.parse(raw) as PolarEvent;
   let userId: string | null, before: User | null, outcome: string;
@@ -457,6 +541,7 @@ app.post("/v1/polar/webhook", async (c) => {
       ])
     );
   }
+  await c.env.DB.prepare("INSERT OR IGNORE INTO webhook_seen (id, at) VALUES (?, ?)").bind(hookId, Math.floor(Date.now() / 1000)).run();
   console.log(JSON.stringify({ event: "polar", type: event.type, outcome }));
   return c.json({ ok: true, outcome });
 });

@@ -4,6 +4,10 @@ name = "sayd-backend"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
+# Only api.getsayd.xyz serves the API (security plan item 16, 11 Nov 2026): the old workers.dev address and
+# preview addresses are off, so nothing reaches the Worker around the domain's own rules. The apps never used them.
+workers_dev = false
+preview_urls = false
 
 # Clean up old word-count rows, expired codes and expired sessions once a day.
 [triggers]
@@ -24,6 +28,18 @@ directory = "./public"
 [ai]
 binding = "AI"
 
+# Cloudflare's rate limiter (free, counted per Cloudflare location): requests per address per minute on routes
+# that need no account (security plan item 15, 11 Nov 2026). Sign-in routes are stricter than gifts and usage counts.
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1101"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "RL_PUBLIC"
+namespace_id = "1102"
+simple = { limit = 60, period = 60 }
+
 [observability]
 enabled = true
 
@@ -39,6 +55,8 @@ FREE_WEEKLY_WORDS = "4000"
 FREE_TASTE_WORDS = "1000"
 RATE_PER_MINUTE = "30"
 RATE_PER_DAY = "2000"
+FREE_DAILY_CHARS = "300000"      # characters a day a Free account may send to the writing model (security plan item 2)
+PRO_DAILY_CHARS = "3000000"
 # This Worker's public address. Emails load the logo and fonts from here, and email buttons go to PUBLIC_URL/open.
 PUBLIC_URL = "https://api.getsayd.xyz"
 # The website. After paying, Polar sends the buyer to SITE_URL/checkout/success; the back button goes to SITE_URL/pricing.

@@ -69,23 +69,38 @@ export async function overLimit(env: Env, user: User): Promise<UsageInfo | null>
 }
 
 /**
- * Adds a dictation's words to this week's count. With a dictation id, each dictation
- * counts once, even when it used Whisper and cloud polishing.
+ * Adds a dictation's words to this week's count. With a dictation id, Whisper and cloud polishing for the same
+ * dictation count once: the second route only adds what it wrote beyond the first (security plan item 2, 11 Nov
+ * 2026). The same route again with the same id counts in full, so an app that reuses one id can't get free words.
  */
-export async function countWords(env: Env, user: User, words: number, dictationId?: string): Promise<void> {
+export async function countWords(env: Env, user: User, words: number, dictationId?: string, route: "transcribe" | "chat" = "chat"): Promise<void> {
   if (words <= 0) return;
   const week = isoWeek();
+  let add = words;
   if (dictationId) {
-    const result = await env.DB.prepare("INSERT OR IGNORE INTO counted (user_id, dictation_id, week) VALUES (?, ?, ?)")
-      .bind(user.id, dictationId.slice(0, 64), week)
-      .run();
-    if (!result.meta.changes) return; // already counted
+    const id = dictationId.slice(0, 64);
+    const row = await env.DB.prepare("SELECT routes, words FROM counted WHERE user_id = ? AND dictation_id = ?")
+      .bind(user.id, id)
+      .first<{ routes: string; words: number }>();
+    if (!row) {
+      await env.DB.prepare("INSERT OR IGNORE INTO counted (user_id, dictation_id, week, routes, words) VALUES (?, ?, ?, ?, ?)")
+        .bind(user.id, id, week, route, words)
+        .run();
+    } else if (!row.routes.split(",").includes(route)) {
+      // The other half of the same dictation: only the words beyond what was already counted.
+      add = Math.max(0, words - row.words);
+      await env.DB.prepare("UPDATE counted SET routes = ?, words = max(words, ?) WHERE user_id = ? AND dictation_id = ?")
+        .bind(row.routes ? `${row.routes},${route}` : route, words, user.id, id)
+        .run();
+    }
+    // Same route again with the same id: a new request, counted in full.
   }
+  if (add <= 0) return;
   await env.DB.prepare(
     `INSERT INTO usage (user_id, week, words) VALUES (?, ?, ?)
      ON CONFLICT(user_id, week) DO UPDATE SET words = words + excluded.words`
   )
-    .bind(user.id, week, words)
+    .bind(user.id, week, add)
     .run();
 }
 
@@ -98,6 +113,8 @@ export async function cleanUp(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
     env.DB.prepare("DELETE FROM rate_counts WHERE at < ?").bind(t - 2 * 86_400),
+    env.DB.prepare("DELETE FROM limit_counts WHERE at < ?").bind(t - 2 * 86_400),
+    env.DB.prepare("DELETE FROM webhook_seen WHERE at < ?").bind(t - 7 * 86_400),
     // Sign-ins replaced by another computer more than 30 days ago, whose computer never asked again.
     env.DB.prepare("DELETE FROM sessions WHERE replaced_at IS NOT NULL AND replaced_at < ?").bind(t - 30 * 86_400),
   ]);

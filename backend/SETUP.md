@@ -144,7 +144,7 @@ Monthly AI budget: set in Finance > Costs and profit (settings `ai_budget_cents`
 1. `cp .dev.vars.example .dev.vars` and put any long string in `AUTH_SECRET`. Leave `RESEND_API_KEY` empty, so sign-in codes come back in the reply instead of by email. Add `POLAR_WEBHOOK_SECRET=whsec_c2F5ZC10ZXN0LXNlY3JldC0xMjM0NTY3ODk=`, then run `node test/apple-key.mjs` once (a throwaway Sign in with Apple key for the tests).
 2. `npm run db:local`
 3. `npm run dev:test -- --var GOOGLE_CLIENT_IDS:test-client --var GOOGLE_CERTS_URL:http://127.0.0.1:8799/certs --var APPLE_KEYS_URL:http://127.0.0.1:8798/auth/keys --var APPLE_AUTH_URL:http://127.0.0.1:8798 --var POLAR_PRODUCT_MONTHLY:8517eda0-3a99-43b2-b5d8-d3865fdd25db --var POLAR_PRODUCT_YEARLY:25011cae-2a5b-4b89-8140-46ba3fa23816 --var POLAR_PRODUCT_FOUNDER:d8991611-8edd-4b16-bc65-fa35137669ab --var POLAR_PRODUCT_PASS3:ee81675e-b1f6-46ec-acbe-1a7e51ae1f55 --var POLAR_PRODUCT_PASS12:6515bada-9a6b-47f7-b43c-321e34904785` (the tests use Polar's sandbox product ids; wrangler.toml has the live ones)
-4. In a second Terminal tab: `npm test`. It runs 214 checks (10 Nov 2026) against the local Worker: email codes, Google and Apple tokens (real signatures from stand-in key servers), sessions, the weekly limit, Pro, Polar payments and sign out.
+4. In a second Terminal tab: `npm test`. It runs 254 checks (11 Nov 2026) against the local Worker: email codes, Google and Apple tokens (real signatures from stand-in key servers), sessions, the weekly limit, Pro, Polar payments and sign out.
 
 ## Privacy
 

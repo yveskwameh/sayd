@@ -4,6 +4,8 @@
 export type Env = {
   DB: D1Database;
   AI?: Ai;                           // Cloudflare Workers AI: the free backup when Groq is busy or out of quota
+  RL_AUTH?: RateLimit;               // Cloudflare rate limiter: sign-in routes, per address (wrangler.toml [[ratelimits]])
+  RL_PUBLIC?: RateLimit;             // Cloudflare rate limiter: other routes without an account (gifts, usage counts)
 
   // Secrets
   AUTH_SECRET: string;               // long random string; signs session tokens and email codes
@@ -38,6 +40,8 @@ export type Env = {
   FREE_TASTE_WORDS?: string;         // "1000": Free's weekly taste of Pro styles, counted by the server
   RATE_PER_MINUTE?: string;          // "30": requests a minute per account on each AI route
   RATE_PER_DAY?: string;             // "2000": requests a day per account on each AI route
+  FREE_DAILY_CHARS?: string;         // "300000": characters a day a Free account may send to the writing model
+  PRO_DAILY_CHARS?: string;          // "3000000": the same for Pro
   POLAR_PRODUCT_MONTHLY?: string;    // Polar product ids (Sayd Pro Monthly, Pro Yearly, Founding Member)
   POLAR_PRODUCT_YEARLY?: string;
   POLAR_PRODUCT_FOUNDER?: string;
