@@ -68,6 +68,12 @@ class Inserter(private val service: AccessibilityService) {
             SaydLog.add("insert 2: field doesn't accept set text")
             return false
         }
+        // No cursor reported (-1): the app may be showing its placeholder as text (WhatsApp shows "Message"), and
+        // setting the text could also wipe what's really there. Paste instead, which goes in at the real cursor.
+        if (field.textSelectionStart < 0 || field.textSelectionEnd < 0) {
+            SaydLog.add("insert 2: no cursor position reported, skipping to paste")
+            return false
+        }
         val current = visibleText(field)
         var start = field.textSelectionStart
         var end = field.textSelectionEnd
@@ -96,14 +102,30 @@ class Inserter(private val service: AccessibilityService) {
 
     // 3. Paste.
     private fun paste(field: AccessibilityNodeInfo, raw: String): Boolean {
-        val before = visibleText(field)
-        val text = Instant.fit(raw, before)
+        val before = field.text?.toString() ?: ""
+        // Without a known cursor, the text before it can't be trusted (it may be the placeholder), so treat it as a fresh start.
+        val cursorKnown = field.textSelectionStart >= 0
+        val text = Instant.fit(raw, if (cursorKnown) visibleText(field).take(field.textSelectionStart) else "")
+        val clip = service.getSystemService(ClipboardManager::class.java)
+        val previous = try {
+            clip.primaryClip
+        } catch (_: Exception) {
+            null
+        }
         copy(text)
         val done = field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         Thread.sleep(150)
         field.refresh()
-        val ok = done && visibleText(field).length > before.length
+        val after = field.text?.toString() ?: ""
+        val ok = done && after != before && after.contains(text.trim())
         SaydLog.add("insert 3: paste ${if (ok) "worked" else "failed"}")
+        // Put back whatever the person had copied, so Sayd doesn't eat their clipboard.
+        if (ok && previous != null) {
+            try {
+                clip.setPrimaryClip(previous)
+            } catch (_: Exception) {
+            }
+        }
         return ok
     }
 
