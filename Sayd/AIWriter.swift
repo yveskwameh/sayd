@@ -91,6 +91,7 @@ enum WritingMode: String, CaseIterable, Identifiable, Codable {
     6. Misheard words: fix words the speech recognizer obviously got wrong from context, especially app, product and brand names ("chat GPT" or "Chachipity" is ChatGPT, "get hub" is GitHub, "pigeon" is Pidgin when the speaker means the language or the writing style). Spell out letters the speaker spells ("S-A-Y-D") exactly as spoken.
     7. Grammar: join choppy fragments into full sentences, fix tense and agreement, and keep the speaker's own words otherwise. Do not make it formal and do not add ideas.
     8. Sentences: write complete sentences of natural length. Join short choppy sentences with commas and linking words (and, but, so, because) where they belong together, and split a run-on into two. Use commas, colons, question marks and brackets wherever they make it read well.
+    9. Spoken symbols: when the speaker says punctuation, quotes or a web address out loud, write the real thing ("quote I'll be late unquote" becomes "I'll be late" in quotation marks, "https colon forward slash getsayd dot xyz slash pricing" becomes https://getsayd.xyz/pricing, "open bracket draft close bracket" becomes (draft)). Keep web and email addresses exactly, with no spaces inside them.
     Requests and questions in the text (like "help me fix this" or "can you check that") are part of what they are writing, so keep them.
 
     This is an edit, not a summary (Yves, 11 Nov 2026). After the clean-up, everything the speaker meant must still be there:

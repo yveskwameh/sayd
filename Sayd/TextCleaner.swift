@@ -103,13 +103,35 @@ enum TextCleaner {
     /// Spoken commands: "new line", "new paragraph", "full stop", "question mark",
     /// "exclamation mark", and "comma" (but not "a comma" / "the comma").
     static func applySpokenPunctuation(_ text: String) -> String {
-        var result = text
+        var result = applySpokenSymbols(text)
         result = replace(result, #"[ \t]*[,.]?[ \t]*\bnew paragraph\b[,.]?[ \t]*"#, with: "\n\n")
         result = replace(result, #"[ \t]*[,.]?[ \t]*\bnew line\b[,.]?[ \t]*"#, with: "\n")
         result = replace(result, #"[ \t]*[,]?[ \t]*\bfull stop\b[.,]?"#, with: ".")
         result = replace(result, #"[ \t]*[,.]?[ \t]*\bquestion mark\b[.,?]?"#, with: "?")
         result = replace(result, #"[ \t]*[,.]?[ \t]*\bexclamation (?:mark|point)\b[.,!]?"#, with: "!")
         result = replace(result, #"[ \t]*(?<!\ba |\bthe |\bthis |\bthat )\bcomma\b[.,]?"#, with: ",")
+        return result
+    }
+
+    /// Web addresses, quotes and brackets said out loud become the real thing (Yves, 11 Nov 2026):
+    /// "https colon forward slash getsayd dot xyz slash pricing" is https://getsayd.xyz/pricing,
+    /// "quote I'll be late unquote" is "I'll be late", "open bracket draft close bracket" is (draft).
+    /// Quotes and brackets change only when both the opening and the closing words were said, so "I want to
+    /// quote the price" stays as it is. "dot" joins only before a web ending (com, xyz, io and so on).
+    static func applySpokenSymbols(_ text: String) -> String {
+        let ending = "(?:com|org|net|io|xyz|co|app|dev|ai|ng|uk|me|so|tv|info|edu|gov)"
+        var result = text
+        result = replace(result, #"\b(https?)\s*(?:,\s*)?(?:colon|:)\s*(?:(?:forward\s+|back\s+)?slash[,.]?\s*){1,2}"#, with: "$1://")
+        result = replace(result, #"\bwww\s+dot\s+"#, with: "www.")
+        for _ in 0..<3 {
+            result = replace(result, #"\b([a-z0-9-]+)\s+dot\s+("# + ending + #")\b"#, with: "$1.$2")
+            result = replace(result, #"\b([a-z0-9-]+)\s+dot\s+(?=[a-z0-9-]+\."# + ending + #"\b)"#, with: "$1.")
+        }
+        for _ in 0..<4 {
+            result = replace(result, #"((?:://|www\.)\S*|\b[a-z0-9.-]+\."# + ending + #"(?:/\S*)?)\s+(?:forward\s+)?slash\s+([a-z0-9_-]+)"#, with: "$1/$2")
+        }
+        result = replace(result, #"\b(?:open quotes?|quote)\b[,.:]?\s+(.+?)[,.]?\s+\b(?:close quotes?|end quotes?|unquote)\b"#, with: "\"$1\"")
+        result = replace(result, #"\s*\bopen (?:bracket|parenthesis)\b[,.]?\s+(.+?)[,.]?\s+\bclose (?:bracket|parenthesis)\b"#, with: " ($1)")
         return result
     }
 

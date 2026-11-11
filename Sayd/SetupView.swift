@@ -125,7 +125,11 @@ struct SetupView: View {
             }
             Spacer()
             if canSkip {
-                Button("Skip for now") { advance() }
+                Button("Skip for now") {
+                    // Skipping the apps step still gives every known app the style that fits it.
+                    if step == .apps { applyApps(all: true) }
+                    advance()
+                }
                     .buttonStyle(.pointer)
                     .font(.geist(13, .semibold))
                     .foregroundStyle(Palette.muted)
@@ -618,8 +622,9 @@ struct SetupView: View {
         }
     }
 
-    private func applyApps() {
-        for group in appGroups where apps.contains(group.name) {
+    /// `all`: the step was skipped, so every known app gets its usual style (the default style is left alone).
+    private func applyApps(all: Bool = false) {
+        for group in appGroups where all ? !group.bundleIDs.isEmpty : apps.contains(group.name) {
             if group.bundleIDs.isEmpty {
                 state.writingMode = group.style
             }
