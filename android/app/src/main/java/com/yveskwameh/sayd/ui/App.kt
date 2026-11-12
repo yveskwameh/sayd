@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -184,11 +185,16 @@ fun SaydApp(state: SaydState, host: Host) {
         }
     }
 
-    val lightScreen = state.screen == Screen.Main && state.tab != Tab.History && state.talk == Talk.Closed
+    val dark = when (state.appearance) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+    val lightScreen = !dark && state.screen == Screen.Main && state.tab != Tab.History && state.talk == Talk.Closed
     SideEffect { host.lightBars(lightScreen) }
 
-    CompositionLocalProvider(LocalReduceMotion provides reduce) {
-        Box(Modifier.fillMaxSize().background(C.White)) {
+    CompositionLocalProvider(LocalReduceMotion provides reduce, LocalSaydColors provides if (dark) DarkColors else LightColors) {
+        Box(Modifier.fillMaxSize().background(C.bg)) {
             when (state.screen) {
                 Screen.SignIn -> SignInScreen { token, email ->
                     Store.setToken(ctx, token, email)
@@ -230,9 +236,9 @@ fun SaydApp(state: SaydState, host: Host) {
                 LaunchedEffect(toast) { delay(1800); state.toast = null }
                 Box(
                     Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 104.dp)
-                        .clip(RoundedCornerShape(50)).background(C.Ink).padding(horizontal = 18.dp, vertical = 12.dp)
+                        .clip(RoundedCornerShape(50)).background(C.ink).padding(horizontal = 18.dp, vertical = 12.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
-                ) { Txt(toast, style = textStyle(14.sp, C.White, FontWeight.Medium)) }
+                ) { Txt(toast, style = textStyle(14.sp, C.bg, FontWeight.Medium)) }
             }
         }
     }
@@ -284,6 +290,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 state,
                 onStrip = { host.openAccessibility() },
                 onDuck = { Store.setDuck(ctx, !state.duck); state.duck = !state.duck },
+                onAppearance = { Store.setAppearance(ctx, it); state.appearance = it },
                 onDetail = { state.detail = it },
                 onCheckSetup = { state.setupStep = 0; state.advanceSetup(); state.screen = Screen.Setup },
                 onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },

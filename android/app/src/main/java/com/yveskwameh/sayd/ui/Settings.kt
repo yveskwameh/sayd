@@ -53,6 +53,7 @@ fun SettingsScreen(
     state: SaydState,
     onStrip: () -> Unit,
     onDuck: () -> Unit,
+    onAppearance: (String) -> Unit,
     onDetail: (Detail) -> Unit,
     onCheckSetup: () -> Unit,
     onGoPro: () -> Unit,
@@ -60,12 +61,12 @@ fun SettingsScreen(
 ) {
     val toFix = listOf(state.micOn, state.bubbleOn, state.batteryOn).count { !it }
     Column(
-        Modifier.fillMaxSize().background(C.Paper).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp),
     ) {
-        Txt("Settings", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 18.dp).semantics { heading() }, textStyle(40.sp, C.Ink, serif = true))
-        Column(Modifier.fillMaxWidth().card(C.White, 24.dp).padding(16.dp)) {
-            Txt("Default style", style = textStyle(15.sp, C.Ink, FontWeight.SemiBold))
-            Txt("Used in every app unless you pick one for that app", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.Muted))
+        Txt("Settings", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 18.dp).semantics { heading() }, textStyle(40.sp, C.ink, serif = true))
+        Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(16.dp)) {
+            Txt("Default style", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+            Txt("Used in every app unless you pick one for that app", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.muted))
             StylePill(state.mode) { state.setMode(it) }
         }
         Spacer(Modifier.height(10.dp))
@@ -82,23 +83,32 @@ fun SettingsScreen(
             NavTile(R.drawable.hi_security_check, "Setup check", if (toFix == 0) "All good" else "$toFix to fix", onCheckSetup)
         }
         Row(
-            Modifier.fillMaxWidth().card(C.Evergreen, 24.dp).padding(16.dp),
+            Modifier.fillMaxWidth().card(C.hero, 24.dp).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Txt("You're on ${state.planTitle}", style = textStyle(15.sp, C.White, FontWeight.SemiBold))
+                Txt("You're on ${state.planTitle}", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
                 Txt(
                     if (state.isPro) "Unlimited words and every style" else "%,d cloud words left this week".format(state.cloudLeft),
-                    Modifier.padding(top = 2.dp), textStyle(13.sp, C.MutedOnDark),
+                    Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted),
                 )
             }
-            if (!state.isPro) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.Mint, ink = C.Evergreen, onClick = onGoPro)
-            else TextLink("Details", color = C.Mint) { onDetail(Detail.Plan) }
+            if (!state.isPro) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.heroAccent, ink = C.onHeroAccent, onClick = onGoPro)
+            else TextLink("Details", color = C.heroAccent) { onDetail(Detail.Plan) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(16.dp)) {
+            Txt("Appearance", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+            Txt("Same colours as Sayd on your computer", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.muted))
+            val values = listOf("system", "light", "dark")
+            Segmented(listOf("Match my phone", "Light", "Dark"), values.indexOf(state.appearance).coerceAtLeast(0), labelPrefix = "Appearance ") {
+                onAppearance(values[it])
+            }
         }
         Row(Modifier.padding(top = 10.dp)) {
-            TextLink(state.email?.let { "Sign out of $it" } ?: "Sign out", color = C.InkSoft, icon = R.drawable.hi_logout, onClick = onSignOut)
+            TextLink(state.email?.let { "Sign out of $it" } ?: "Sign out", color = C.ink, icon = R.drawable.hi_logout, onClick = onSignOut)
         }
-        if (state.debuggable) TextLink("Test log", color = C.InkSoft) { onDetail(Detail.Log) }
+        if (state.debuggable) TextLink("Test log", color = C.ink) { onDetail(Detail.Log) }
         Spacer(Modifier.height(120.dp))
     }
 }
@@ -109,10 +119,10 @@ private fun TileRow(content: @Composable RowScope.() -> Unit) =
 
 @Composable
 private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (on) C.Evergreen else C.White, smooth(350), label = "fill")
-    val ink by animateColorAsState(if (on) C.White else C.Ink, smooth(350), label = "ink")
-    val subInk by animateColorAsState(if (on) C.MutedOnDark else C.Muted, smooth(350), label = "sub")
-    val track by animateColorAsState(if (on) C.Mint else C.Line, smooth(300), label = "track")
+    val fill by animateColorAsState(if (on) C.hero else C.surface, smooth(350), label = "fill")
+    val ink by animateColorAsState(if (on) C.onHero else C.ink, smooth(350), label = "ink")
+    val subInk by animateColorAsState(if (on) C.onHeroMuted else C.muted, smooth(350), label = "sub")
+    val track by animateColorAsState(if (on) C.heroAccent else C.line, smooth(300), label = "track")
     val knobX by animateDpAsState(if (on) 18.dp else 0.dp, springy(0.55f, 500f), label = "knob")
     Column(
         Modifier
@@ -125,7 +135,7 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
-            Box(Modifier.offset(x = knobX).size(20.dp).clip(CircleShape).background(if (on) C.Evergreen else C.White))
+            Box(Modifier.offset(x = knobX).size(20.dp).clip(CircleShape).background(if (on) C.hero else C.surface))
         }
         Column(Modifier.padding(top = 18.dp)) {
             Txt(title, style = textStyle(15.sp, ink, FontWeight.SemiBold))
@@ -137,13 +147,13 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
 @Composable
 private fun RowScope.NavTile(icon: Int, title: String, sub: String, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).heightIn(min = 112.dp).card(C.White, 24.dp).tap(label = "Open $title", scale = 0.97f, onClick = onClick).padding(16.dp),
+        Modifier.weight(1f).heightIn(min = 112.dp).surfaceCard(24.dp).tap(label = "Open $title", scale = 0.97f, onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Hi(icon, C.AccentText, 24.dp)
+        Hi(icon, C.accentText, 24.dp)
         Column(Modifier.padding(top = 18.dp)) {
-            Txt(title, style = textStyle(15.sp, C.Ink, FontWeight.SemiBold))
-            Txt(sub, style = textStyle(13.sp, C.Muted))
+            Txt(title, style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+            Txt(sub, style = textStyle(13.sp, C.muted))
         }
     }
 }
@@ -159,29 +169,29 @@ fun DetailScreen(
     onUnhide: (String) -> Unit,
     onGoPro: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(C.Paper).statusBarsPadding().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(
             Modifier.padding(top = 8.dp).heightIn(min = 48.dp).tap(label = "Back to Settings", onClick = onBack).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Hi(R.drawable.hi_arrow_left, C.Ink, 22.dp)
-            Txt("Settings", Modifier.padding(start = 6.dp), textStyle(15.sp, C.Ink, FontWeight.Medium))
+            Hi(R.drawable.hi_arrow_left, C.ink, 22.dp)
+            Txt("Settings", Modifier.padding(start = 6.dp), textStyle(15.sp, C.ink, FontWeight.Medium))
         }
         val title = when (detail) {
             Detail.Dictionary -> "Dictionary"; Detail.AppStyles -> "Each app's style"; Detail.Hidden -> "Hidden in"
             Detail.Plan -> "Your plan"; Detail.Log -> "Test log"; Detail.None -> ""
         }
-        Txt(title, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp).semantics { heading() }, textStyle(34.sp, C.Ink, serif = true))
+        Txt(title, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp).semantics { heading() }, textStyle(34.sp, C.ink, serif = true))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             when (detail) {
                 Detail.Dictionary -> {
                     var text by remember { mutableStateOf(state.dictionary.joinToString("\n")) }
-                    Txt("Names and words Sayd should spell your way, one per line.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.Muted, lineHeight = 20.sp))
+                    Txt("Names and words Sayd should spell your way, one per line.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
                     BasicTextField(
                         text, { text = it },
-                        textStyle = textStyle(17.sp, C.Ink, lineHeight = 26.sp),
-                        cursorBrush = SolidColor(C.Green),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).card(C.White, 20.dp).padding(16.dp).semantics { contentDescription = "Dictionary words, one per line" },
+                        textStyle = textStyle(17.sp, C.ink, lineHeight = 26.sp),
+                        cursorBrush = SolidColor(C.accent),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).surfaceCard(20.dp).padding(16.dp).semantics { contentDescription = "Dictionary words, one per line" },
                     )
                     PrimaryButton("Save", Modifier.padding(top = 14.dp).fillMaxWidth()) {
                         onSaveDictionary(text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
@@ -189,12 +199,12 @@ fun DetailScreen(
                 }
                 Detail.AppStyles -> {
                     val apps = (state.history.mapNotNull { it.app } + state.appStyles.keys).distinct().filter { it != "com.yveskwameh.sayd" }.take(20)
-                    Txt("Tap an app to switch its style. Same as default follows your default style.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.Muted, lineHeight = 20.sp))
-                    if (apps.isEmpty()) Txt("Apps you dictate in show up here.", style = textStyle(15.sp, C.InkSoft))
+                    Txt("Tap an app to switch its style. Same as default follows your default style.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    if (apps.isEmpty()) Txt("Apps you dictate in show up here.", style = textStyle(15.sp, C.muted))
                     apps.forEach { pkg ->
                         val own = state.appStyles[pkg]
                         Row(
-                            Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).card(C.White, 18.dp)
+                            Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).surfaceCard(18.dp)
                                 .tap(label = "Change style for ${state.appName(pkg)}", scale = 0.98f) {
                                     val order = listOf<String?>(null) + pillModes
                                     onAppStyle(pkg, order[(order.indexOf(own) + 1) % order.size])
@@ -202,22 +212,22 @@ fun DetailScreen(
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.Ink, FontWeight.SemiBold))
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(C.AccentSoft).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                Txt(own?.let { pillTitle(it) } ?: "Same as default", style = textStyle(13.sp, C.AccentText, FontWeight.SemiBold))
+                            Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(C.accentSoft).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Txt(own?.let { pillTitle(it) } ?: "Same as default", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold))
                             }
                         }
                     }
                 }
                 Detail.Hidden -> {
-                    Txt("Apps where you tucked the strip into its small tab.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.Muted, lineHeight = 20.sp))
-                    if (state.tucked.isEmpty()) Txt("None. The strip shows in every app.", style = textStyle(15.sp, C.InkSoft))
+                    Txt("Apps where you tucked the strip into its small tab.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    if (state.tucked.isEmpty()) Txt("None. The strip shows in every app.", style = textStyle(15.sp, C.muted))
                     state.tucked.forEach { pkg ->
                         Row(
-                            Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).card(C.White, 18.dp).padding(start = 16.dp, end = 8.dp),
+                            Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).surfaceCard(18.dp).padding(start = 16.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.Ink, FontWeight.SemiBold))
+                            Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
                             TextLink("Show it again") { onUnhide(pkg) }
                         }
                     }
@@ -229,7 +239,7 @@ fun DetailScreen(
                         else "Free: %,d of %,d cloud words left this week. %,d of %,d Pro words left to try Polish and Structure, then Instant until Monday.".format(
                             state.cloudLeft, Account.FREE_CLOUD_WORDS, taste, Account.WEEKLY_PRO_TASTE,
                         ),
-                        style = textStyle(16.sp, C.Ink, lineHeight = 24.sp),
+                        style = textStyle(16.sp, C.ink, lineHeight = 24.sp),
                     )
                     if (!state.isPro) PrimaryButton("Go Pro", Modifier.padding(top = 18.dp), R.drawable.hi_crown, onClick = onGoPro)
                 }
@@ -239,8 +249,8 @@ fun DetailScreen(
                         TextLink("Refresh") { log = SaydLog.read() }
                         TextLink("Clear") { SaydLog.clear(); log = "" }
                     }
-                    Txt(log.ifBlank { "Empty" }, Modifier.padding(top = 8.dp).card(C.White, 16.dp).padding(12.dp).fillMaxWidth(),
-                        androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = C.Ink, lineHeight = 17.sp))
+                    Txt(log.ifBlank { "Empty" }, Modifier.padding(top = 8.dp).surfaceCard(16.dp).padding(12.dp).fillMaxWidth(),
+                        androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = C.ink, lineHeight = 17.sp))
                 }
                 Detail.None -> {}
             }

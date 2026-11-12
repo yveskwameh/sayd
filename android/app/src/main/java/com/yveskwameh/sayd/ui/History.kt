@@ -81,7 +81,7 @@ fun HistoryLayer(
                 val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(corner * (1f - p)))) }
                 clipPath(path) { this@drawWithContent.drawContent() }
             }
-            .background(C.Evergreen),
+            .background(C.hero),
     ) {
         // The window's own blocks, fading out as it opens, so the change is seamless.
         Box(
@@ -104,11 +104,11 @@ fun HistoryLayer(
         ) {
             item {
                 Column(Modifier.statusBarsPadding().padding(top = 24.dp)) {
-                    Txt("Your tape", Modifier.semantics { heading() }, textStyle(40.sp, C.White, serif = true))
-                    Txt("Tap one to see what you said next to what Sayd wrote.", Modifier.padding(top = 6.dp), textStyle(15.sp, C.MutedOnDark, lineHeight = 21.sp))
+                    Txt("Your tape", Modifier.semantics { heading() }, textStyle(40.sp, C.onHero, serif = true))
+                    Txt("Tap one to see what you said next to what Sayd wrote.", Modifier.padding(top = 6.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     state.failed?.let { FailedCard(it, state, onRetry, onDeleteFailed) }
                     if (state.history.isEmpty()) {
-                        Txt("Nothing yet. Tap the mic and talk, or use the strip in any app.", Modifier.padding(top = 28.dp), textStyle(15.sp, C.MutedOnDark, lineHeight = 21.sp))
+                        Txt("Nothing yet. Tap the mic and talk, or use the strip in any app.", Modifier.padding(top = 28.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     }
                 }
             }
@@ -117,7 +117,7 @@ fun HistoryLayer(
                 val day = dayLabel(e.time)
                 if (day != lastDay) {
                     lastDay = day
-                    item(key = "d$day") { Label(day, Modifier.padding(top = 24.dp, bottom = 4.dp), C.Mint) }
+                    item(key = "d$day") { Label(day, Modifier.padding(top = 24.dp, bottom = 4.dp), C.heroAccent) }
                 }
                 item(key = e.time) { HistoryRow(state, e, expanded == e.time) { onToggle(e.time) } }
             }
@@ -131,13 +131,13 @@ private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, o
         Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF)).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Hi(R.drawable.hi_alert, C.Mint, 20.dp)
+        Hi(R.drawable.hi_alert, C.heroAccent, 20.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Txt("One didn't go through", style = textStyle(15.sp, C.White, FontWeight.SemiBold))
-            Txt("${state.appName(f.app)} at ${time(f.time)}. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.MutedOnDark, lineHeight = 18.sp))
-            TextLink("Delete", color = C.MutedOnDark, onClick = onDelete)
+            Txt("One didn't go through", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
+            Txt("${state.appName(f.app)} at ${time(f.time)}. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
+            TextLink("Delete", color = C.onHeroMuted, onClick = onDelete)
         }
-        PrimaryButton("Try again", fill = C.Mint, ink = C.Evergreen, onClick = onRetry)
+        PrimaryButton("Try again", fill = C.heroAccent, ink = C.onHeroAccent, onClick = onRetry)
     }
 }
 
@@ -155,21 +155,21 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onToggle
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(C.Mint))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(C.heroAccent))
             Column(Modifier.padding(start = 12.dp).width(92.dp)) {
-                Txt(state.appName(e.app), style = textStyle(15.sp, C.White, FontWeight.SemiBold), maxLines = 1)
-                Txt(time(e.time), style = textStyle(12.5.sp, C.MutedOnDark))
+                Txt(state.appName(e.app), style = textStyle(15.sp, C.onHero, FontWeight.SemiBold), maxLines = 1)
+                Txt(time(e.time), style = textStyle(12.5.sp, C.onHeroMuted))
             }
             WordRow(blocksFor(e.text, 7), modifier = Modifier.weight(1f).graphicsLayer { alpha = blocksAlpha; scaleX = 0.4f + 0.6f * blocksAlpha; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) })
-            Hi(R.drawable.hi_arrow_down, C.MutedOnDark, 20.dp, Modifier.graphicsLayer { rotationZ = chev })
+            Hi(R.drawable.hi_arrow_down, C.onHeroMuted, 20.dp, Modifier.graphicsLayer { rotationZ = chev })
         }
         AnimatedVisibility(open, enter = expandVertically(smooth(380)) + fadeIn(smooth(300)), exit = shrinkVertically(smooth(300)) + fadeOut(smooth(200))) {
             Column(Modifier.padding(bottom = 18.dp)) {
-                Txt("You said", style = textStyle(12.sp, C.MutedOnDark, FontWeight.SemiBold))
-                Txt(e.raw, Modifier.padding(top = 4.dp), textStyle(15.sp, C.MutedOnDark, lineHeight = 22.sp))
-                Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.Mint, FontWeight.SemiBold))
-                Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.White, lineHeight = 22.sp))
-                PrimaryButton("Copy", Modifier.padding(top = 14.dp), R.drawable.hi_copy, C.Mint, C.Evergreen) {
+                Txt("You said", style = textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
+                Txt(e.raw, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp))
+                Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.heroAccent, FontWeight.SemiBold))
+                Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHero, lineHeight = 22.sp))
+                PrimaryButton("Copy", Modifier.padding(top = 14.dp), R.drawable.hi_copy, C.heroAccent, C.onHeroAccent) {
                     state.copy(e.text)
                     state.toast = "Copied"
                 }

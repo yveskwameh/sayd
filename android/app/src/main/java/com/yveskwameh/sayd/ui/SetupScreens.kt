@@ -77,33 +77,33 @@ fun SignInScreen(onSignedIn: (token: String, email: String) -> Unit) {
     val scope = rememberCoroutineScope()
 
     Column(
-        Modifier.fillMaxSize().background(C.Evergreen).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().background(C.hero).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        Wordmark(C.White, 22.dp)
+        Wordmark(C.onHero, 22.dp)
         Spacer(Modifier.height(24.dp))
         Txt(
             "First, your Sayd account",
             Modifier.semantics { heading() },
-            textStyle(30.sp, C.White, serif = true, lineHeight = 38.sp),
+            textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp),
         )
         Txt(
             "Use the same email as on your computer and your plan comes with you.",
             Modifier.padding(top = 10.dp),
-            textStyle(15.sp, C.MutedOnDark, lineHeight = 22.sp),
+            textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp),
         )
         Spacer(Modifier.height(28.dp))
-        Column(Modifier.fillMaxWidth().card(C.White, 32.dp).padding(24.dp)) {
+        Column(Modifier.fillMaxWidth().surfaceCard(32.dp).padding(24.dp)) {
             Field(email, "Email", KeyboardType.Email) { email = it.trim() }
             AnimatedVisibility(sent, enter = fadeIn() + scaleIn(initialScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f))) {
                 Column {
                     Spacer(Modifier.height(12.dp))
                     Field(code, "6-digit code", KeyboardType.Number) { code = it.filter(Char::isDigit).take(6) }
-                    Txt("We sent it to $email.", Modifier.padding(top = 8.dp), textStyle(13.sp, C.Muted))
+                    Txt("We sent it to $email.", Modifier.padding(top = 8.dp), textStyle(13.sp, C.muted))
                 }
             }
             if (message != null) {
-                Txt(message!!, Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(14.sp, C.AccentText))
+                Txt(message!!, Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(14.sp, C.accentText))
             }
             Spacer(Modifier.height(20.dp))
             PrimaryButton(
@@ -146,17 +146,17 @@ private fun Field(value: String, hint: String, type: KeyboardType, onChange: (St
         value = value,
         onValueChange = onChange,
         singleLine = true,
-        textStyle = textStyle(17.sp, C.Ink),
-        cursorBrush = SolidColor(C.Green),
+        textStyle = textStyle(17.sp, C.ink),
+        cursorBrush = SolidColor(C.accent),
         keyboardOptions = KeyboardOptions(keyboardType = type),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .border(1.5.dp, C.Line, RoundedCornerShape(16.dp))
+            .border(1.5.dp, C.line, RoundedCornerShape(16.dp))
             .semantics { contentDescription = hint },
         decorationBox = { inner ->
             Box(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                if (value.isEmpty()) Txt(hint, style = textStyle(17.sp, C.Muted))
+                if (value.isEmpty()) Txt(hint, style = textStyle(17.sp, C.muted))
                 inner()
             }
         },
@@ -180,10 +180,10 @@ fun SetupScreen(
     onLater: () -> Unit,
 ) {
     val step = state.setupStep
-    Box(Modifier.fillMaxSize().background(C.Evergreen)) {
+    Box(Modifier.fillMaxSize().background(C.hero)) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))
-            Wordmark(C.White, 22.dp)
+            Wordmark(C.onHero, 22.dp)
             Spacer(Modifier.height(22.dp))
             // The sentence: words, then three phrases that light up as steps finish. Not buttons.
             FlowRow(
@@ -202,17 +202,17 @@ fun SetupScreen(
 
         // The deck.
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(start = 24.dp, end = 24.dp, top = 220.dp, bottom = 96.dp)) {
-            SetupCard(2, step, C.Paper, R.drawable.hi_battery, "Keep Sayd ready",
+            SetupCard(2, step, C.sunken, R.drawable.hi_battery, "Keep Sayd ready",
                 "Some phones stop apps to save battery. This keeps the strip there when you need it.") {
                 PrimaryButton("Keep Sayd running", Modifier.fillMaxWidth(), R.drawable.hi_battery, onClick = onBattery)
                 TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
             }
-            SetupCard(1, step, C.AccentSoft, R.drawable.hi_input_text, "Turn on typing",
+            SetupCard(1, step, C.accentSoft, R.drawable.hi_input_text, "Turn on typing",
                 "Sayd uses Accessibility to see which text box you're in and type at the cursor. It doesn't read the rest of your screen and never keeps what you type.") {
                 PrimaryButton("Agree and turn on", Modifier.fillMaxWidth(), onClick = onTyping)
                 TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
             }
-            SetupCard(0, step, C.White, R.drawable.hi_mic, "Allow the microphone",
+            SetupCard(0, step, C.surface, R.drawable.hi_mic, "Allow the microphone",
                 "Sayd listens only while you're talking to it. Nothing is recorded in the background.") {
                 PrimaryButton("Allow the microphone", Modifier.fillMaxWidth(), R.drawable.hi_mic, onClick = onMic)
             }
@@ -225,34 +225,34 @@ fun SetupScreen(
         ) {
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(120.dp))
-                Txt("You're set", Modifier.semantics { heading() }, textStyle(36.sp, C.White, serif = true))
+                Txt("You're set", Modifier.semantics { heading() }, textStyle(36.sp, C.onHero, serif = true))
                 Txt(
                     "The strip is on your keyboard in every app. Now try your first one here.",
                     Modifier.padding(top = 8.dp),
-                    textStyle(15.sp, C.MutedOnDark, lineHeight = 22.sp, align = TextAlign.Center),
+                    textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp, align = TextAlign.Center),
                 )
                 Spacer(Modifier.height(64.dp))
                 PulsingMic(Modifier.onGloballyPositioned { state.bigMicCenter = it.boundsInRoot().center }, onFirstTalk)
-                Txt("Tap the mic and say anything", Modifier.padding(top = 26.dp), textStyle(14.sp, C.MutedOnDark))
-                TextLink("Skip for now", Modifier.padding(top = 8.dp), C.MutedOnDark, onClick = onLater)
+                Txt("Tap the mic and say anything", Modifier.padding(top = 26.dp), textStyle(14.sp, C.onHeroMuted))
+                TextLink("Skip for now", Modifier.padding(top = 8.dp), C.onHeroMuted, onClick = onLater)
             }
         }
     }
 }
 
 @Composable
-private fun Word(text: String) = Txt(text, style = textStyle(30.sp, C.White, serif = true, lineHeight = 40.sp))
+private fun Word(text: String) = Txt(text, style = textStyle(30.sp, C.onHero, serif = true, lineHeight = 40.sp))
 
 @Composable
 private fun Phrase(text: String, step: Int, index: Int, granted: Boolean) {
     val done = step > index && granted
     val now = step == index
-    val bg by animateColorAsState(if (done) C.Mint else Color.Transparent, smooth(400), label = "phrase")
+    val bg by animateColorAsState(if (done) C.heroAccent else Color.Transparent, smooth(400), label = "phrase")
     val ink by animateColorAsState(
         when {
-            done -> C.Evergreen
-            now -> C.White
-            else -> C.Waiting
+            done -> C.onHeroAccent
+            now -> C.onHero
+            else -> C.heroWaiting
         },
         smooth(400), label = "ink",
     )
@@ -262,7 +262,7 @@ private fun Phrase(text: String, step: Int, index: Int, granted: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (tick > 0.01f) {
-            Hi(R.drawable.hi_tick, C.Evergreen, 20.dp, Modifier.graphicsLayer { scaleX = tick; scaleY = tick })
+            Hi(R.drawable.hi_tick, C.onHeroAccent, 20.dp, Modifier.graphicsLayer { scaleX = tick; scaleY = tick })
             Spacer(Modifier.width(2.dp))
         }
         Txt(text, style = textStyle(30.sp, ink, serif = true, lineHeight = 40.sp))
@@ -305,11 +305,11 @@ private fun SetupCard(
     ) {
         if (content > 0.01f) {
             Column(Modifier.graphicsLayer { this.alpha = content }.fillMaxSize()) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(if (fill == C.White) C.AccentSoft else C.White), contentAlignment = Alignment.Center) {
-                    Hi(icon, C.AccentText, 26.dp)
+                Box(Modifier.size(56.dp).clip(CircleShape).background(if (fill == C.surface) C.accentSoft else C.surface), contentAlignment = Alignment.Center) {
+                    Hi(icon, C.accentText, 26.dp)
                 }
-                Txt(title, Modifier.padding(top = 20.dp).semantics { heading() }, textStyle(28.sp, C.Ink, serif = true, lineHeight = 34.sp))
-                Txt(body, Modifier.padding(top = 10.dp), textStyle(15.sp, if (fill == C.AccentSoft) C.InkSoft else C.Muted, lineHeight = 22.sp))
+                Txt(title, Modifier.padding(top = 20.dp).semantics { heading() }, textStyle(28.sp, C.ink, serif = true, lineHeight = 34.sp))
+                Txt(body, Modifier.padding(top = 10.dp), textStyle(15.sp, if (fill == C.accentSoft) C.ink else C.muted, lineHeight = 22.sp))
                 Spacer(Modifier.weight(1f))
                 if (pos == 0) actions()
             }
@@ -327,16 +327,16 @@ private fun PulsingMic(modifier: Modifier, onClick: () -> Unit) {
         Box(
             Modifier.size(96.dp)
                 .graphicsLayer { scaleX = 1f + ring * 0.8f; scaleY = 1f + ring * 0.8f; alpha = (1f - ring) * 0.5f }
-                .border(2.dp, C.Mint, CircleShape),
+                .border(2.dp, C.heroAccent, CircleShape),
         )
         Box(
             Modifier.size(96.dp)
                 .graphicsLayer { scaleX = pulse; scaleY = pulse }
                 .clip(CircleShape)
-                .background(C.Mint)
+                .background(C.heroAccent)
                 .semantics { contentDescription = "Say your first sentence" }
                 .tap(scale = 0.9f, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Hi(R.drawable.hi_mic, C.Evergreen, 36.dp) }
+        ) { Hi(R.drawable.hi_mic, C.onHeroAccent, 36.dp) }
     }
 }

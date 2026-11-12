@@ -50,14 +50,14 @@ fun PrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     icon: Int? = null,
-    fill: Color = C.Evergreen,
-    ink: Color = C.White,
+    fill: Color = C.accent,
+    ink: Color = C.onAccent,
     onClick: () -> Unit,
 ) {
     Row(
         modifier
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(14.dp))
             .background(fill)
             .tap(onClick = onClick)
             .padding(horizontal = 22.dp),
@@ -73,7 +73,7 @@ fun PrimaryButton(
 }
 
 @Composable
-fun TextLink(text: String, modifier: Modifier = Modifier, color: Color = C.AccentText, icon: Int? = null, onClick: () -> Unit) {
+fun TextLink(text: String, modifier: Modifier = Modifier, color: Color = C.accentText, icon: Int? = null, onClick: () -> Unit) {
     Row(modifier.heightIn(min = 44.dp).tap(onClick = onClick).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Hi(icon, color, 18.dp)
@@ -84,48 +84,58 @@ fun TextLink(text: String, modifier: Modifier = Modifier, color: Color = C.Accen
 }
 
 /**
- * Polish, Instant, Structure, Pidgin with a pill that slides to the pick (spring, transform only).
- * Light on white screens, dark inside the talk screen.
+ * Polish, Instant, Structure, Pidgin. Like the desktop's segmented control: a sunken tray with the pick raised in
+ * the surface colour, sliding on a spring (transform only). Dark version inside the talk screen.
  */
 @Composable
-fun StylePill(mode: String, dark: Boolean = false, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
-    val index = pillModes.indexOf(mode).coerceAtLeast(0)
+fun StylePill(mode: String, dark: Boolean = false, modifier: Modifier = Modifier, onPick: (String) -> Unit) =
+    Segmented(pillModes.map { pillTitle(it) }, pillModes.indexOf(mode).coerceAtLeast(0), dark, modifier, labelPrefix = "Write in ") { onPick(pillModes[it]) }
+
+@Composable
+fun Segmented(
+    options: List<String>,
+    selectedIndex: Int,
+    dark: Boolean = false,
+    modifier: Modifier = Modifier,
+    labelPrefix: String = "",
+    onPick: (Int) -> Unit,
+) {
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .background(if (dark) Color(0x1AFFFFFF) else C.Sunken)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (dark) Color(0x1AFFFFFF) else C.sunken)
             .padding(4.dp),
     ) {
-        val w = maxWidth / pillModes.size
-        val x by animateDpAsState(w * index, springy(0.7f, 420f), label = "pill")
+        val w = maxWidth / options.size
+        val x by animateDpAsState(w * selectedIndex, springy(0.7f, 420f), label = "seg")
         Box(
             Modifier
                 .offset(x = x)
                 .width(w)
                 .height(44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (dark) C.Mint else C.Evergreen),
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (dark) C.heroAccent else C.surface),
         )
         Row(Modifier.fillMaxWidth()) {
-            pillModes.forEach { m ->
-                val on = m == mode
+            options.forEachIndexed { i, label ->
+                val on = i == selectedIndex
                 Box(
                     Modifier
                         .width(w)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(11.dp))
                         .semantics { selected = on }
-                        .tap(label = "Write in ${pillTitle(m)}", role = Role.RadioButton) { onPick(m) },
+                        .tap(label = labelPrefix + label, role = Role.RadioButton) { onPick(i) },
                     contentAlignment = Alignment.Center,
                 ) {
                     val ink = when {
-                        on && dark -> C.Evergreen
-                        on -> C.White
-                        dark -> Color(0xFFC9D8CF)
-                        else -> C.InkSoft
+                        on && dark -> C.onHeroAccent
+                        on -> C.ink
+                        dark -> C.onHeroMuted
+                        else -> C.muted
                     }
-                    Txt(pillTitle(m), style = textStyle(13.5.sp, ink, if (on) FontWeight.SemiBold else FontWeight.Medium))
+                    Txt(label, style = textStyle(13.5.sp, ink, if (on) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                 }
             }
         }
@@ -138,7 +148,7 @@ fun pillTitle(m: String) = when (m) {
 
 /** A row of word blocks (Sayd's pattern). */
 @Composable
-fun WordRow(blocks: List<Pair<Float, Boolean>>, base: Color = C.Faint, lit: Color = C.Mint, height: Dp = 9.dp, modifier: Modifier = Modifier) {
+fun WordRow(blocks: List<Pair<Float, Boolean>>, base: Color = C.heroFaint, lit: Color = C.heroAccent, height: Dp = 9.dp, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         blocks.forEach { (w, on) ->
             Box(Modifier.width(w.dp).height(height).clip(RoundedCornerShape(3.dp)).background(if (on) lit else base))
@@ -154,13 +164,13 @@ fun Dock(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
         modifier
             .height(64.dp)
             .clip(RoundedCornerShape(32.dp))
-            .background(C.White)
-            .border(1.dp, C.Line, RoundedCornerShape(32.dp))
+            .background(C.surface)
+            .border(1.dp, C.line, RoundedCornerShape(32.dp))
             .padding(6.dp),
     ) {
         val w = maxWidth / 3
         val x by animateDpAsState(w * items.indexOfFirst { it.first == tab }, springy(0.7f, 420f), label = "dock")
-        Box(Modifier.offset(x = x).width(w).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.AccentSoft))
+        Box(Modifier.offset(x = x).width(w).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.accentSoft))
         Row {
             items.forEach { (t, icon, label) ->
                 val on = t == tab
@@ -174,8 +184,8 @@ fun Dock(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Hi(icon, if (on) C.AccentText else C.Muted, 20.dp)
-                    Txt(label, style = textStyle(11.5.sp, if (on) C.AccentText else C.Muted, if (on) FontWeight.SemiBold else FontWeight.Medium))
+                    Hi(icon, if (on) C.accentText else C.muted, 20.dp)
+                    Txt(label, style = textStyle(11.5.sp, if (on) C.accentText else C.muted, if (on) FontWeight.SemiBold else FontWeight.Medium))
                 }
             }
         }
@@ -188,14 +198,21 @@ fun MicButton(onDark: Boolean, modifier: Modifier = Modifier, onClick: () -> Uni
         modifier
             .size(64.dp)
             .clip(CircleShape)
-            .background(if (onDark) C.Mint else C.Evergreen)
+            .background(if (onDark) C.heroAccent else C.accent)
             .semantics { contentDescription = "Talk to Sayd" }
             .tap(scale = 0.9f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Hi(R.drawable.hi_mic, if (onDark) C.Evergreen else C.White, 26.dp)
+        Hi(R.drawable.hi_mic, if (onDark) C.onHeroAccent else C.onAccent, 26.dp)
     }
 }
 
-/** A light card with a soft fill, used for tiles and the Recent stack. */
+/** A card with a fill, used for tiles and the Recent stack. */
 fun Modifier.card(fill: Color, radius: Dp = 22.dp) = this.clip(RoundedCornerShape(radius)).background(fill)
+
+/** The desktop's card: surface colour with a hairline border. */
+@Composable
+fun Modifier.surfaceCard(radius: Dp = 20.dp): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return this.clip(shape).background(C.surface).border(1.dp, C.line, shape)
+}

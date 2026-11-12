@@ -65,6 +65,10 @@ object Store {
     fun duck(c: Context): Boolean = prefs(c).getBoolean("duck", true)
     fun setDuck(c: Context, on: Boolean) = prefs(c).edit().putBoolean("duck", on).apply()
 
+    /** Match my phone, Light or Dark, like the desktop's Appearance setting. */
+    fun appearance(c: Context): String = prefs(c).getString("appearance", "system") ?: "system"
+    fun setAppearance(c: Context, value: String) = prefs(c).edit().putString("appearance", value).apply()
+
     // MARK: Dictionary
 
     fun dictionary(c: Context): List<String> =

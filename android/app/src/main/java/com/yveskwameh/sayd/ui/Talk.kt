@@ -106,7 +106,7 @@ fun Flood(
                     val p = Path().apply { addOval(Rect(origin.value, radius.value)) }
                     clipPath(p) { this@drawWithContent.drawContent() }
                 }
-                .background(C.Evergreen)
+                .background(C.hero)
                 // Swallow touches so nothing underneath reacts while the flood is up.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
         ) {
@@ -140,8 +140,8 @@ private fun Listening(state: SaydState, level: () -> Float, onCancel: () -> Unit
         while (true) withFrameNanos { smoothLevel += (level().coerceIn(0f, 1f) * 3f - smoothLevel) * 0.25f }
     }
     Column(Modifier.fillMaxSize()) {
-        Label(if (state.firstTalk) "Listening · your first one" else "Listening", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, C.Mint)
-        Txt("Talk like you would to a friend. Tap the tick when you're done.", Modifier.padding(top = 16.dp), textStyle(30.sp, C.White, serif = true, lineHeight = 38.sp))
+        Label(if (state.firstTalk) "Listening · your first one" else "Listening", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, C.heroAccent)
+        Txt("Talk like you would to a friend. Tap the tick when you're done.", Modifier.padding(top = 16.dp), textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp))
         Spacer(Modifier.weight(1f))
         // Word blocks that grow with your voice.
         val widths = listOf(18, 34, 12, 28, 20, 40, 14, 24, 30, 16)
@@ -158,18 +158,18 @@ private fun Listening(state: SaydState, level: () -> Float, onCancel: () -> Unit
                             alpha = 0.35f + v * 0.65f
                         }
                         .clip(RoundedCornerShape(3.dp))
-                        .background(C.Mint),
+                        .background(C.heroAccent),
                 )
             }
         }
-        Txt("0:%02d".format(seconds), Modifier.padding(top = 10.dp), textStyle(13.sp, C.MutedOnDark))
+        Txt("0:%02d".format(seconds), Modifier.padding(top = 10.dp), textStyle(13.sp, C.onHeroMuted))
         Spacer(Modifier.height(24.dp))
-        Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.MutedOnDark)
+        Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(state.mode, dark = true) { state.setMode(it) }
         Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x1FFFFFFF), C.White, onCancel)
+            RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x1FFFFFFF), C.onHero, onCancel)
             Spacer(Modifier.weight(1f))
-            RoundButton(R.drawable.hi_tick, "Done", C.Mint, C.Evergreen, onDone)
+            RoundButton(R.drawable.hi_tick, "Done", C.heroAccent, C.onHeroAccent, onDone)
         }
     }
 }
@@ -178,11 +178,11 @@ private fun Listening(state: SaydState, level: () -> Float, onCancel: () -> Unit
 private fun Writing(mode: String) {
     val t = rememberInfiniteTransition(label = "dots")
     Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-        Txt("Writing in ${pillTitle(mode)}", style = textStyle(16.sp, C.White, FontWeight.Medium))
+        Txt("Writing in ${pillTitle(mode)}", style = textStyle(16.sp, C.onHero, FontWeight.Medium))
         Spacer(Modifier.width(10.dp))
         repeat(3) { i ->
             val a by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(500, delayMillis = i * 150), RepeatMode.Reverse), label = "d$i")
-            Box(Modifier.padding(end = 4.dp).size(6.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(C.Mint))
+            Box(Modifier.padding(end = 4.dp).size(6.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(C.heroAccent))
         }
     }
 }
@@ -197,7 +197,7 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
     LaunchedEffect(r.text) { if (reduce) shown.snapTo(words.size.toFloat()) else shown.animateTo(words.size.toFloat(), tween<Float>((words.size * 45).coerceAtMost(1100))) }
     val wordCount = words.count { it.any(Char::isLetterOrDigit) }
     Column(Modifier.fillMaxSize()) {
-        Label("${pillTitle(r.mode)} · $wordCount words", color = C.Mint)
+        Label("${pillTitle(r.mode)} · $wordCount words", color = C.heroAccent)
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp).verticalScroll(rememberScrollState())) {
             androidx.compose.foundation.layout.FlowRow(Modifier.semantics(mergeDescendants = true) { contentDescription = r.text }) {
                 words.forEachIndexed { i, w ->
@@ -207,17 +207,17 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
                         Txt(
                             "$part ",
                             Modifier.graphicsLayer { alpha = (shown.value - i).coerceIn(0f, 1f); translationY = (1f - (shown.value - i).coerceIn(0f, 1f)) * 8.dp.toPx() },
-                            textStyle(32.sp, C.White, serif = true, lineHeight = 40.sp),
+                            textStyle(32.sp, C.onHero, serif = true, lineHeight = 40.sp),
                         )
                     }
                 }
             }
         }
-        if (r.note != null) Txt(r.note, Modifier.padding(bottom = 12.dp), textStyle(13.sp, C.MutedOnDark, lineHeight = 19.sp))
-        Label("Try another style", Modifier.padding(start = 4.dp, bottom = 8.dp), C.MutedOnDark)
+        if (r.note != null) Txt(r.note, Modifier.padding(bottom = 12.dp), textStyle(13.sp, C.onHeroMuted, lineHeight = 19.sp))
+        Label("Try another style", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(r.mode, dark = true) { if (it != r.mode) onRestyle(it) }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Copy and close", Modifier.weight(1f), R.drawable.hi_copy, C.Mint, C.Evergreen, onCopyClose)
+            PrimaryButton("Copy and close", Modifier.weight(1f), R.drawable.hi_copy, C.heroAccent, C.onHeroAccent, onCopyClose)
             PrimaryButton("Again", icon = R.drawable.hi_undo, fill = Color(0x1FFFFFFF), onClick = onAgain)
         }
     }
@@ -226,11 +226,11 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
 @Composable
 private fun Problem(message: String, onClose: () -> Unit, onAgain: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Hi(R.drawable.hi_alert, C.Mint, 28.dp)
-        Txt(message, Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(26.sp, C.White, serif = true, lineHeight = 34.sp))
+        Hi(R.drawable.hi_alert, C.heroAccent, 28.dp)
+        Txt(message, Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(26.sp, C.onHero, serif = true, lineHeight = 34.sp))
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Try again", Modifier.weight(1f), R.drawable.hi_mic, C.Mint, C.Evergreen, onAgain)
+            PrimaryButton("Try again", Modifier.weight(1f), R.drawable.hi_mic, C.heroAccent, C.onHeroAccent, onAgain)
             PrimaryButton("Close", fill = Color(0x1FFFFFFF), onClick = onClose)
         }
     }

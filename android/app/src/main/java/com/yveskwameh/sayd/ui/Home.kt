@@ -47,24 +47,24 @@ import java.util.Locale
 @Composable
 fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) -> Unit, onPlan: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(C.White).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Wordmark(C.Evergreen, 20.dp)
+            Wordmark(C.ink, 20.dp)
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(C.AccentSoft).tap(label = "See your plan", onClick = onPlan).padding(horizontal = 14.dp),
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(C.accentSoft).tap(label = "See your plan", onClick = onPlan).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
-            ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.AccentText, FontWeight.SemiBold)) }
+            ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold)) }
         }
 
         Column(Modifier.padding(start = 4.dp, top = 16.dp)) {
             Label("This week")
             Row(verticalAlignment = Alignment.Bottom) {
-                Txt("%,d".format(state.weekWords()), style = textStyle(52.sp, C.Ink, serif = true, lineHeight = 56.sp))
-                Txt("words said", Modifier.padding(start = 10.dp, bottom = 10.dp), textStyle(14.sp, C.Muted))
+                Txt("%,d".format(state.weekWords()), style = textStyle(52.sp, C.ink, serif = true, lineHeight = 56.sp))
+                Txt("words said", Modifier.padding(start = 10.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
             }
-            if (!state.isPro) Txt("%,d cloud words left this week on Free".format(state.cloudLeft), style = textStyle(13.sp, C.Muted))
+            if (!state.isPro) Txt("%,d cloud words left this week on Free".format(state.cloudLeft), style = textStyle(13.sp, C.muted))
         }
 
         Spacer(Modifier.height(18.dp))
@@ -88,7 +88,7 @@ fun TapeCard(state: SaydState, modifier: Modifier = Modifier, onOpen: () -> Unit
             .fillMaxWidth()
             .height(132.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(C.Evergreen)
+            .background(C.hero)
             .semantics { contentDescription = "Your tape. Open History, ${state.history.size} dictations" }
             .tap(scale = 0.98f, onClick = onOpen)
             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -100,9 +100,9 @@ fun TapeCard(state: SaydState, modifier: Modifier = Modifier, onOpen: () -> Unit
 fun TapePeek(state: SaydState) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Your tape", color = C.Mint)
+            Label("Your tape", color = C.heroAccent)
             Spacer(Modifier.weight(1f))
-            Hi(R.drawable.hi_arrow_up_right, C.MutedOnDark, 18.dp)
+            Hi(R.drawable.hi_arrow_up_right, C.onHeroMuted, 18.dp)
         }
         Spacer(Modifier.height(14.dp))
         val rows = state.history.take(4).map { blocksFor(it.text) }
@@ -135,13 +135,13 @@ private fun RecentStack(state: SaydState, onOpen: (Long) -> Unit) {
         if (items.size > 1) TextLink(if (spread) "Stack" else "Spread out") { spread = !spread }
     }
     if (items.isEmpty()) {
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp).card(C.Sunken).padding(18.dp)) {
-            Txt("What you say lands here. Tap the mic and talk, or use the strip in any app.", style = textStyle(14.sp, C.Muted, lineHeight = 20.sp))
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp).card(C.sunken).padding(18.dp)) {
+            Txt("What you say lands here. Tap the mic and talk, or use the strip in any app.", style = textStyle(14.sp, C.muted, lineHeight = 20.sp))
         }
         return
     }
     val h by animateDpAsState(if (spread) (items.size * 82).dp else 100.dp, springy(0.85f, 300f), label = "fan")
-    val fills = listOf(C.Sunken, C.AccentSoft, C.Paper)
+    val fills = listOf(C.surface, C.accentSoft, C.sunken)
     val dropSpec = springy<Float>(0.6f, 260f)
     Box(Modifier.fillMaxWidth().height(h).padding(top = 8.dp)) {
         items.forEachIndexed { i, e ->
@@ -164,8 +164,8 @@ private fun RecentStack(state: SaydState, onOpen: (Long) -> Unit) {
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Txt("${state.appName(e.app)} · ${time(e.time)} · ${pillTitle(e.mode)}", style = textStyle(12.5.sp, C.InkSoft))
-                Txt(e.text.lineSequence().first(), Modifier.padding(top = 3.dp), textStyle(15.sp, C.Ink), maxLines = 1)
+                Txt("${state.appName(e.app)} · ${time(e.time)} · ${pillTitle(e.mode)}", style = textStyle(12.5.sp, C.muted))
+                Txt(e.text.lineSequence().first(), Modifier.padding(top = 3.dp), textStyle(15.sp, C.ink), maxLines = 1)
             }
         }
     }

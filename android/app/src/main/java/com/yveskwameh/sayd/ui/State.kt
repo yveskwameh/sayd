@@ -61,6 +61,8 @@ class SaydState(private val app: Context) {
     var failed by mutableStateOf<Store.Failed?>(null)
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
+    /** "system", "light" or "dark", like the desktop's Appearance setting. */
+    var appearance by mutableStateOf("system")
     var tucked by mutableStateOf<Set<String>>(emptySet())
     var appStyles by mutableStateOf<Map<String, String>>(emptyMap())
     /** History row to open (from a Recent card). */
@@ -94,6 +96,7 @@ class SaydState(private val app: Context) {
         failed = Store.failed(app)?.first
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)
+        appearance = Store.appearance(app)
         tucked = Store.tuckedApps(app)
         appStyles = Store.appStyles(app)
         if (initial || !signedIn || screen == Screen.SignIn) {

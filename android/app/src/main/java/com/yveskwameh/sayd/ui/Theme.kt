@@ -13,6 +13,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -34,24 +36,55 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.yveskwameh.sayd.R
 
-/** Sayd's Evergreen palette, the same values as the Mac, Windows and the design canvas. */
-object C {
-    val Evergreen = Color(0xFF13301F)
-    val Green = Color(0xFF1F9D57) // graphics only, too light for small text on white
-    val Mint = Color(0xFF6EE7A0)
-    val AccentSoft = Color(0xFFDDF3E5)
-    val AccentText = Color(0xFF126B3E)
-    val Ink = Color(0xFF0E1A14)
-    val InkSoft = Color(0xFF3E4C45)
-    val Muted = Color(0xFF5B6B62) // 5.6:1 on white
-    val MutedOnDark = Color(0xFFA7BDB0) // 7:1 on Evergreen
-    val Waiting = Color(0xFF7F9A8B)
-    val Sunken = Color(0xFFF0F3F1)
-    val Paper = Color(0xFFF4F1EC)
-    val Line = Color(0xFFDCE3DF)
-    val White = Color.White
-    val Faint = Color(0x47FFFFFF)
-}
+/**
+ * The Evergreen colour system, the same values as the Mac app's Palette (Theme.swift) and Windows,
+ * with a light and a dark set. `hero` is the deep green panel (setup, the talk screen, the tape, History).
+ */
+@Immutable
+class SaydColors(
+    val bg: Color,
+    val surface: Color,
+    val sunken: Color,
+    val line: Color,
+    val ink: Color,
+    val muted: Color,
+    val accent: Color,
+    val accentSoft: Color,
+    val accentText: Color,
+    val onAccent: Color,
+    val hero: Color,
+    val onHero: Color,
+    val onHeroMuted: Color,
+    val heroAccent: Color,
+    val onHeroAccent: Color,
+    val heroWaiting: Color,
+    val heroFaint: Color,
+    val isDark: Boolean,
+)
+
+val LightColors = SaydColors(
+    bg = Color(0xFFF7FAF7), surface = Color(0xFFFFFFFF), sunken = Color(0xFFEDF3EE), line = Color(0xFFDFE8E1),
+    ink = Color(0xFF0F1A14), muted = Color(0xFF4F5F56),
+    accent = Color(0xFF14804A), accentSoft = Color(0xFFDDF3E5), accentText = Color(0xFF126B3E), onAccent = Color(0xFFFFFFFF),
+    hero = Color(0xFF0F3D25), onHero = Color(0xFFFFFFFF), onHeroMuted = Color(0xFFA7BDB0),
+    heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF7F9A8B), heroFaint = Color(0x47FFFFFF),
+    isDark = false,
+)
+
+val DarkColors = SaydColors(
+    bg = Color(0xFF09100C), surface = Color(0xFF101913), sunken = Color(0xFF16231A), line = Color(0xFF223127),
+    ink = Color(0xFFEEF6F0), muted = Color(0xFF9DB1A4),
+    accent = Color(0xFF4ADE80), accentSoft = Color(0xFF13301F), accentText = Color(0xFF6EE7A0), onAccent = Color(0xFF08130C),
+    hero = Color(0xFF14532D), onHero = Color(0xFFEEF6F0), onHeroMuted = Color(0xFFB9CDC0),
+    heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF8FAA9B), heroFaint = Color(0x47FFFFFF),
+    isDark = true,
+)
+
+val LocalSaydColors = staticCompositionLocalOf { LightColors }
+
+/** The current colours: C.ink, C.accent, C.hero and so on. */
+val C: SaydColors
+    @Composable @ReadOnlyComposable get() = LocalSaydColors.current
 
 val Geist = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
@@ -74,9 +107,11 @@ fun <T> springy(bounce: Float = 0.72f, stiffness: Float = 380f): FiniteAnimation
 @Composable
 fun <T> smooth(ms: Int = 450): FiniteAnimationSpec<T> = if (LocalReduceMotion.current) snap() else tween(ms, easing = outEase)
 
+@Composable
+@ReadOnlyComposable
 fun textStyle(
     size: TextUnit = 15.sp,
-    color: Color = C.Ink,
+    color: Color = C.ink,
     weight: FontWeight = FontWeight.Normal,
     serif: Boolean = false,
     lineHeight: TextUnit = TextUnit.Unspecified,
@@ -98,7 +133,7 @@ fun Txt(text: String, modifier: Modifier = Modifier, style: TextStyle = textStyl
 
 /** Small uppercase label above a group, like "THIS WEEK". */
 @Composable
-fun Label(text: String, modifier: Modifier = Modifier, color: Color = C.Muted) =
+fun Label(text: String, modifier: Modifier = Modifier, color: Color = C.muted) =
     Txt(text.uppercase(), modifier, textStyle(12.sp, color, FontWeight.SemiBold, letterSpacing = 0.04.em))
 
 /** A Hugeicons drawable, tinted. Always paired with a word nearby, never on its own unless it has a label. */
