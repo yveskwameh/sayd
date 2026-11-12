@@ -41,6 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
@@ -194,10 +200,12 @@ fun SetupScreen(
                 },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                // Punctuation and spaces ride with the phrase before them, so no line starts with a space.
                 Word("Let Sayd ")
-                Phrase("hear you", step, 0, state.micOn); Word(", ")
-                Phrase("type for you", step, 1, state.bubbleOn); Word(" and ")
-                Phrase("stay ready", step, 2, state.batteryOn); Word(".")
+                Phrase("hear you", ", ", step, 0, state.micOn)
+                Phrase("type for you", " ", step, 1, state.bubbleOn)
+                Word("and ")
+                Phrase("stay ready", ".", step, 2, state.batteryOn)
             }
         }
 
@@ -260,7 +268,7 @@ private fun AlreadyOn(onNext: () -> Unit) {
 private fun Word(text: String) = Txt(text, style = textStyle(30.sp, C.onHero, serif = true, lineHeight = 40.sp))
 
 @Composable
-private fun Phrase(text: String, step: Int, index: Int, granted: Boolean) {
+private fun Phrase(text: String, after: String, step: Int, index: Int, granted: Boolean) {
     val done = step > index && granted
     val now = step == index
     val bg by animateColorAsState(if (done) C.heroAccent else Color.Transparent, smooth(400), label = "phrase")
@@ -273,15 +281,23 @@ private fun Phrase(text: String, step: Int, index: Int, granted: Boolean) {
         smooth(400), label = "ink",
     )
     val tick by animateFloatAsState(if (done) 1f else 0f, springy(0.5f, 500f), label = "tick")
-    Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (tick > 0.01f) {
-            Hi(R.drawable.hi_tick, C.onHeroAccent, 20.dp, Modifier.graphicsLayer { scaleX = tick; scaleY = tick })
-            Spacer(Modifier.width(2.dp))
+    Row(Modifier.padding(start = 6.dp * tick.coerceIn(0f, 1f)), verticalAlignment = Alignment.CenterVertically) {
+        // The fill is drawn 5dp past the words on each side instead of padding them, so the spacing stays the sentence's own.
+        Row(
+            Modifier.drawBehind {
+                val pad = 5.dp.toPx()
+                drawRoundRect(bg, Offset(-pad, 0f), Size(size.width + pad * 2, size.height), CornerRadius(12.dp.toPx()))
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (tick > 0.01f) {
+                Hi(R.drawable.hi_tick, C.onHeroAccent, 20.dp, Modifier.graphicsLayer { scaleX = tick; scaleY = tick })
+                Spacer(Modifier.width(2.dp))
+            }
+            Txt(text, style = textStyle(30.sp, ink, serif = true, lineHeight = 40.sp))
         }
-        Txt(text, style = textStyle(30.sp, ink, serif = true, lineHeight = 40.sp))
+        // Right after the words. Once the phrase fills, the punctuation steps clear of the fill (the tick already moves the line then).
+        if (after.isNotEmpty()) Txt(after, Modifier.padding(start = 6.dp * tick.coerceIn(0f, 1f)), textStyle(30.sp, C.onHero, serif = true, lineHeight = 40.sp))
     }
 }
 
@@ -302,7 +318,8 @@ private fun SetupCard(
     val sc by animateFloatAsState(when (pos) { 1 -> 0.94f; 2 -> 0.88f; else -> 1f }, springy(0.75f, 320f), label = "sc")
     val rot by animateFloatAsState(when { pos < 0 -> 14f; pos == 1 -> -4f; pos == 2 -> 4f; else -> 0f }, springy(0.8f, 260f), label = "rot")
     val alpha by animateFloatAsState(if (pos < 0) 0f else 1f, smooth(350), label = "alpha")
-    val content by animateFloatAsState(if (pos == 0) 1f else 0f, smooth(250), label = "content")
+    // A card flying out keeps everything on it (its button too) and fades as a whole.
+    val content by animateFloatAsState(if (pos <= 0) 1f else 0f, smooth(250), label = "content")
     if (pos < 0 && alpha < 0.01f) return
     Column(
         Modifier
@@ -317,7 +334,13 @@ private fun SetupCard(
             }
             .card(fill, 32.dp)
             .padding(horizontal = 24.dp, vertical = 26.dp)
-            .then(if (pos != 0) Modifier.clearAndSetSemantics { } else Modifier),
+            .then(if (pos != 0) Modifier.clearAndSetSemantics { } else Modifier)
+            // A card on its way out takes no taps, so a quick double tap can't skip the next card.
+            .then(
+                if (pos < 0) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                } else Modifier,
+            ),
     ) {
         if (content > 0.01f) {
             Column(Modifier.graphicsLayer { this.alpha = content }.fillMaxSize()) {
@@ -327,7 +350,7 @@ private fun SetupCard(
                 Txt(title, Modifier.padding(top = 20.dp).semantics { heading() }, textStyle(28.sp, C.ink, serif = true, lineHeight = 34.sp))
                 Txt(body, Modifier.padding(top = 10.dp), textStyle(15.sp, if (fill == C.accentSoft) C.ink else C.muted, lineHeight = 22.sp))
                 Spacer(Modifier.weight(1f))
-                if (pos == 0) actions()
+                if (pos <= 0) actions()
             }
         }
     }

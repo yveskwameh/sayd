@@ -75,7 +75,7 @@ Project knowledge that lives only in claude.ai (Project "My wisperer"): `claude/
 The project has `gradle/wrapper/gradle-wrapper.properties` but **no `gradlew` script yet** (the cloud session couldn't make one). Do this once:
 ```
 cd ~/Documents/Porjects/sayd/android
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export JAVA_HOME=~/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home   # Android Studio's own JBR is Java 25 now, too new for Gradle 8.14.3
 ls ~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle    # Android Studio already downloaded it
 ~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle wrapper --gradle-version 8.14.3
 ```
@@ -83,7 +83,7 @@ Then commit `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar` to 
 
 Every build after that:
 ```
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export JAVA_HOME=~/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home   # Android Studio's own JBR is Java 25 now, too new for Gradle 8.14.3
 export ADB=~/Library/Android/sdk/platform-tools/adb
 ./gradlew :app:installDebug                      # build and install on the connected phone
 $ADB shell am start -n com.yveskwameh.sayd/.MainActivity

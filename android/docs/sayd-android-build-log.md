@@ -2,6 +2,28 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 12 Nov 2026: first Claude Code session on the Mac, testing on the S10e over adb
+- Built for the first time since the voice wave. Gradle wrapper added (64f28a7). Android Studio's own Java is now 25, which Gradle 8.14.3 can't run on, so builds use the JetBrains JDK 21 in ~/Library/Java/JavaVirtualMachines/jbr-21.0.11. The code from 67fb6a8 on compiled with no errors or warnings.
+- Work happens in a git worktree of the android branch at .claude/worktrees/android (ignored through .git/info/exclude), so the main folder stays on landing-page. Commits are normal commits on android, authored by yveskwameh.
+- Yves asked for (no option round, he named what he wanted):
+  - The tape card says what it is: "Your history" with the clock icon and See all, the latest dictation's first line with app, time and style, word-block rows for the last three, and "17 dictations · 276 words in all". History's title is "Your history" too.
+  - Back to Home from Settings slides: Settings slides down and away while Home settles from 32dp above. History already shrinks back into the card.
+  - Under Recent, the desktop's right column for a phone: the streak card (days in a row, Monday to Sunday with tick, flame for today, lock for days ahead, best streak, today's goal of 1,500 words like the Mac), This week (time saved, dictations, apps, with Progress), a Progress card (level, title, XP bar) and Dictionary and History tiles.
+  - Settings follows the desktop's panes with the same Hugeicons: General (settings), Appearance (brush), Shortcuts (keyboard), Microphone (mic), Writing styles (styles), AI and privacy (shield), Plan and account (crown). The two switch tiles stay on top. Each pane is its own page; pages inside pages (General then Hidden in) slide and go back to the page they came from.
+  - New Progress page (from Home): level card, words, days talked, streak, best streak, this week's bars and the desktop's six badges.
+- Stats.kt ports the Mac's Stats.swift (streak, best streak, week, XP, levels, titles, badges). The phone doesn't record speaking time yet, so "words a minute" would always be the Mac's 150 estimate; This week shows dictations instead.
+- Icons: the desktop's SVGs (Sayd/Assets.xcassets/Icons) converted to vector drawables with a small script, so they are the exact same files. Home, crown and logout were different drawings before and now match the desktop.
+- Fixed while testing:
+  - A trailing lambda on the new SettingRow landed in its "trailing" slot, so composing the Test log row opened Test log, forever: a frozen half-slid page and a window relayout every 60ms. onClick is now the last parameter, and the same page can't be opened twice in a row.
+  - Home and Settings scrolled under the status bar. The status bar padding now sits outside the scroll.
+  - Going back between pages, the incoming page faded in and Settings showed through it for a frame. Pages now slide solid, and the one leaving stays on top.
+  - Home to History had one frame where the green card was empty (the card's words faded out before the list faded in). They now overlap. Checked frame by frame in dark mode: no white or blank frame either way.
+  - History rows said "System UI" for strip dictations: System UI's own events (clock, notifications) replaced the app being typed in. The strip now takes the app from the focused field and ignores System UI's events. Yves's next dictation in Chrome showed as Chrome.
+  - Setup sentence had spaces before its comma and full stop ("hear you ,"). The green fill is now drawn outside the words, punctuation sits right after them and steps aside as the fill grows.
+  - A setup card lost its Next button one frame before flying out. It keeps it now, and a card on its way out takes no taps.
+  - "1 apps set", and the Progress chart's pale bars were too faint on white (now full accent).
+- Checked on the phone: every Settings page, both switches, Clear history's second-tap confirm (not cleared), setup with all cards already on, Skip for now, the strip in Chrome, light and dark, font scale 1.3, Remove animations (everything snaps), skipped frames (two single slow frames on first open of History and Settings).
+
 ## 12 Nov 2026: voice wave in the talk screen (android 9451f32)
 - Yves: no voice feedback while talking in the app; wants the desktop's wave. The old blocks used the loudest sample per 100 ms and barely moved.
 - Recorder now measures loudness like the Mac's AudioRecorder.swift (RMS in dB, -50 dB = 0, -10 dB = 1), one reading every 40 ms (25 a second, like the Mac's pushLevel), and keeps the last 48 readings. The talk screen draws 36 rounded bars that scroll left with the newest on the right (the Mac's Waveform), on a Canvas so a frame is one draw call. The bubble strip's blocks still use the old peak level.
