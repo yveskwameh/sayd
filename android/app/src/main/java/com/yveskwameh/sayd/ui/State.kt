@@ -23,7 +23,8 @@ import java.util.Calendar
 
 enum class Screen { SignIn, Setup, Main }
 enum class Tab { Home, History, Settings }
-enum class Detail { None, Dictionary, AppStyles, Hidden, Plan, Log }
+/** Pages that slide in over the tabs. The first seven are the desktop's Settings panes, in the same order. */
+enum class Detail { None, General, Appearance, Shortcuts, Microphone, Styles, Privacy, Account, Dictionary, AppStyles, Hidden, Progress, Log }
 
 /** What the talk screen is doing. */
 sealed class Talk {
@@ -41,7 +42,12 @@ val pillModes = listOf("polish", "instant", "structure", "pidgin")
 class SaydState(private val app: Context) {
     var screen by mutableStateOf(Screen.SignIn)
     var tab by mutableStateOf(Tab.Home)
-    var detail by mutableStateOf(Detail.None)
+    /** Open pages, the top one last. General then Hidden in goes back to General. */
+    var details by mutableStateOf<List<Detail>>(emptyList())
+    val detail: Detail get() = details.lastOrNull() ?: Detail.None
+    fun openDetail(d: Detail) { if (details.lastOrNull() != d) details = details + d }
+    fun backDetail() { details = details.dropLast(1) }
+    fun closeDetails() { details = emptyList() }
 
     var signedIn by mutableStateOf(false)
     var email by mutableStateOf<String?>(null)
@@ -58,6 +64,8 @@ class SaydState(private val app: Context) {
 
     var mode by mutableStateOf("polish")
     var history by mutableStateOf<List<Store.Entry>>(emptyList())
+    /** Streak, week and level, worked out once per History change. */
+    var stats by mutableStateOf(Stats(emptyList()))
     var failed by mutableStateOf<Store.Failed?>(null)
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
@@ -92,7 +100,8 @@ class SaydState(private val app: Context) {
         bubbleOn = bubbleEnabled()
         batteryOn = app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)
         mode = Store.mode(app)
-        history = Store.history(app)
+        val h = Store.history(app)
+        if (h != history) { history = h; stats = Stats(h) }
         failed = Store.failed(app)?.first
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)

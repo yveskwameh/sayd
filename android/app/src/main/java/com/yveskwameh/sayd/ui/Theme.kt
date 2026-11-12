@@ -59,6 +59,8 @@ class SaydColors(
     val onHeroAccent: Color,
     val heroWaiting: Color,
     val heroFaint: Color,
+    /** The streak flame, the desktop's Palette.fire. Icons only. */
+    val fire: Color,
     val isDark: Boolean,
 )
 
@@ -68,6 +70,7 @@ val LightColors = SaydColors(
     accent = Color(0xFF14804A), accentSoft = Color(0xFFDDF3E5), accentText = Color(0xFF126B3E), onAccent = Color(0xFFFFFFFF),
     hero = Color(0xFF0F3D25), onHero = Color(0xFFFFFFFF), onHeroMuted = Color(0xFFA7BDB0),
     heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF7F9A8B), heroFaint = Color(0x47FFFFFF),
+    fire = Color(0xFFEA580C),
     isDark = false,
 )
 
@@ -77,6 +80,7 @@ val DarkColors = SaydColors(
     accent = Color(0xFF4ADE80), accentSoft = Color(0xFF13301F), accentText = Color(0xFF6EE7A0), onAccent = Color(0xFF08130C),
     hero = Color(0xFF14532D), onHero = Color(0xFFEEF6F0), onHeroMuted = Color(0xFFB9CDC0),
     heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF8FAA9B), heroFaint = Color(0x47FFFFFF),
+    fire = Color(0xFFFB923C),
     isDark = true,
 )
 

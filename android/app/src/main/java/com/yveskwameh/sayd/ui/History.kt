@@ -113,7 +113,7 @@ fun HistoryLayer(
         ) {
             item {
                 Column(Modifier.statusBarsPadding().padding(top = 24.dp)) {
-                    Txt("Your tape", Modifier.semantics { heading() }, textStyle(40.sp, C.onHero, serif = true))
+                    Txt("Your history", Modifier.semantics { heading() }, textStyle(40.sp, C.onHero, serif = true))
                     Txt("Tap one to see what you said next to what Sayd wrote.", Modifier.padding(top = 6.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     state.failed?.let { FailedCard(it, state, onRetry, onDeleteFailed) }
                     if (state.history.isEmpty()) {

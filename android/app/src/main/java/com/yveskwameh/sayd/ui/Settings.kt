@@ -3,13 +3,14 @@ package com.yveskwameh.sayd.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,71 +45,78 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yveskwameh.sayd.Account
+import com.yveskwameh.sayd.BuildConfig
 import com.yveskwameh.sayd.R
 import com.yveskwameh.sayd.SaydLog
 
-/** Settings (A's tiles): switch tiles fill Evergreen when on. */
+/** Everything the Settings screen and its pages can do. */
+class SettingsActions(
+    val strip: () -> Unit,
+    val duck: () -> Unit,
+    val mic: () -> Unit,
+    val battery: () -> Unit,
+    val appearance: (String) -> Unit,
+    val checkSetup: () -> Unit,
+    val goPro: () -> Unit,
+    val signOut: () -> Unit,
+    val clearHistory: () -> Unit,
+    val saveDictionary: (List<String>) -> Unit,
+    val appStyle: (String, String?) -> Unit,
+    val unhide: (String) -> Unit,
+)
+
+/** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
+private val panes = listOf(
+    Triple(Detail.General, R.drawable.hi_settings, "The strip, sounds and setup"),
+    Triple(Detail.Appearance, R.drawable.hi_brush, "Light, dark, or match your phone"),
+    Triple(Detail.Shortcuts, R.drawable.hi_keyboard, "Every way to start Sayd"),
+    Triple(Detail.Microphone, R.drawable.hi_mic, "What Sayd hears you through"),
+    Triple(Detail.Styles, R.drawable.hi_styles, "Each app can get its own style"),
+    Triple(Detail.Privacy, R.drawable.hi_shield, "Where your words are polished, and what is kept"),
+    Triple(Detail.Account, R.drawable.hi_crown, "Your plan, account and version"),
+)
+
+fun detailTitle(d: Detail) = when (d) {
+    Detail.General -> "General"; Detail.Appearance -> "Appearance"; Detail.Shortcuts -> "Shortcuts"
+    Detail.Microphone -> "Microphone"; Detail.Styles -> "Writing styles"; Detail.Privacy -> "AI and privacy"
+    Detail.Account -> "Plan and account"; Detail.Dictionary -> "Dictionary"; Detail.AppStyles -> "Each app's style"
+    Detail.Hidden -> "Hidden in"; Detail.Progress -> "Progress"; Detail.Log -> "Test log"; Detail.None -> ""
+}
+
+private fun detailSubtitle(d: Detail) = panes.firstOrNull { it.first == d }?.third ?: when (d) {
+    Detail.Dictionary -> "Names and words Sayd should spell your way"
+    Detail.AppStyles -> "Tap an app to switch its style"
+    Detail.Hidden -> "Apps where you tucked the strip into its small tab"
+    Detail.Progress -> "Your level, your week and your badges"
+    else -> ""
+}
+
+/** Settings: the two everyday switches up top, then the desktop's sections, each opening its own page. */
 @Composable
-fun SettingsScreen(
-    state: SaydState,
-    onStrip: () -> Unit,
-    onDuck: () -> Unit,
-    onAppearance: (String) -> Unit,
-    onDetail: (Detail) -> Unit,
-    onCheckSetup: () -> Unit,
-    onGoPro: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    val toFix = listOf(state.micOn, state.bubbleOn, state.batteryOn).count { !it }
+fun SettingsScreen(state: SaydState, actions: SettingsActions, onDetail: (Detail) -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
     ) {
         Txt("Settings", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 18.dp).semantics { heading() }, textStyle(40.sp, C.ink, serif = true))
-        Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(16.dp)) {
-            Txt("Default style", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
-            Txt("Used in every app unless you pick one for that app", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.muted))
-            StylePill(state.mode) { state.pickMode(it) }
-        }
-        Spacer(Modifier.height(10.dp))
         TileRow {
-            SwitchTile("Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", state.bubbleOn, onStrip)
-            SwitchTile("Lower other sounds", "While you talk", state.duck, onDuck)
+            SwitchTile("Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", state.bubbleOn, actions.strip)
+            SwitchTile("Lower other sounds", "While you talk", state.duck, actions.duck)
         }
-        TileRow {
-            NavTile(R.drawable.hi_book, "Dictionary", "${state.dictionary.size} words") { onDetail(Detail.Dictionary) }
-            NavTile(R.drawable.hi_quill, "Each app's style", "${state.appStyles.size} apps set") { onDetail(Detail.AppStyles) }
-        }
-        TileRow {
-            NavTile(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "No apps" else "${state.tucked.size} apps") { onDetail(Detail.Hidden) }
-            NavTile(R.drawable.hi_security_check, "Setup check", if (toFix == 0) "All good" else "$toFix to fix", onCheckSetup)
-        }
-        Row(
-            Modifier.fillMaxWidth().card(C.hero, 24.dp).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Txt("You're on ${state.planTitle}", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
-                Txt(
-                    if (state.isPro) "Unlimited words and every style" else "%,d cloud words left this week".format(state.cloudLeft),
-                    Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted),
-                )
-            }
-            if (!state.isPro) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.heroAccent, ink = C.onHeroAccent, onClick = onGoPro)
-            else TextLink("Details", color = C.heroAccent) { onDetail(Detail.Plan) }
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(16.dp)) {
-            Txt("Appearance", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
-            Txt("Same colours as Sayd on your computer", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.muted))
-            val values = listOf("system", "light", "dark")
-            Segmented(listOf("Match my phone", "Light", "Dark"), values.indexOf(state.appearance).coerceAtLeast(0), labelPrefix = "Appearance ") {
-                onAppearance(values[it])
+        Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(vertical = 6.dp)) {
+            panes.forEachIndexed { i, (d, icon, sub) ->
+                SettingRow(icon, detailTitle(d), sub, divider = i < panes.size - 1, chevron = true, onClick = { onDetail(d) })
             }
         }
-        Row(Modifier.padding(top = 10.dp)) {
-            TextLink(state.email?.let { "Sign out of $it" } ?: "Sign out", color = C.ink, icon = R.drawable.hi_logout, onClick = onSignOut)
+        if (state.debuggable) {
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(vertical = 6.dp)) {
+                SettingRow(R.drawable.hi_info, "Test log", "Every step the app takes. Debug builds only", divider = false, chevron = true) { onDetail(Detail.Log) }
+            }
         }
-        if (state.debuggable) TextLink("Test log", color = C.ink) { onDetail(Detail.Log) }
+        Txt(
+            "Sayd ${BuildConfig.VERSION_NAME} for Android, by Yves Kwameh",
+            Modifier.padding(start = 4.dp, top = 18.dp), textStyle(12.sp, C.muted),
+        )
         Spacer(Modifier.height(120.dp))
     }
 }
@@ -122,8 +130,6 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
     val fill by animateColorAsState(if (on) C.hero else C.surface, smooth(350), label = "fill")
     val ink by animateColorAsState(if (on) C.onHero else C.ink, smooth(350), label = "ink")
     val subInk by animateColorAsState(if (on) C.onHeroMuted else C.muted, smooth(350), label = "sub")
-    val track by animateColorAsState(if (on) C.heroAccent else C.line, smooth(300), label = "track")
-    val knobX by animateDpAsState(if (on) 18.dp else 0.dp, springy(0.55f, 500f), label = "knob")
     Column(
         Modifier
             .weight(1f)
@@ -134,9 +140,7 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
-            Box(Modifier.offset(x = knobX).size(20.dp).clip(CircleShape).background(if (on) C.hero else C.surface))
-        }
+        Toggle(on, onHero = true)
         Column(Modifier.padding(top = 18.dp)) {
             Txt(title, style = textStyle(15.sp, ink, FontWeight.SemiBold))
             Txt(sub, style = textStyle(13.sp, subInk))
@@ -144,8 +148,18 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
     }
 }
 
+/** Sayd's switch: a pill track with a sliding knob. `onHero` is the version on a deep green tile. */
 @Composable
-private fun RowScope.NavTile(icon: Int, title: String, sub: String, onClick: () -> Unit) {
+private fun Toggle(on: Boolean, onHero: Boolean = false) {
+    val track by animateColorAsState(if (on) (if (onHero) C.heroAccent else C.accent) else C.line, smooth(300), label = "track")
+    val knobX by animateDpAsState(if (on) 18.dp else 0.dp, springy(0.55f, 500f), label = "knob")
+    Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
+        Box(Modifier.offset(x = knobX).size(20.dp).clip(CircleShape).background(if (on && onHero) C.hero else C.surface))
+    }
+}
+
+@Composable
+fun RowScope.NavTile(icon: Int, title: String, sub: String, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f).heightIn(min = 112.dp).surfaceCard(24.dp).tap(label = "Open $title", scale = 0.97f, onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -158,35 +172,197 @@ private fun RowScope.NavTile(icon: Int, title: String, sub: String, onClick: () 
     }
 }
 
-/** The pages behind Settings tiles. They slide in from the right. */
+/**
+ * One row in a group, like the desktop's SettingRow: icon in a soft square, title, subtitle, and on the right
+ * a switch, a chevron, or a small control. With `onClick` the whole row is the target (48dp or more).
+ */
 @Composable
-fun DetailScreen(
-    state: SaydState,
-    detail: Detail,
-    onBack: () -> Unit,
-    onSaveDictionary: (List<String>) -> Unit,
-    onAppStyle: (String, String?) -> Unit,
-    onUnhide: (String) -> Unit,
-    onGoPro: () -> Unit,
+private fun SettingRow(
+    icon: Int,
+    title: String,
+    sub: String? = null,
+    divider: Boolean = true,
+    chevron: Boolean = false,
+    switch: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    // Last, so a trailing lambda is always the tap and never the composable on the right.
+    onClick: (() -> Unit)? = null,
 ) {
+    Column {
+        var m = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+        if (switch != null) m = m.semantics { stateDescription = if (switch) "On" else "Off" }
+        if (onClick != null) m = m.tap(label = title, role = if (switch != null) Role.Switch else Role.Button, scale = 0.985f, onClick = onClick)
+        Row(m.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) {
+                Hi(icon, C.accentText, 19.dp)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Txt(title, style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+                if (sub != null) Txt(sub, Modifier.padding(top = 1.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp))
+            }
+            when {
+                switch != null -> Toggle(switch)
+                trailing != null -> trailing()
+                chevron -> Hi(R.drawable.hi_arrow, C.muted, 18.dp)
+            }
+        }
+        if (divider) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(C.line))
+    }
+}
+
+/** A titled group of rows on a card, like the desktop's SettingsGroup. */
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Label(title, Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().surfaceCard(22.dp).padding(vertical = 4.dp), content = content)
+}
+
+/** A small pill on the right of a row: "On" in green, or a button such as "Allow". */
+@Composable
+private fun StatusPill(text: String, on: Boolean, onClick: (() -> Unit)? = null) {
+    var m = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.accentSoft else C.accent)
+    if (onClick != null) m = m.tap(label = text, onClick = onClick)
+    Box(m.heightIn(min = 32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Txt(text, style = textStyle(13.sp, if (on) C.accentText else C.onAccent, FontWeight.SemiBold))
+    }
+}
+
+/** The pages behind Settings and the Home cards. They slide in from the right. Back goes to the page they came from. */
+@Composable
+fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: SettingsActions, onBack: () -> Unit, onOpen: (Detail) -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(
-            Modifier.padding(top = 8.dp).heightIn(min = 48.dp).tap(label = "Back to Settings", onClick = onBack).padding(end = 8.dp),
+            Modifier.padding(top = 8.dp).heightIn(min = 48.dp).tap(label = "Back to $backTo", onClick = onBack).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Hi(R.drawable.hi_arrow_left, C.ink, 22.dp)
-            Txt("Settings", Modifier.padding(start = 6.dp), textStyle(15.sp, C.ink, FontWeight.Medium))
+            Txt(backTo, Modifier.padding(start = 6.dp), textStyle(15.sp, C.ink, FontWeight.Medium))
         }
-        val title = when (detail) {
-            Detail.Dictionary -> "Dictionary"; Detail.AppStyles -> "Each app's style"; Detail.Hidden -> "Hidden in"
-            Detail.Plan -> "Your plan"; Detail.Log -> "Test log"; Detail.None -> ""
-        }
-        Txt(title, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp).semantics { heading() }, textStyle(34.sp, C.ink, serif = true))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Txt(detailTitle(detail), Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, textStyle(34.sp, C.ink, serif = true))
+            val sub = detailSubtitle(detail)
+            if (sub.isNotEmpty()) Txt(sub, Modifier.padding(start = 4.dp, top = 4.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
             when (detail) {
+                Detail.General -> {
+                    Group("On your keyboard") {
+                        SettingRow(R.drawable.hi_keyboard, "Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
+                        SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
+                    }
+                    Group("While you talk") {
+                        SettingRow(R.drawable.hi_sliders, "Lower other sounds", "Music and videos get quieter while Sayd listens", divider = false, switch = state.duck, onClick = actions.duck)
+                    }
+                    Group("Status") {
+                        SettingRow(R.drawable.hi_mic, "Microphone access", if (state.micOn) "Sayd can hear you" else "Needed to hear you",
+                            trailing = { StatusPill(if (state.micOn) "On" else "Allow", state.micOn, if (state.micOn) null else actions.mic) })
+                        SettingRow(R.drawable.hi_shield, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed for the strip",
+                            trailing = { StatusPill(if (state.bubbleOn) "On" else "Turn on", state.bubbleOn, if (state.bubbleOn) null else actions.strip) })
+                        SettingRow(R.drawable.hi_battery, "Stay ready", if (state.batteryOn) "Android won't stop Sayd in the background" else "Android may stop Sayd in the background",
+                            trailing = { StatusPill(if (state.batteryOn) "On" else "Allow", state.batteryOn, if (state.batteryOn) null else actions.battery) })
+                        SettingRow(R.drawable.hi_security_check, "Run setup again", "Walk through the three steps", divider = false, chevron = true, onClick = actions.checkSetup)
+                    }
+                }
+                Detail.Appearance -> {
+                    Group("Theme") {
+                        Column(Modifier.padding(12.dp)) {
+                            val values = listOf("system", "light", "dark")
+                            Segmented(listOf("Match my phone", "Light", "Dark"), values.indexOf(state.appearance).coerceAtLeast(0), labelPrefix = "Appearance ") {
+                                actions.appearance(values[it])
+                            }
+                            Txt("Same colours as Sayd on your computer.", Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted))
+                        }
+                    }
+                }
+                Detail.Shortcuts -> {
+                    Group("On your keyboard") {
+                        SettingRow(R.drawable.hi_mic, "Tap the mic on the strip", "Talk, then tap the tick. Sayd types where your cursor is.")
+                        SettingRow(R.drawable.hi_close, "Cancel", "Tap the cross while Sayd listens. Nothing is sent.")
+                        SettingRow(R.drawable.hi_undo, "Undo", "Shows for 4 seconds after Sayd types")
+                        SettingRow(R.drawable.hi_view_off, "Hide", "Tucks the strip into a small tab in that app. Tap the tab to bring it back.")
+                        SettingRow(R.drawable.hi_mic, "Hold the small tab", "Starts talking straight away", divider = false)
+                    }
+                    Group("Without a keyboard on screen") {
+                        SettingRow(R.drawable.hi_keyboard, "The mic dot", "Shows when you type on a physical keyboard. Drag it anywhere.", divider = false)
+                    }
+                    Group("In the Sayd app") {
+                        SettingRow(R.drawable.hi_mic, "The mic next to the tabs", "Talk, then copy what Sayd wrote", divider = false)
+                    }
+                }
+                Detail.Microphone -> {
+                    Group("Access") {
+                        SettingRow(R.drawable.hi_mic, "Microphone access", if (state.micOn) "Sayd can hear you" else "Sayd needs it to hear you", divider = false,
+                            trailing = { StatusPill(if (state.micOn) "On" else "Allow", state.micOn, if (state.micOn) null else actions.mic) })
+                    }
+                    Group("How Sayd listens") {
+                        SettingRow(R.drawable.hi_wave, "Your phone's microphone", "Only while the strip or the talk screen is listening")
+                        SettingRow(R.drawable.hi_volume, "Silence stays on your phone", "A recording with no sound is never sent", divider = false)
+                    }
+                }
+                Detail.Styles -> {
+                    Group("Default style") {
+                        Column(Modifier.padding(12.dp)) {
+                            StylePill(state.mode) { state.pickMode(it) }
+                            Txt("Used in every app unless you pick one for that app.", Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted))
+                        }
+                    }
+                    Group("Per app") {
+                        SettingRow(R.drawable.hi_styles, "Each app's style", if (state.appStyles.isEmpty()) "Every app uses your default" else "${state.appStyles.size} apps set", divider = false, chevron = true) { onOpen(Detail.AppStyles) }
+                    }
+                    Group("Your words") {
+                        SettingRow(R.drawable.hi_dictionary, "Dictionary", "${state.dictionary.size} words Sayd spells your way", divider = false, chevron = true) { onOpen(Detail.Dictionary) }
+                    }
+                }
+                Detail.Privacy -> {
+                    Group("Turning speech into words") {
+                        SettingRow(R.drawable.hi_cloud, "Sayd cloud", "Your recording goes to Sayd's server to become words, then it's written in your style.", divider = false)
+                    }
+                    Group("History") {
+                        SettingRow(R.drawable.hi_history, "Kept on this phone", "Your last 200 dictations. Never in a phone backup.")
+                        SettingRow(R.drawable.hi_alert, "One that didn't go through", "Kept on this phone for 24 hours so you can try again")
+                        var confirm by remember { mutableStateOf(false) }
+                        LaunchedEffect(confirm) { if (confirm) { kotlinx.coroutines.delay(4000); confirm = false } }
+                        SettingRow(
+                            R.drawable.hi_trash, if (confirm) "Tap again to clear" else "Clear history",
+                            if (confirm) "This removes all ${state.history.size} from this phone" else "${state.history.size} dictations on this phone",
+                            divider = false,
+                            onClick = if (state.history.isEmpty()) null else ({ if (confirm) { confirm = false; actions.clearHistory() } else confirm = true }),
+                        )
+                    }
+                }
+                Detail.Account -> {
+                    Row(
+                        Modifier.padding(top = 18.dp).fillMaxWidth().card(C.hero, 24.dp).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Txt("You're on ${state.planTitle}", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
+                            Txt(
+                                if (state.isPro) "Unlimited words and every style" else "%,d cloud words left this week".format(state.cloudLeft),
+                                Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted),
+                            )
+                        }
+                        if (!state.isPro) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.heroAccent, ink = C.onHeroAccent, onClick = actions.goPro)
+                    }
+                    if (!state.isPro) {
+                        val taste = Account.tasteLeft ?: Account.WEEKLY_PRO_TASTE
+                        Txt(
+                            "Free gives you %,d cloud words a week. %,d of %,d Pro words are left to try Polish and Structure, then Instant until Monday.".format(
+                                Account.FREE_CLOUD_WORDS, taste, Account.WEEKLY_PRO_TASTE,
+                            ),
+                            Modifier.padding(start = 4.dp, top = 12.dp), textStyle(13.sp, C.muted, lineHeight = 19.sp),
+                        )
+                    }
+                    Group("Account") {
+                        SettingRow(R.drawable.hi_user, state.email ?: "Signed in", "Your Sayd account")
+                        SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone", divider = false, onClick = actions.signOut)
+                    }
+                    Group("About") {
+                        SettingRow(R.drawable.hi_info, "Version", "Sayd ${BuildConfig.VERSION_NAME} for Android", divider = false)
+                    }
+                }
+                Detail.Progress -> ProgressPage(state.stats)
                 Detail.Dictionary -> {
                     var text by remember { mutableStateOf(state.dictionary.joinToString("\n")) }
-                    Txt("Names and words Sayd should spell your way, one per line.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    Txt("One per line.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
                     BasicTextField(
                         text, { text = it },
                         textStyle = textStyle(17.sp, C.ink, lineHeight = 26.sp),
@@ -194,12 +370,12 @@ fun DetailScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).surfaceCard(20.dp).padding(16.dp).semantics { contentDescription = "Dictionary words, one per line" },
                     )
                     PrimaryButton("Save", Modifier.padding(top = 14.dp).fillMaxWidth()) {
-                        onSaveDictionary(text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+                        actions.saveDictionary(text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
                     }
                 }
                 Detail.AppStyles -> {
                     val apps = (state.history.mapNotNull { it.app } + state.appStyles.keys).distinct().filter { it != "com.yveskwameh.sayd" }.take(20)
-                    Txt("Tap an app to switch its style. Same as default follows your default style.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    Txt("Same as default follows your default style.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
                     if (apps.isEmpty()) Txt("Apps you dictate in show up here.", style = textStyle(15.sp, C.muted))
                     apps.forEach { pkg ->
                         val own = state.appStyles[pkg]
@@ -207,7 +383,7 @@ fun DetailScreen(
                             Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).surfaceCard(18.dp)
                                 .tap(label = "Change style for ${state.appName(pkg)}", scale = 0.98f) {
                                     val order = listOf<String?>(null) + pillModes
-                                    onAppStyle(pkg, order[(order.indexOf(own) + 1) % order.size])
+                                    actions.appStyle(pkg, order[(order.indexOf(own) + 1) % order.size])
                                 }
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -220,32 +396,21 @@ fun DetailScreen(
                     }
                 }
                 Detail.Hidden -> {
-                    Txt("Apps where you tucked the strip into its small tab.", Modifier.padding(bottom = 12.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
-                    if (state.tucked.isEmpty()) Txt("None. The strip shows in every app.", style = textStyle(15.sp, C.muted))
+                    Spacer(Modifier.height(16.dp))
+                    if (state.tucked.isEmpty()) Txt("None. The strip shows in every app.", Modifier.padding(start = 4.dp), textStyle(15.sp, C.muted))
                     state.tucked.forEach { pkg ->
                         Row(
                             Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).surfaceCard(18.dp).padding(start = 16.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
-                            TextLink("Show it again") { onUnhide(pkg) }
+                            TextLink("Show it again") { actions.unhide(pkg) }
                         }
                     }
                 }
-                Detail.Plan -> {
-                    val taste = Account.tasteLeft ?: Account.WEEKLY_PRO_TASTE
-                    Txt(
-                        if (state.isPro) "${state.planTitle}: unlimited words and every style."
-                        else "Free: %,d of %,d cloud words left this week. %,d of %,d Pro words left to try Polish and Structure, then Instant until Monday.".format(
-                            state.cloudLeft, Account.FREE_CLOUD_WORDS, taste, Account.WEEKLY_PRO_TASTE,
-                        ),
-                        style = textStyle(16.sp, C.ink, lineHeight = 24.sp),
-                    )
-                    if (!state.isPro) PrimaryButton("Go Pro", Modifier.padding(top = 18.dp), R.drawable.hi_crown, onClick = onGoPro)
-                }
                 Detail.Log -> {
                     var log by remember { mutableStateOf(SaydLog.read()) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextLink("Refresh") { log = SaydLog.read() }
                         TextLink("Clear") { SaydLog.clear(); log = "" }
                     }
@@ -259,3 +424,78 @@ fun DetailScreen(
     }
 }
 
+/** The desktop's Progress page, for a phone: level, numbers, the last seven days and badges. */
+@Composable
+private fun ProgressPage(stats: Stats) {
+    Column(Modifier.padding(top = 18.dp).fillMaxWidth().card(C.hero, 24.dp).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Txt("Level ${stats.level}", style = textStyle(34.sp, C.onHero, serif = true, lineHeight = 38.sp))
+            Txt(stats.levelTitle, Modifier.padding(start = 10.dp, bottom = 5.dp), textStyle(15.sp, C.onHeroMuted))
+        }
+        Bar(stats.levelProgress, C.heroFaint, C.heroAccent, Modifier.padding(top = 14.dp))
+        Txt("%,d XP. %,d more to level %d.".format(stats.xp, stats.xpToNext, stats.level + 1), Modifier.padding(top = 8.dp), textStyle(13.sp, C.onHeroMuted))
+        Txt("One point for every word, and 50 for every day you talk.", Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted))
+    }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Number("%,d".format(stats.totalWords), "words in all")
+        Number("${stats.daysTalked}", if (stats.daysTalked == 1) "day talked" else "days talked")
+    }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Number("${stats.streak}", "day streak")
+        Number("${stats.bestStreak}", "best streak")
+    }
+
+    val week = stats.summary()
+    Group("This week") {
+        Column(Modifier.padding(16.dp)) {
+            val top = maxOf(week.daily.maxOrNull() ?: 1, 1)
+            Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                week.daily.forEach { w ->
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier.fillMaxWidth().fillMaxHeight((w.toFloat() / top).coerceAtLeast(0.05f)).clip(RoundedCornerShape(6.dp))
+                                .background(if (w >= stats.goal) C.accent else if (w > 0) C.accentSoft else C.sunken),
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                    Txt(it, Modifier.weight(1f), textStyle(11.5.sp, C.muted, align = androidx.compose.ui.text.style.TextAlign.Center))
+                }
+            }
+            Txt(
+                "%,d words in %,d dictations. About %s saved.".format(week.words, week.count, Stats.duration(week.savedMinutes)),
+                Modifier.padding(top = 12.dp), textStyle(13.sp, C.muted),
+            )
+        }
+    }
+
+    Group("Badges") {
+        stats.badges.chunked(3).forEach { row ->
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                row.forEach { b ->
+                    Column(
+                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = b.title + if (b.earned) ", earned" else ", not yet" },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.size(52.dp).clip(CircleShape).background(if (b.earned) C.accentSoft else C.sunken),
+                            contentAlignment = Alignment.Center,
+                        ) { Hi(b.icon, if (b.earned) C.accentText else C.muted, 24.dp) }
+                        Txt(b.title, Modifier.padding(top = 6.dp), textStyle(12.5.sp, if (b.earned) C.ink else C.muted, FontWeight.Medium, align = androidx.compose.ui.text.style.TextAlign.Center))
+                        Txt(if (b.earned) "Earned" else "Not yet", style = textStyle(11.5.sp, C.muted))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Number(value: String, label: String) {
+    Column(Modifier.weight(1f).surfaceCard(20.dp).padding(16.dp)) {
+        Txt(value, style = textStyle(26.sp, C.ink, serif = true))
+        Txt(label, style = textStyle(13.sp, C.muted))
+    }
+}

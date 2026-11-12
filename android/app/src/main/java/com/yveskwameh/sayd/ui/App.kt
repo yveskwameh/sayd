@@ -9,6 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -180,7 +183,7 @@ fun SaydApp(state: SaydState, host: Host) {
     BackHandler(enabled = state.talk != Talk.Closed || state.detail != Detail.None || (state.screen == Screen.Main && state.tab != Tab.Home)) {
         when {
             state.talk != Talk.Closed -> cancelTalk()
-            state.detail != Detail.None -> state.detail = Detail.None
+            state.detail != Detail.None -> state.backDetail()
             else -> state.tab = Tab.Home
         }
     }
@@ -250,6 +253,9 @@ fun SaydApp(state: SaydState, host: Host) {
     }
 }
 
+/** The top detail page and what its back button says, so a page keeps its label while it slides away. */
+private data class DetailKey(val detail: Detail, val depth: Int, val backTo: String)
+
 @Composable
 private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
@@ -271,15 +277,58 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         }
     }
 
-    // Decided in the same frame as the tab change, so Home and the tape never vanish for a frame.
+    // Back to Home from Settings: Settings slides down and away while Home settles down into place from just above
+    // (Yves, 12 Nov 2026: returning Home should slide too). History already shrinks back into the history window.
+    val homeIn = remember { Animatable(1f) }
+    val prevTab = remember { arrayOf(state.tab) }
+    val homeSpec = smooth<Float>(480)
+    LaunchedEffect(state.tab) {
+        val from = prevTab[0]
+        prevTab[0] = state.tab
+        if (state.tab == Tab.Home && from == Tab.Settings) {
+            homeIn.snapTo(0f)
+            homeIn.animateTo(1f, homeSpec)
+        }
+    }
+
+    val actions = SettingsActions(
+        strip = { host.openAccessibility() },
+        duck = { Store.setDuck(ctx, !state.duck); state.duck = !state.duck },
+        mic = { host.requestMic { state.refresh() } },
+        battery = { host.requestBattery() },
+        appearance = { Store.setAppearance(ctx, it); state.appearance = it },
+        checkSetup = { state.closeDetails(); state.setupStep = 0; state.screen = Screen.Setup },
+        goPro = { host.openUrl("https://getsayd.xyz/pricing") },
+        signOut = {
+            val t = Store.token(ctx)
+            Store.setToken(ctx, null, null)
+            Account.forget()
+            state.closeDetails()
+            if (t != null) scope.launch(Dispatchers.IO) { Api.signOut(t) }
+            state.refresh()
+        },
+        clearHistory = { Store.clearHistory(ctx); state.refresh(); state.toast = "History cleared" },
+        saveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
+        appStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
+        unhide = { Store.setTucked(ctx, it, false); state.refresh() },
+    )
+
+    // Decided in the same frame as the tab change, so Home and the history window never vanish for a frame.
     val historyOn = state.tab == Tab.History || historyShown
     Box(Modifier.fillMaxSize()) {
         if (state.tab == Tab.Home || historyOn) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
             HomeScreen(
                 state,
                 onOpenHistory = { expanded = 0L; state.tab = Tab.History },
                 onOpenEntry = { expanded = it; state.tab = Tab.History },
-                onPlan = { state.tab = Tab.Settings; state.detail = Detail.Plan },
+                onPlan = { state.openDetail(Detail.Account) },
+                onDetail = { state.openDetail(it) },
+                modifier = Modifier.graphicsLayer {
+                    val p = homeIn.value
+                    translationY = (1f - p) * with(density) { -56.dp.toPx() }
+                    alpha = 0.4f + 0.6f * p
+                },
             )
         }
         if (historyOn) {
@@ -293,24 +342,9 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         AnimatedVisibility(
             state.tab == Tab.Settings,
             enter = fadeIn(smooth(300)) + slideInVertically(smooth(420)) { it / 14 },
-            exit = fadeOut(smooth(200)),
+            exit = slideOutVertically(smooth(480)) { it },
         ) {
-            SettingsScreen(
-                state,
-                onStrip = { host.openAccessibility() },
-                onDuck = { Store.setDuck(ctx, !state.duck); state.duck = !state.duck },
-                onAppearance = { Store.setAppearance(ctx, it); state.appearance = it },
-                onDetail = { state.detail = it },
-                onCheckSetup = { state.setupStep = 0; state.screen = Screen.Setup },
-                onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },
-                onSignOut = {
-                    val t = Store.token(ctx)
-                    Store.setToken(ctx, null, null)
-                    Account.forget()
-                    if (t != null) scope.launch(Dispatchers.IO) { Api.signOut(t) }
-                    state.refresh()
-                },
-            )
+            SettingsScreen(state, actions, onDetail = { state.openDetail(it) })
         }
 
         Row(
@@ -318,7 +352,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dock(state.tab, Modifier.weight(1f)) {
-                state.detail = Detail.None
+                state.closeDetails()
                 if (it == Tab.History) expanded = 0L
                 state.tab = it
             }
@@ -330,21 +364,35 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             )
         }
 
-        var lastDetail by remember { mutableStateOf(Detail.None) }
-        if (state.detail != Detail.None) lastDetail = state.detail
+        val depth = state.details.size
+        val backTo = if (depth > 1) detailTitle(state.details[depth - 2]) else when (state.tab) {
+            Tab.Home -> "Home"; Tab.History -> "History"; Tab.Settings -> "Settings"
+        }
+        var last by remember { mutableStateOf(DetailKey(Detail.None, 0, "")) }
+        if (state.detail != Detail.None) last = DetailKey(state.detail, depth, backTo)
+        val inSpec = smooth<androidx.compose.ui.unit.IntOffset>(420)
+        val outSpec = smooth<androidx.compose.ui.unit.IntOffset>(320)
+        val fadeSpec = smooth<Float>(250)
         AnimatedVisibility(
             state.detail != Detail.None,
-            enter = slideInHorizontally(smooth(420)) { it } + fadeIn(smooth(200)),
-            exit = slideOutHorizontally(smooth(320)) { it },
+            enter = slideInHorizontally(inSpec) { it } + fadeIn(smooth(200)),
+            exit = slideOutHorizontally(outSpec) { it },
         ) {
-            DetailScreen(
-                state, lastDetail,
-                onBack = { state.detail = Detail.None },
-                onSaveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
-                onAppStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
-                onUnhide = { Store.setTucked(ctx, it, false); state.refresh() },
-                onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },
-            )
+            // One page to the next (General to Hidden in) slides sideways too, and back the other way.
+            androidx.compose.animation.AnimatedContent(
+                last,
+                transitionSpec = {
+                    if (targetState.depth >= initialState.depth) {
+                        slideInHorizontally(inSpec) { it } togetherWith slideOutHorizontally(outSpec) { -it / 4 } + fadeOut(fadeSpec)
+                    } else {
+                        slideInHorizontally(inSpec) { -it / 4 } + fadeIn(fadeSpec) togetherWith slideOutHorizontally(outSpec) { it }
+                    }
+                },
+                contentKey = { it.detail to it.depth },
+                label = "detail",
+            ) { key ->
+                DetailScreen(state, key.detail, key.backTo, actions, onBack = { state.backDetail() }, onOpen = { state.openDetail(it) })
+            }
         }
     }
 }

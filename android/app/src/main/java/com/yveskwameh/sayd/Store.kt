@@ -94,6 +94,8 @@ object Store {
         prefs(c).edit().putString("history2", next.toString()).apply()
     }
 
+    fun clearHistory(c: Context) = prefs(c).edit().remove("history2").apply()
+
     fun history(c: Context): List<Entry> {
         val arr = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
         return (0 until arr.length()).map { i ->
