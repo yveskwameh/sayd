@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity(), Host {
         DevAccess.reEnableBubble(this)
         state.refresh()
         // Coming back from Android's settings: move past the card whose switch is now on.
+        state.recheckSetup()
         if (state.screen == Screen.Setup && state.awaiting == state.setupStep) {
             state.awaiting = -1
             state.advanceIfGranted()

@@ -67,6 +67,7 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
             ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold)) }
         }
         UpdateCard(state)
+        HealthCard(state)
         if (land) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -430,4 +431,34 @@ fun runUpdate(ctx: android.content.Context, state: SaydState) {
             ctx.startActivity(ask.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     } else u.check(ctx)
+}
+
+/**
+ * When something Sayd needs turns off (Android sometimes switches off accessibility apps after an update), one card
+ * says what and fixes it. Turn on opens setup with only the missing cards, so the Accessibility disclosure is
+ * always shown before Android's settings.
+ */
+@Composable
+private fun HealthCard(state: SaydState) {
+    val missing = state.missing
+    if (missing.isEmpty()) return
+    val (title, sub) = when (missing.first()) {
+        0 -> "The microphone is off" to "Sayd can't hear you until it's allowed."
+        1 -> "Typing is off" to "The mic on your keyboard is gone until it's back on."
+        else -> "Sayd may be stopped in the background" to "Android can close it to save battery."
+    }
+    Row(
+        Modifier.padding(top = 14.dp).fillMaxWidth().surfaceCard(22.dp).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) {
+            Hi(R.drawable.hi_alert, C.accentText, 19.dp)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Txt(if (missing.size > 1) "$title, and ${missing.size - 1} more" else title, style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+            Txt(sub, Modifier.padding(top = 2.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp))
+        }
+        PrimaryButton("Turn on") { state.startSetup() }
+    }
 }

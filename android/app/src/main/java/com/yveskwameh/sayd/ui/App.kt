@@ -239,9 +239,8 @@ fun SaydApp(state: SaydState, host: Host) {
                 Screen.SignIn -> SignInScreen(onOpenUrl = { host.openUrl(it) }) { token, email ->
                     state.previewSignIn = false
                     Store.setToken(ctx, token, email)
-                    // Every sign-in, new or returning account, goes through setup and a first dictation.
+                    // Every sign-in goes through setup, which shows only what's still off (startSetup).
                     Store.setSetupDone(ctx, false)
-                    state.setupStep = 0
                     state.refresh(initial = true)
                 }
                 Screen.Setup -> SetupScreen(
@@ -256,8 +255,8 @@ fun SaydApp(state: SaydState, host: Host) {
                         state.awaiting = 2
                         host.requestBattery()
                     },
-                    onSkip = { state.setupStep += 1 },
-                    onNext = { state.setupStep += 1 },
+                    onSkip = { state.moveOn() },
+                    onNext = { state.moveOn() },
                     onFirstTalk = { startTalk(first = true) },
                     onLater = {
                         Store.setSetupDone(ctx, true)
@@ -282,7 +281,7 @@ fun SaydApp(state: SaydState, host: Host) {
             if (toast != null) {
                 LaunchedEffect(toast) { delay(1800); state.toast = null }
                 Box(
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 104.dp)
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 104.dp)
                         .clip(RoundedCornerShape(50)).background(C.ink).padding(horizontal = 18.dp, vertical = 12.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) { Txt(toast, style = textStyle(14.sp, C.bg, FontWeight.Medium)) }
@@ -361,7 +360,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         mic = { host.requestMic { state.refresh() } },
         battery = { host.requestBattery() },
         appearance = { Store.setAppearance(ctx, it); state.appearance = it },
-        checkSetup = { state.closeDetails(); state.setupStep = 0; state.screen = Screen.Setup },
+        checkSetup = { state.closeDetails(); state.skipDone = false; state.setupStep = 0; state.screen = Screen.Setup },
         goPro = { host.openUrl("https://getsayd.xyz/pricing") },
         signOut = {
             val t = Store.token(ctx)

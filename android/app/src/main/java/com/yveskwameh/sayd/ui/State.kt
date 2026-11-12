@@ -122,10 +122,10 @@ class SaydState(private val app: Context) {
         tucked = Store.tuckedApps(app)
         appStyles = Store.appStyles(app)
         if (!previewSignIn && (initial || !signedIn || screen == Screen.SignIn)) {
-            screen = when {
-                !signedIn -> Screen.SignIn
-                !Store.setupDone(app) -> Screen.Setup
-                else -> Screen.Main
+            when {
+                !signedIn -> screen = Screen.SignIn
+                !Store.setupDone(app) -> startSetup()
+                else -> screen = Screen.Main
             }
         }
     }
@@ -141,10 +141,57 @@ class SaydState(private val app: Context) {
     /** The card whose Android screen the person was sent to, so coming back moves on only for that card. */
     var awaiting by mutableIntStateOf(-1)
 
-    /** Moves to the next card when the one on top is now on. Every card is shown, even if it was already on. */
-    fun advanceIfGranted() {
-        if (setupStep < 3 && granted(setupStep)) setupStep += 1
+    /** The first card from `from` whose permission is still off, or 3 ("You're set") when they're all on. */
+    fun nextNeeded(from: Int): Int = (from..2).firstOrNull { !granted(it) } ?: 3
+
+    /**
+     * Setup shows only what's still off (Yves, 12 Nov 2026: no need to walk through a permission that's already on).
+     * All on: someone who has used Sayd on this phone goes straight to Home, someone new still gets "You're set"
+     * and a first dictation, because that part teaches rather than sets up.
+     */
+    /** True when setup skips what's on (after a sign-in, from Home's card). Run setup again shows every card. */
+    var skipDone = false
+
+    /** When the app comes back to the front, setup moves past any card that turned on meanwhile. */
+    fun recheckSetup() {
+        if (screen != Screen.Setup || !skipDone || setupStep >= 3) return
+        if (granted(setupStep)) startSetup(nextNeeded(setupStep))
     }
+
+    fun startSetup(from: Int = nextNeeded(0)) {
+        skipDone = true
+        val first = from
+        if (first == 3 && history.isNotEmpty()) {
+            Store.setSetupDone(app, true)
+            screen = Screen.Main
+            tab = Tab.Home
+            toast = "Welcome back. Everything is already on"
+            return
+        }
+        setupStep = first
+        screen = Screen.Setup
+    }
+
+    /** Moves past the card on top once its permission is on, skipping any that are already on. */
+    fun advanceIfGranted() {
+        if (setupStep < 3 && granted(setupStep)) moveOn()
+    }
+
+    /** To the next card that's off. Someone who has used Sayd here goes back to Home when none is left. */
+    fun moveOn() {
+        val next = nextNeeded(setupStep + 1)
+        if (next == 3 && skipDone && history.isNotEmpty()) {
+            Store.setSetupDone(app, true)
+            screen = Screen.Main
+            tab = Tab.Home
+            toast = if (missing.isEmpty()) "All set" else null
+            return
+        }
+        setupStep = next
+    }
+
+    /** What's off right now, for the card on Home. Empty when everything Sayd needs is on. */
+    val missing: List<Int> get() = (0..2).filter { !granted(it) }
 
     fun pickMode(m: String) {
         mode = m
