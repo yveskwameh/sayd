@@ -39,7 +39,6 @@ class MainActivity : ComponentActivity(), Host {
         SaydLog.init(this)
         state = SaydState(applicationContext)
         state.refresh(initial = true)
-        state.advanceSetup()
         setContent { SaydApp(state, this) }
     }
 
@@ -48,7 +47,10 @@ class MainActivity : ComponentActivity(), Host {
         DevAccess.reEnableBubble(this)
         state.refresh()
         // Coming back from Android's settings: move past the card whose switch is now on.
-        if (state.screen == Screen.Setup) state.advanceSetup()
+        if (state.screen == Screen.Setup && state.awaiting == state.setupStep) {
+            state.awaiting = -1
+            state.advanceIfGranted()
+        }
         Store.token(this)?.let { t ->
             Thread {
                 val ok = Api.refreshAccount(t)

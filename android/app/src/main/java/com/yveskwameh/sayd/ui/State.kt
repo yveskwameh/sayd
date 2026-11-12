@@ -108,13 +108,20 @@ class SaydState(private val app: Context) {
         }
     }
 
-    /** Moves past setup cards whose permission is already on (for example after coming back from Settings). */
-    fun advanceSetup() {
-        var s = setupStep
-        if (s == 0 && micOn) s = 1
-        if (s == 1 && bubbleOn) s = 2
-        if (s == 2 && batteryOn) s = 3
-        setupStep = s
+    /** Whether a setup card's permission is on: 0 microphone, 1 typing, 2 battery. */
+    fun granted(step: Int) = when (step) {
+        0 -> micOn
+        1 -> bubbleOn
+        2 -> batteryOn
+        else -> true
+    }
+
+    /** The card whose Android screen the person was sent to, so coming back moves on only for that card. */
+    var awaiting by mutableIntStateOf(-1)
+
+    /** Moves to the next card when the one on top is now on. Every card is shown, even if it was already on. */
+    fun advanceIfGranted() {
+        if (setupStep < 3 && granted(setupStep)) setupStep += 1
     }
 
     fun pickMode(m: String) {

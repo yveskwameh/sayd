@@ -176,6 +176,7 @@ fun SetupScreen(
     onTyping: () -> Unit,
     onBattery: () -> Unit,
     onSkip: () -> Unit,
+    onNext: () -> Unit,
     onFirstTalk: () -> Unit,
     onLater: () -> Unit,
 ) {
@@ -204,17 +205,22 @@ fun SetupScreen(
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(start = 24.dp, end = 24.dp, top = 220.dp, bottom = 96.dp)) {
             SetupCard(2, step, C.sunken, R.drawable.hi_battery, "Keep Sayd ready",
                 "Some phones stop apps to save battery. This keeps the strip there when you need it.") {
-                PrimaryButton("Keep Sayd running", Modifier.fillMaxWidth(), R.drawable.hi_battery, onClick = onBattery)
-                TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
+                if (state.batteryOn) AlreadyOn(onNext) else {
+                    PrimaryButton("Keep Sayd running", Modifier.fillMaxWidth(), R.drawable.hi_battery, onClick = onBattery)
+                    TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
+                }
             }
             SetupCard(1, step, C.accentSoft, R.drawable.hi_input_text, "Turn on typing",
                 "Sayd uses Accessibility to see which text box you're in and type at the cursor. It doesn't read the rest of your screen and never keeps what you type.") {
-                PrimaryButton("Agree and turn on", Modifier.fillMaxWidth(), onClick = onTyping)
-                TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
+                if (state.bubbleOn) AlreadyOn(onNext) else {
+                    PrimaryButton("Agree and turn on", Modifier.fillMaxWidth(), onClick = onTyping)
+                    TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
+                }
             }
             SetupCard(0, step, C.surface, R.drawable.hi_mic, "Allow the microphone",
                 "Sayd listens only while you're talking to it. Nothing is recorded in the background.") {
-                PrimaryButton("Allow the microphone", Modifier.fillMaxWidth(), R.drawable.hi_mic, onClick = onMic)
+                if (state.micOn) AlreadyOn(onNext)
+                else PrimaryButton("Allow the microphone", Modifier.fillMaxWidth(), R.drawable.hi_mic, onClick = onMic)
             }
         }
 
@@ -238,6 +244,16 @@ fun SetupScreen(
             }
         }
     }
+}
+
+/** A card whose permission is already on (a returning person): say so, and one tap moves on. */
+@Composable
+private fun AlreadyOn(onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Hi(R.drawable.hi_tick, C.accentText, 18.dp)
+        Txt("Already on for this phone", Modifier.padding(start = 6.dp), textStyle(14.sp, C.accentText, FontWeight.SemiBold))
+    }
+    PrimaryButton("Next", Modifier.fillMaxWidth(), R.drawable.hi_arrow_right, onClick = onNext)
 }
 
 @Composable

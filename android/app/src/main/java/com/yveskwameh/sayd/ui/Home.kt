@@ -126,7 +126,8 @@ fun TapePeek(state: SaydState) {
 /** B's Recent: three cards that stack or spread out. A dictation that just landed drops onto the top. */
 @Composable
 private fun RecentStack(state: SaydState, onOpen: (Long) -> Unit) {
-    var spread by remember { mutableStateOf(true) }
+    // Stacked by default; the person spreads it out when they want (Yves, 12 Nov 2026).
+    var spread by remember { mutableStateOf(false) }
     val items = state.history.take(3)
     val landed = state.justAdded != 0L && items.firstOrNull()?.time == state.justAdded
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

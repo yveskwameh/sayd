@@ -55,8 +55,9 @@ object Store {
     // MARK: Setup
 
     /** True once the person finished setup and their first dictation (or skipped it). */
-    fun setupDone(c: Context): Boolean = prefs(c).getBoolean("setupDone", false)
-    fun setSetupDone(c: Context, done: Boolean) = prefs(c).edit().putBoolean("setupDone", done).apply()
+    // "setupDone2": everyone, new or returning, sees the design D setup once after this update (Yves, 12 Nov 2026).
+    fun setupDone(c: Context): Boolean = prefs(c).getBoolean("setupDone2", false)
+    fun setSetupDone(c: Context, done: Boolean) = prefs(c).edit().putBoolean("setupDone2", done).apply()
 
     /** Every tucked app, for Settings, Hidden in. */
     fun tuckedApps(c: Context): Set<String> = prefs(c).getStringSet("tucked", emptySet()) ?: emptySet()

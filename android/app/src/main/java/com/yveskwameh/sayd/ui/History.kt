@@ -92,10 +92,19 @@ fun HistoryLayer(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) { TapePeek(state) }
 
-        val list = rememberLazyListState()
+        // Opens at the top. Only a Recent card (which opens one dictation) scrolls, to that row.
+        val list = rememberLazyListState(0, 0)
         LaunchedEffect(expanded) {
-            val i = state.history.indexOfFirst { it.time == expanded }
-            if (i >= 0) list.animateScrollToItem(i + 1)
+            if (expanded == 0L) return@LaunchedEffect
+            var index = 1 // the title item
+            var lastDay = ""
+            for (e in state.history) {
+                val day = dayLabel(e.time)
+                if (day != lastDay) { lastDay = day; index++ }
+                if (e.time == expanded) break
+                index++
+            }
+            list.animateScrollToItem(index)
         }
         LazyColumn(
             Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.35f) / 0.65f).coerceIn(0f, 1f) },

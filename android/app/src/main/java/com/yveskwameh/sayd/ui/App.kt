@@ -198,19 +198,25 @@ fun SaydApp(state: SaydState, host: Host) {
             when (state.screen) {
                 Screen.SignIn -> SignInScreen { token, email ->
                     Store.setToken(ctx, token, email)
-                    state.refresh(initial = true)
+                    // Every sign-in, new or returning account, goes through setup and a first dictation.
+                    Store.setSetupDone(ctx, false)
                     state.setupStep = 0
-                    state.advanceSetup()
+                    state.refresh(initial = true)
                 }
                 Screen.Setup -> SetupScreen(
                     state,
-                    onMic = { host.requestMic { state.refresh(); state.advanceSetup() } },
+                    onMic = { host.requestMic { state.refresh(); state.advanceIfGranted() } },
                     onTyping = {
                         SaydLog.add("setup: agreed to the accessibility disclosure")
+                        state.awaiting = 1
                         host.openAccessibility()
                     },
-                    onBattery = { host.requestBattery() },
+                    onBattery = {
+                        state.awaiting = 2
+                        host.requestBattery()
+                    },
                     onSkip = { state.setupStep += 1 },
+                    onNext = { state.setupStep += 1 },
                     onFirstTalk = { startTalk(first = true) },
                     onLater = {
                         Store.setSetupDone(ctx, true)
@@ -261,11 +267,14 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         } else if (historyShown) {
             if (state.tab == Tab.Home) histP.animateTo(0f, closeSpec) else histP.snapTo(0f)
             historyShown = false
+            expanded = 0L
         }
     }
 
+    // Decided in the same frame as the tab change, so Home and the tape never vanish for a frame.
+    val historyOn = state.tab == Tab.History || historyShown
     Box(Modifier.fillMaxSize()) {
-        if (state.tab == Tab.Home || historyShown) {
+        if (state.tab == Tab.Home || historyOn) {
             HomeScreen(
                 state,
                 onOpenHistory = { expanded = 0L; state.tab = Tab.History },
@@ -273,7 +282,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 onPlan = { state.tab = Tab.Settings; state.detail = Detail.Plan },
             )
         }
-        if (historyShown) {
+        if (historyOn) {
             HistoryLayer(
                 state, progress = { histP.value }, expanded = expanded,
                 onToggle = { expanded = if (expanded == it) 0L else it },
@@ -292,7 +301,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 onDuck = { Store.setDuck(ctx, !state.duck); state.duck = !state.duck },
                 onAppearance = { Store.setAppearance(ctx, it); state.appearance = it },
                 onDetail = { state.detail = it },
-                onCheckSetup = { state.setupStep = 0; state.advanceSetup(); state.screen = Screen.Setup },
+                onCheckSetup = { state.setupStep = 0; state.screen = Screen.Setup },
                 onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },
                 onSignOut = {
                     val t = Store.token(ctx)
@@ -308,7 +317,11 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Dock(state.tab, Modifier.weight(1f)) { state.detail = Detail.None; state.tab = it }
+            Dock(state.tab, Modifier.weight(1f)) {
+                state.detail = Detail.None
+                if (it == Tab.History) expanded = 0L
+                state.tab = it
+            }
             Spacer(Modifier.width(12.dp))
             MicButton(
                 onDark = state.tab == Tab.History,
