@@ -80,7 +80,8 @@ object Store {
 
     // MARK: History (newest first, up to 200)
 
-    data class Entry(val time: Long, val app: String?, val mode: String, val raw: String, val text: String, val how: String, val engine: String)
+    /** `secs` is how long the person spoke (0 for dictations saved before 12 Nov 2026, which only have an estimate). */
+    data class Entry(val time: Long, val app: String?, val mode: String, val raw: String, val text: String, val how: String, val engine: String, val secs: Double = 0.0)
 
     @Synchronized
     fun add(c: Context, e: Entry) {
@@ -88,7 +89,7 @@ object Store {
         val next = JSONArray()
         next.put(
             JSONObject().put("time", e.time).put("app", e.app ?: "").put("mode", e.mode).put("raw", e.raw)
-                .put("text", e.text).put("how", e.how).put("engine", e.engine)
+                .put("text", e.text).put("how", e.how).put("engine", e.engine).put("secs", e.secs)
         )
         for (i in 0 until minOf(old.length(), 199)) next.put(old.get(i))
         prefs(c).edit().putString("history2", next.toString()).apply()
@@ -96,12 +97,28 @@ object Store {
 
     fun clearHistory(c: Context) = prefs(c).edit().remove("history2").apply()
 
+    /** Removes one dictation (by its time) from History. */
+    @Synchronized
+    fun removeEntry(c: Context, time: Long) {
+        val old = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
+        val next = JSONArray()
+        for (i in 0 until old.length()) {
+            val o = old.getJSONObject(i)
+            if (o.optLong("time") != time) next.put(o)
+        }
+        prefs(c).edit().putString("history2", next.toString()).apply()
+    }
+
+    /** Words a day for the streak card's goal. The Mac's default is 1,500. */
+    fun goal(c: Context) = prefs(c).getInt("dailyGoal", 1500)
+    fun setGoal(c: Context, words: Int) = prefs(c).edit().putInt("dailyGoal", words).apply()
+
     fun history(c: Context): List<Entry> {
         val arr = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Entry(o.optLong("time"), o.optString("app").ifEmpty { null }, o.optString("mode"), o.optString("raw"),
-                o.optString("text"), o.optString("how"), o.optString("engine"))
+                o.optString("text"), o.optString("how"), o.optString("engine"), o.optDouble("secs", 0.0))
         }
     }
 

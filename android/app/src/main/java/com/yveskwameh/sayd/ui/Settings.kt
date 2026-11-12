@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -63,6 +64,7 @@ class SettingsActions(
     val saveDictionary: (List<String>) -> Unit,
     val appStyle: (String, String?) -> Unit,
     val unhide: (String) -> Unit,
+    val goal: (Int) -> Unit,
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -154,7 +156,7 @@ private fun Toggle(on: Boolean, onHero: Boolean = false) {
     val track by animateColorAsState(if (on) (if (onHero) C.heroAccent else C.accent) else C.line, smooth(300), label = "track")
     val knobX by animateDpAsState(if (on) 18.dp else 0.dp, springy(0.55f, 500f), label = "knob")
     Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
-        Box(Modifier.offset(x = knobX).size(20.dp).clip(CircleShape).background(if (on && onHero) C.hero else C.surface))
+        Box(Modifier.graphicsLayer { translationX = knobX.toPx() }.size(20.dp).clip(CircleShape).background(if (on && onHero) C.hero else C.surface))
     }
 }
 
@@ -217,6 +219,28 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().surfaceCard(22.dp).padding(vertical = 4.dp), content = content)
 }
 
+/** Minus, the number, plus. Steps of 250 words, from 250 to 10,000, like a sensible range on the Mac. */
+@Composable
+private fun GoalStepper(goal: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StepButton("-", "Lower the goal", goal > 250) { onChange((goal - 250).coerceAtLeast(250)) }
+        Txt("%,d".format(goal), Modifier.width(56.dp).semantics { contentDescription = "$goal words a day" },
+            textStyle(15.sp, C.ink, FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center))
+        StepButton("+", "Raise the goal", goal < 10_000) { onChange((goal + 250).coerceAtMost(10_000)) }
+    }
+}
+
+@Composable
+private fun StepButton(sign: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    var m = Modifier.size(48.dp).clip(CircleShape)
+    if (enabled) m = m.tap(label = label, onClick = onClick)
+    Box(m, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(if (enabled) C.accentSoft else C.sunken), contentAlignment = Alignment.Center) {
+            Txt(sign, style = textStyle(20.sp, if (enabled) C.accentText else C.muted, FontWeight.SemiBold))
+        }
+    }
+}
+
 /** A small pill on the right of a row: "On" in green, or a button such as "Allow". */
 @Composable
 private fun StatusPill(text: String, on: Boolean, onClick: (() -> Unit)? = null) {
@@ -250,6 +274,10 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                     Group("While you talk") {
                         SettingRow(R.drawable.hi_sliders, "Lower other sounds", "Music and videos get quieter while Sayd listens", divider = false, switch = state.duck, onClick = actions.duck)
+                    }
+                    Group("Your goal") {
+                        SettingRow(R.drawable.hi_target, "Daily word goal", "Hit it to keep your streak", divider = false,
+                            trailing = { GoalStepper(state.goal, actions.goal) })
                     }
                     Group("Status") {
                         SettingRow(R.drawable.hi_mic, "Microphone access", if (state.micOn) "Sayd can hear you" else "Needed to hear you",

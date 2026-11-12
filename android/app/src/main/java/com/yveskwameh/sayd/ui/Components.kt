@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,12 +38,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yveskwameh.sayd.R
 
+/**
+ * The Sayd logo as in Branding/sayd-logo-*.svg: "say" in ink and the "d" with its dot in green.
+ * Two layers on the same viewport, so each takes its colour from the theme (light, dark, or the deep green screens).
+ */
 @Composable
-fun Wordmark(color: Color, height: Dp = 22.dp, modifier: Modifier = Modifier) =
-    Image(
-        painterResource(R.drawable.sayd_wordmark), contentDescription = "Sayd",
-        modifier = modifier.height(height), colorFilter = ColorFilter.tint(color),
-    )
+fun Wordmark(color: Color, height: Dp = 22.dp, modifier: Modifier = Modifier, accent: Color = C.accent) =
+    Box(modifier.semantics { contentDescription = "Sayd" }) {
+        Image(painterResource(R.drawable.sayd_logo_ink), null, Modifier.height(height), colorFilter = ColorFilter.tint(color))
+        Image(painterResource(R.drawable.sayd_logo_accent), null, Modifier.height(height), colorFilter = ColorFilter.tint(accent))
+    }
 
 /** The one big button on a card or screen. */
 @Composable
@@ -111,7 +116,7 @@ fun Segmented(
         val x by animateDpAsState(w * selectedIndex, springy(0.7f, 420f), label = "seg")
         Box(
             Modifier
-                .offset(x = x)
+                .graphicsLayer { translationX = x.toPx() }
                 .width(w)
                 .height(44.dp)
                 .clip(RoundedCornerShape(11.dp))
@@ -170,7 +175,7 @@ fun Dock(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
     ) {
         val w = maxWidth / 3
         val x by animateDpAsState(w * items.indexOfFirst { it.first == tab }, springy(0.7f, 420f), label = "dock")
-        Box(Modifier.offset(x = x).width(w).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.accentSoft))
+        Box(Modifier.graphicsLayer { translationX = x.toPx() }.width(w).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.accentSoft))
         Row {
             items.forEach { (t, icon, label) ->
                 val on = t == tab

@@ -12,6 +12,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,8 @@ fun SaydApp(state: SaydState, host: Host) {
     val reduce = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     var recorder by remember { mutableStateOf<Recorder?>(null) }
     var engine by remember { mutableStateOf("Sayd cloud") }
+    // How long the person spoke in the talk screen, saved with the dictation for words a minute.
+    var spokeSecs by remember { mutableStateOf(0.0) }
 
     fun startTalk(first: Boolean) {
         if (!state.micOn) {
@@ -108,6 +112,7 @@ fun SaydApp(state: SaydState, host: Host) {
     fun finishTalk() {
         val r = stopRecorder() ?: return
         val wav = r.stop()
+        spokeSecs = r.seconds().toDouble()
         if (!r.heardSound || r.seconds() < 0.4) {
             state.talk = Talk.Problem("Sayd didn't hear anything. Try again a little closer to the mic.")
             return
@@ -155,7 +160,7 @@ fun SaydApp(state: SaydState, host: Host) {
         val res = state.talk as? Talk.Result ?: return
         val now = System.currentTimeMillis()
         state.copy(res.text)
-        Store.add(ctx, Store.Entry(now, ctx.packageName, res.mode, res.raw, res.text, "copied in Sayd", engine))
+        Store.add(ctx, Store.Entry(now, ctx.packageName, res.mode, res.raw, res.text, "copied in Sayd", engine, spokeSecs))
         if (state.firstTalk) Store.setSetupDone(ctx, true)
         state.refresh()
         state.justAdded = now
@@ -266,13 +271,39 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
     val openSpec = smooth<Float>(560)
     val closeSpec = smooth<Float>(480)
 
+    // Where History grows from, decided in the same frame as the tab change (never a frame late):
+    // the history card when it opens from Home, the History button in the dock from any other tab.
+    val histFromHome = remember { booleanArrayOf(state.tab == Tab.History) }
+    val histOpens = remember { intArrayOf(0) }
+    val seenTab = remember { arrayOf(state.tab) }
+    if (state.tab != seenTab[0]) {
+        if (state.tab == Tab.History) { histFromHome[0] = seenTab[0] == Tab.Home; histOpens[0]++ }
+        seenTab[0] = state.tab
+    }
+    // History's rows are slow to build (about 95 ms on the S10e). Build them once, shortly after the app opens,
+    // and keep them, instead of on every tap (Yves: the opening was choppy and cut off at the start).
+    var historyBuilt by remember { mutableStateOf(state.tab == Tab.History) }
+    LaunchedEffect(Unit) { delay(700); historyBuilt = true }
+    var leavingToSettings by remember { mutableStateOf(false) }
     LaunchedEffect(state.tab) {
         if (state.tab == Tab.History) {
             historyShown = true
+            leavingToSettings = false
+            // The list (and Home under it) is built in the first frame, which is slow. Start the clock after it,
+            // so the opening never skips its first frames (Yves: it "cuts off at the beginning").
+            withFrameNanos { }
+            withFrameNanos { }
             histP.animateTo(1f, openSpec)
         } else if (historyShown) {
-            if (state.tab == Tab.Home) histP.animateTo(0f, closeSpec) else histP.snapTo(0f)
+            if (state.tab == Tab.Home) histP.animateTo(0f, closeSpec)
+            else {
+                // To Settings: History stays under Settings while it rises, then goes.
+                leavingToSettings = true
+                delay(450)
+                histP.snapTo(0f)
+            }
             historyShown = false
+            leavingToSettings = false
             expanded = 0L
         }
     }
@@ -311,6 +342,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         saveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
         appStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
         unhide = { Store.setTucked(ctx, it, false); state.refresh() },
+        goal = { Store.setGoal(ctx, it); state.refresh() },
     )
 
     // Decided in the same frame as the tab change, so Home and the history window never vanish for a frame.
@@ -331,27 +363,37 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 },
             )
         }
-        if (historyOn) {
+        if (historyOn || historyBuilt) {
             HistoryLayer(
                 state, progress = { histP.value }, expanded = expanded,
+                fromHome = histFromHome[0],
+                visible = historyOn,
+                openCount = histOpens[0],
+                // Above Settings while it opens or shows, under Settings while Settings rises over it.
+                modifier = Modifier.zIndex(if (leavingToSettings || state.tab == Tab.Settings) 0.5f else 2f),
                 onToggle = { expanded = if (expanded == it) 0L else it },
                 onRetry = onRetry,
                 onDeleteFailed = { Store.clearFailed(ctx); state.refresh() },
+                onDelete = { time -> Store.removeEntry(ctx, time); expanded = 0L; state.refresh(); state.toast = "Deleted" },
             )
         }
+        // To History, Settings stays put under History as it grows, then goes. To Home it slides down and away.
+        val settingsExit = if (state.tab == Tab.History) fadeOut(androidx.compose.animation.core.tween(1, delayMillis = 600))
+            else slideOutVertically(smooth(480)) { it }
         AnimatedVisibility(
             state.tab == Tab.Settings,
+            modifier = Modifier.zIndex(1f),
             enter = fadeIn(smooth(300)) + slideInVertically(smooth(420)) { it / 14 },
-            exit = slideOutVertically(smooth(480)) { it },
+            exit = settingsExit,
         ) {
             SettingsScreen(state, actions, onDetail = { state.openDetail(it) })
         }
 
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            Modifier.zIndex(3f).align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Dock(state.tab, Modifier.weight(1f)) {
+            Dock(state.tab, Modifier.weight(1f).onGloballyPositioned { state.dockBounds = it.boundsInRoot() }) {
                 state.closeDetails()
                 if (it == Tab.History) expanded = 0L
                 state.tab = it
@@ -374,6 +416,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         val outSpec = smooth<androidx.compose.ui.unit.IntOffset>(320)
         AnimatedVisibility(
             state.detail != Detail.None,
+            modifier = Modifier.zIndex(4f),
             enter = slideInHorizontally(inSpec) { it } + fadeIn(smooth(200)),
             exit = slideOutHorizontally(outSpec) { it },
         ) {

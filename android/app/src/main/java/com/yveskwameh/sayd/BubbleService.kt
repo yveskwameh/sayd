@@ -432,7 +432,7 @@ class BubbleService : AccessibilityService() {
                 val result = Dictation.run(this, token, wav, app)
                 val ins = Inserter(this)
                 val how = ins.insert(result.text)
-                Store.add(this, Store.Entry(System.currentTimeMillis(), app, result.mode, result.raw, result.text, how.label, result.engine))
+                Store.add(this, Store.Entry(System.currentTimeMillis(), app, result.mode, result.raw, result.text, how.label, result.engine, seconds.toDouble()))
                 SaydLog.add("done: ${Writer.shortTitle(result.mode)}, ${how.label}")
                 val words = result.text.split(Regex("""\s+""")).count { it.isNotEmpty() }
                 main.post {

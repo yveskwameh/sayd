@@ -86,7 +86,7 @@ fun SignInScreen(onSignedIn: (token: String, email: String) -> Unit) {
         Modifier.fillMaxSize().background(C.hero).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        Wordmark(C.onHero, 22.dp)
+        Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
         Spacer(Modifier.height(24.dp))
         Txt(
             "First, your Sayd account",
@@ -190,7 +190,7 @@ fun SetupScreen(
     Box(Modifier.fillMaxSize().background(C.hero)) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))
-            Wordmark(C.onHero, 22.dp)
+            Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
             Spacer(Modifier.height(22.dp))
             // The sentence: words, then three phrases that light up as steps finish. Not buttons.
             FlowRow(

@@ -66,6 +66,8 @@ class SaydState(private val app: Context) {
     var history by mutableStateOf<List<Store.Entry>>(emptyList())
     /** Streak, week and level, worked out once per History change. */
     var stats by mutableStateOf(Stats(emptyList()))
+    /** Words a day for the streak card. */
+    var goal by mutableIntStateOf(1500)
     var failed by mutableStateOf<Store.Failed?>(null)
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
@@ -86,6 +88,7 @@ class SaydState(private val app: Context) {
     var micCenter by mutableStateOf(Offset.Zero)
     var bigMicCenter by mutableStateOf(Offset.Zero)
     var tapeBounds by mutableStateOf(Rect.Zero)
+    var dockBounds by mutableStateOf(Rect.Zero)
 
     var toast by mutableStateOf<String?>(null)
 
@@ -101,7 +104,8 @@ class SaydState(private val app: Context) {
         batteryOn = app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)
         mode = Store.mode(app)
         val h = Store.history(app)
-        if (h != history) { history = h; stats = Stats(h) }
+        val g = Store.goal(app)
+        if (h != history || g != goal) { history = h; goal = g; stats = Stats(h, g) }
         failed = Store.failed(app)?.first
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)

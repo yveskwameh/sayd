@@ -66,7 +66,8 @@ class Stats(private val history: List<Store.Entry>, val goal: Int = DAILY_GOAL) 
         return (0 until 7).map { i -> addDays(c.timeInMillis, i) }
     }
 
-    class Week(val words: Int, val speakMinutes: Double, val apps: Int, val daily: List<Int>, val count: Int = 0) {
+    /** `measured` is true when at least one dictation this week has its real speaking time. */
+    class Week(val words: Int, val speakMinutes: Double, val apps: Int, val daily: List<Int>, val count: Int = 0, val measured: Boolean = false) {
         /** Typing runs at about 40 words a minute. Talking is the time you spoke. */
         val savedMinutes get() = maxOf(0.0, words / 40.0 - speakMinutes)
         val pace get() = if (speakMinutes > 0.05) (words / speakMinutes).toInt() else 0
@@ -77,10 +78,14 @@ class Stats(private val history: List<Store.Entry>, val goal: Int = DAILY_GOAL) 
         val from = days.first(); val to = addDays(days.last(), 1)
         val list = history.filter { it.time in from until to }
         var words = 0
-        for (e in list) words += words(e.text)
-        // The phone keeps no speaking time yet, so it's estimated from typical talking speed, as the Mac does for old entries.
-        val speak = words / 2.5 / 60
-        return Week(words, speak, list.mapNotNull { it.app }.toSet().size, days.map { wordsOn(it) }, list.size)
+        var speak = 0.0
+        for (e in list) {
+            val w = words(e.text)
+            words += w
+            // Older entries have no speaking time, so they're estimated from typical talking speed, as the Mac does.
+            speak += (if (e.secs > 0) e.secs else w / 2.5) / 60
+        }
+        return Week(words, speak, list.mapNotNull { it.app }.toSet().size, days.map { wordsOn(it) }, list.size, list.any { it.secs > 0 })
     }
 
     val levelProgress: Float

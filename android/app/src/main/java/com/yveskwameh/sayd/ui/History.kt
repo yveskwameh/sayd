@@ -32,6 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +49,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -69,20 +75,53 @@ fun HistoryLayer(
     state: SaydState,
     progress: () -> Float,
     expanded: Long,
+    fromHome: Boolean = true,
+    modifier: Modifier = Modifier,
+    /** False while History is closed: it stays built, off screen, so opening it never has to build the rows first. */
+    visible: Boolean = true,
+    /** Goes up by one on every opening. */
+    openCount: Int = 0,
     onToggle: (Long) -> Unit,
     onRetry: () -> Unit,
     onDeleteFailed: () -> Unit,
+    onDelete: (Long) -> Unit = {},
 ) {
+    // Search, like the desktop's: what you said, what Sayd wrote, or the app's name.
+    var query by remember { mutableStateOf("") }
+    val shown = remember(state.history, query) {
+        if (query.isBlank()) state.history else state.history.filter { e ->
+            e.text.contains(query, true) || e.raw.contains(query, true) || state.appName(e.app).contains(query, true)
+        }
+    }
+    // Each row's day ("Today", "Yesterday", "Monday 9 November"), worked out once per change, not per frame.
+    val days = remember(shown) { dayLabels(shown) }
     val density = LocalDensity.current
     val corner = with(density) { 28.dp.toPx() }
+    // One path, reused every frame (no allocation while it animates).
+    val path = remember { Path() }
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
+            // Closed: placed off screen, so it takes no touches and draws nothing, but its rows stay built.
+            .layout { m, c ->
+                val p = m.measure(c)
+                layout(p.width, p.height) { p.place(if (visible) 0 else p.width * 3, 0) }
+            }
+            // And TalkBack doesn't find it while it's closed.
+            .then(if (visible) Modifier else Modifier.clearAndSetSemantics { })
             .drawWithContent {
                 val p = progress()
-                val from = if (state.tapeBounds == Rect.Zero) Rect(0f, size.height * 0.3f, size.width, size.height * 0.45f) else state.tapeBounds
+                if (p <= 0f) return@drawWithContent
+                // From Home it grows out of the history card. From another tab, out of the History button in the dock.
+                val dock = state.dockBounds
+                val from = when {
+                    fromHome && state.tapeBounds != Rect.Zero -> state.tapeBounds
+                    dock != Rect.Zero -> Rect(dock.left + dock.width / 3f, dock.top, dock.left + dock.width * 2f / 3f, dock.bottom)
+                    else -> Rect(0f, size.height * 0.3f, size.width, size.height * 0.45f)
+                }
                 val r = lerp(from, Rect(0f, 0f, size.width, size.height), p)
-                val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(corner * (1f - p)))) }
+                path.reset()
+                path.addRoundRect(RoundRect(r, CornerRadius(corner * (1f - p))))
                 clipPath(path) { this@drawWithContent.drawContent() }
             }
             .background(C.hero),
@@ -92,26 +131,30 @@ fun HistoryLayer(
             Modifier
                 .offset { IntOffset(state.tapeBounds.left.roundToInt(), state.tapeBounds.top.roundToInt()) }
                 .width(with(density) { state.tapeBounds.width.toDp() })
-                .graphicsLayer { alpha = (1f - progress() * 2f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = if (fromHome) (1f - progress() * 2f).coerceIn(0f, 1f) else 0f }
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) { TapePeek(state) }
 
         // Opens at the top. Only a Recent card (which opens one dictation) scrolls, to that row, once as History opens.
         // Opening a row inside History never scrolls (it used to jump the row up under the status bar).
         val list = rememberLazyListState(0, 0)
-        val openedWith = remember { expanded }
         val topGap = with(density) { (WindowInsets.statusBars.getTop(this) + 12.dp.roundToPx()) }
-        LaunchedEffect(Unit) {
-            if (openedWith == 0L) return@LaunchedEffect
+        // Every opening starts at the top with an empty search, set while it's closed so it never jumps on screen.
+        LaunchedEffect(visible) { if (!visible) { query = ""; list.scrollToItem(0) } }
+        val target by rememberUpdatedState(expanded)
+        LaunchedEffect(openCount) {
+            val openedWith = target
+            if (openCount == 0 || openedWith == 0L) return@LaunchedEffect
             var index = 1 // the title item
             var lastDay = ""
-            for (e in state.history) {
-                val day = dayLabel(e.time)
+            for (e in shown) {
+                val day = days[e.time] ?: ""
                 if (day != lastDay) { lastDay = day; index++ }
                 if (e.time == openedWith) break
                 index++
             }
-            list.animateScrollToItem(index, -topGap)
+            // Before the opening starts (it waits two frames), so it's already in place as it grows.
+            list.scrollToItem(index, -topGap)
         }
         LazyColumn(
             Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) },
@@ -123,19 +166,23 @@ fun HistoryLayer(
                     Txt("Your history", Modifier.semantics { heading() }, textStyle(40.sp, C.onHero, serif = true))
                     Txt("Tap one to see what you said next to what Sayd wrote.", Modifier.padding(top = 6.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     state.failed?.let { FailedCard(it, state, onRetry, onDeleteFailed) }
+                    if (state.history.size > 3) SearchField(query) { query = it }
+                    if (query.isNotBlank() && shown.isEmpty()) {
+                        Txt("Nothing matches \u201c$query\u201d.", Modifier.padding(top = 20.dp), textStyle(15.sp, C.onHeroMuted))
+                    }
                     if (state.history.isEmpty()) {
                         Txt("Nothing yet. Tap the mic and talk, or use the strip in any app.", Modifier.padding(top = 28.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     }
                 }
             }
             var lastDay = ""
-            state.history.forEach { e ->
-                val day = dayLabel(e.time)
+            shown.forEach { e ->
+                val day = days[e.time] ?: ""
                 if (day != lastDay) {
                     lastDay = day
                     item(key = "d$day") { Label(day, Modifier.padding(top = 24.dp, bottom = 4.dp), C.heroAccent) }
                 }
-                item(key = e.time) { HistoryRow(state, e, expanded == e.time) { onToggle(e.time) } }
+                item(key = e.time) { HistoryRow(state, e, expanded == e.time, onDelete = { onDelete(e.time) }) { onToggle(e.time) } }
             }
         }
         // Rows scroll under the status bar, not through its icons.
@@ -163,7 +210,7 @@ private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, o
 }
 
 @Composable
-private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onToggle: () -> Unit) {
+private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete: () -> Unit, onToggle: () -> Unit) {
     val blocksAlpha by animateFloatAsState(if (open) 0f else 1f, smooth(250), label = "b")
     val chev by animateFloatAsState(if (open) 180f else 0f, springy(0.7f, 400f), label = "c")
     Column(Modifier.fillMaxWidth()) {
@@ -190,9 +237,18 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onToggle
                 Txt(e.raw, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp))
                 Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.heroAccent, FontWeight.SemiBold))
                 Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHero, lineHeight = 22.sp))
-                PrimaryButton("Copy", Modifier.padding(top = 14.dp), R.drawable.hi_copy, C.heroAccent, C.onHeroAccent) {
-                    state.copy(e.text)
-                    state.toast = "Copied"
+                Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PrimaryButton("Copy", icon = R.drawable.hi_copy, fill = C.heroAccent, ink = C.onHeroAccent) {
+                        state.copy(e.text)
+                        state.toast = "Copied"
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    // Two taps, like Clear history, so one stray tap never loses a dictation.
+                    var sure by remember { mutableStateOf(false) }
+                    LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(4000); sure = false } }
+                    TextLink(if (sure) "Tap again to delete" else "Delete", color = C.onHeroMuted, icon = R.drawable.hi_trash) {
+                        if (sure) onDelete() else sure = true
+                    }
                 }
             }
         }
@@ -200,14 +256,44 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onToggle
     }
 }
 
-private fun dayLabel(ms: Long): String {
-    val c = Calendar.getInstance()
-    val today = c.get(Calendar.DAY_OF_YEAR) to c.get(Calendar.YEAR)
-    c.timeInMillis = ms
-    val d = c.get(Calendar.DAY_OF_YEAR) to c.get(Calendar.YEAR)
-    if (d == today) return "Today"
-    c.add(Calendar.DAY_OF_YEAR, 1)
-    if ((c.get(Calendar.DAY_OF_YEAR) to c.get(Calendar.YEAR)) == today) return "Yesterday"
-    return SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(ms))
+/** The search box at the top of History, on the deep green. */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.padding(top = 18.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x1AFFFFFF)).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Hi(R.drawable.hi_search, C.onHeroMuted, 18.dp)
+        Box(Modifier.weight(1f).padding(start = 10.dp)) {
+            if (query.isEmpty()) Txt("Search what you said", style = textStyle(15.sp, C.onHeroMuted))
+            androidx.compose.foundation.text.BasicTextField(
+                query, onChange, singleLine = true,
+                textStyle = textStyle(15.sp, C.onHero),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(C.heroAccent),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search History" },
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(Modifier.size(40.dp).clip(CircleShape).tap(label = "Clear the search") { onChange("") }, contentAlignment = Alignment.Center) {
+                Hi(R.drawable.hi_close, C.onHeroMuted, 18.dp)
+            }
+        }
+    }
 }
+
+private fun dayLabels(list: List<Store.Entry>): Map<Long, String> {
+    val today = Stats.dayStart(System.currentTimeMillis())
+    val yesterday = Stats.addDays(today, -1)
+    val out = HashMap<Long, String>(list.size * 2)
+    for (e in list) {
+        val d = Stats.dayStart(e.time)
+        out[e.time] = when (d) {
+            today -> "Today"
+            yesterday -> "Yesterday"
+            else -> longDayFormat.format(Date(e.time))
+        }
+    }
+    return out
+}
+
 

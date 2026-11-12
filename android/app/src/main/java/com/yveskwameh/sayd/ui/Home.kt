@@ -52,7 +52,7 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
         modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Wordmark(C.ink, 20.dp)
+            Wordmark(C.ink, 24.dp)
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(C.accentSoft).tap(label = "See your plan", onClick = onPlan).padding(horizontal = 14.dp),
@@ -210,12 +210,18 @@ private fun RecentStack(state: SaydState, onOpen: (Long) -> Unit) {
     }
 }
 
+// One of each, made once. Building a date formatter is slow, and History used to build several per row per frame.
+private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+private val shortDayFormat = SimpleDateFormat("d MMM", Locale.getDefault())
+internal val longDayFormat = SimpleDateFormat("EEEE d MMMM", Locale.getDefault())
+
+/** Only called on the main thread, so the shared formatters are safe. */
 fun time(ms: Long): String {
     val now = System.currentTimeMillis()
     return when {
         now - ms < 60_000 -> "Now"
-        now - ms < 20 * 3600_000L -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
-        else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ms))
+        now - ms < 20 * 3600_000L -> clockFormat.format(Date(ms))
+        else -> shortDayFormat.format(Date(ms))
     }
 }
 
@@ -291,7 +297,9 @@ private fun WeekCard(stats: Stats, onProgress: () -> Unit) {
         }
         Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat(Stats.duration(w.savedMinutes), "saved")
-            MiniStat("${w.count}", if (w.count == 1) "dictation" else "dictations")
+            // Words a minute only once real speaking times exist. Before that it would only be the estimate.
+            if (w.measured) MiniStat("${w.pace}", "words a minute")
+            else MiniStat("${w.count}", if (w.count == 1) "dictation" else "dictations")
             MiniStat("${w.apps}", if (w.apps == 1) "app" else "apps")
         }
     }
