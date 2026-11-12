@@ -117,6 +117,7 @@ object Updates {
             return
         }
         set(State.Installing)
+        c.getSharedPreferences("sayd", Context.MODE_PRIVATE).edit().putLong("updateTappedAt", System.currentTimeMillis()).apply()
         Thread {
             try {
                 val installer = c.packageManager.packageInstaller
@@ -196,6 +197,24 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> SaydLog.add("update: installed")
             else -> SaydLog.add("update: install failed ($status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)})")
+        }
+    }
+}
+
+/** Sayd was just replaced by its own update. If the person started it from the open app, open it again. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        SaydLog.init(c)
+        SaydLog.add("update: now ${BuildConfig.VERSION_NAME}")
+        val prefs = c.getSharedPreferences("sayd", Context.MODE_PRIVATE)
+        val asked = prefs.getLong("updateTappedAt", 0L)
+        prefs.edit().remove("updateTappedAt").apply()
+        if (System.currentTimeMillis() - asked > 5 * 60_000L) return
+        try {
+            c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            SaydLog.add("update: couldn't reopen (${e.javaClass.simpleName})")
         }
     }
 }

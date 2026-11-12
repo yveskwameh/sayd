@@ -9,5 +9,9 @@
 
     <application>
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+        <!-- After Sayd updates itself, it opens again where the person was (Updates.kt). -->
+        <receiver android:name=".UpdatedReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
     </application>
 </manifest>
