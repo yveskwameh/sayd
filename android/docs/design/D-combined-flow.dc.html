@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sayd: combined flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+@font-face{font-family:Geist;src:url(/_blob/5f34c57709c6f808b49607bea612eaee) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Geist;src:url(/_blob/4ca4b0815513f7f28726daf54196f7cb) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Geist;src:url(/_blob/712d70a82e92c3938bc7fb1669dc82ea) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:GeistSerif;src:url(/_blob/3a3daa0e13a3203b4d69870aac16292a) format('woff2');font-weight:400;font-display:swap}
+body{margin:0}
+.sd,.sd *{box-sizing:border-box}
+.sd p,.sd h1,.sd h2,.sd h3{margin:0}
+.sd button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit;-webkit-tap-highlight-color:transparent}
+.sd button:focus-visible{outline:2px solid #1F9D57;outline-offset:3px}
+.sd .on-dark button:focus-visible,.sd button.on-dark:focus-visible{outline-color:#6EE7A0}
+.sd svg.hi{width:20px;height:20px;flex:none;display:block}
+.sd .serif{font-family:GeistSerif,Georgia,serif;font-weight:400}
+.sd .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes sd-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes sd-fade{from{opacity:0}to{opacity:1}}
+@keyframes sd-grow{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes sd-word{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sd-talk{0%,100%{transform:scaleX(.5);opacity:.45}50%{transform:scaleX(1);opacity:1}}
+@keyframes sd-dot{0%,100%{opacity:.3}50%{opacity:1}}
+.sd .rise{animation:sd-rise .36s cubic-bezier(.2,.8,.2,1) both}
+.sd .fade{animation:sd-fade .28s ease-out both}
+.sd .grow{animation:sd-grow .32s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 0}
+.sd .d1{animation-delay:.04s}.sd .d2{animation-delay:.08s}.sd .d3{animation-delay:.12s}.sd .d4{animation-delay:.16s}.sd .d5{animation-delay:.2s}.sd .d6{animation-delay:.24s}.sd .d7{animation-delay:.28s}.sd .d8{animation-delay:.32s}
+.sd .talk i{display:block;height:8px;border-radius:3px;background:#6EE7A0;transform-origin:0 50%;animation:sd-talk 1.1s ease-in-out infinite}
+.sd .talk i:nth-child(2n){animation-delay:.15s}.sd .talk i:nth-child(3n){animation-delay:.3s}.sd .talk i:nth-child(5n){animation-delay:.45s}
+.sd .dots{display:inline-flex;gap:4px}.sd .dots i{width:6px;height:6px;border-radius:9px;background:currentColor;animation:sd-dot 1s ease-in-out infinite}
+.sd .dots i:nth-child(2){animation-delay:.15s}.sd .dots i:nth-child(3){animation-delay:.3s}
+.sd .tw{display:inline-block;animation:sd-word .26s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.sd *,.sd *:before,.sd *:after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:1ms!important}}
+
+.fw .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 22px;border-radius:14px;background:#14804A;color:#FFFFFF;font-weight:600;font-size:15px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.fw .btn:active{transform:scale(.97)}
+.fw .btn.mint{background:#4ADE80;color:#08130C}
+.fw .link{min-height:44px;display:inline-flex;align-items:center;font-weight:600;font-size:14px;color:#126B3E}
+.fw .lbl{font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#4F5F56}
+.fw .talk i{background:#4ADE80}
+.fw button:focus-visible{outline-color:#14804A}
+/* setup sentence: progress, not buttons */
+.fw .sent{font-size:30px;line-height:1.35;letter-spacing:-.4px;color:#FFFFFF}
+.fw .ph{display:inline-flex;align-items:center;border-radius:12px;padding:0 5px;margin:0 -5px 0 -1px;color:#7F9A8B;transition:background-color .4s ease,color .4s ease}
+.fw .ph.now{color:#FFFFFF}
+.fw .ph.done{background:#4ADE80;color:#08130C}
+.fw .ph .tk{display:inline-flex;width:0;overflow:hidden;transform:scale(0);transition:width .3s cubic-bezier(.2,.8,.2,1),transform .4s cubic-bezier(.34,1.6,.64,1)}
+.fw .ph.done .tk{width:24px;transform:scale(1)}
+.fw .deck{position:absolute;left:24px;right:24px;top:262px;height:420px}
+.fw .card{position:absolute;inset:0;border-radius:32px;padding:26px 24px;display:flex;flex-direction:column;transition:transform .5s cubic-bezier(.34,1.25,.64,1),opacity .35s ease;transform-origin:50% 100%}
+.fw .card.p0{transform:none;z-index:3}
+.fw .card.p1{transform:translateY(-22px) scale(.94) rotate(-4deg);z-index:2}
+.fw .card.p2{transform:translateY(-42px) scale(.88) rotate(4deg);z-index:1}
+.fw .card.gone{transform:translateX(118%) rotate(14deg);opacity:0;z-index:4;pointer-events:none}
+.fw .card .inner{display:flex;flex-direction:column;height:100%;transition:opacity .25s ease}
+.fw .card.p1 .inner,.fw .card.p2 .inner{opacity:0}
+@keyframes fw-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes fw-ring{from{transform:scale(1);opacity:.5}to{transform:scale(1.8);opacity:0}}
+.fw .bigmic{position:relative;width:96px;height:96px;border-radius:99px;background:#4ADE80;color:#08130C;display:grid;place-items:center;animation:fw-pulse 1.8s ease-in-out infinite}
+.fw .bigmic .ring{position:absolute;inset:0;border-radius:99px;border:2px solid #4ADE80;animation:fw-ring 1.8s ease-out infinite}
+/* tape layer, from A */
+.fw .layer{position:absolute;inset:0;background:#0F3D25;color:#FFFFFF;z-index:1;transition:clip-path .55s cubic-bezier(.2,.8,.2,1)}
+.fw .layer.home{clip-path:inset(222px 16px 490px 16px round 28px)}
+.fw .layer.history{clip-path:inset(0px 0px 0px 0px round 0px)}
+.fw .layer.settings{clip-path:inset(844px 16px 0px 16px round 28px)}
+.fw .peek{position:absolute;left:36px;right:36px;top:240px;transition:opacity .25s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
+.fw .layer.history .peek,.fw .layer.settings .peek{opacity:0;transform:translateY(-24px)}
+.fw .rowb{display:flex;gap:4px;align-items:center}
+.fw .rowb i{display:block;height:9px;border-radius:3px;background:rgba(255,255,255,.28)}
+.fw .rowb i.lit{background:#4ADE80}
+@keyframes fw-grow{from{transform:scaleX(0);opacity:0}to{transform:none;opacity:1}}
+.fw .newrow{transform-origin:0 50%;animation:fw-grow .6s cubic-bezier(.2,.8,.2,1) .45s both}
+.fw .home{position:absolute;inset:0;z-index:2;pointer-events:none}
+.fw .home > *{pointer-events:auto}
+/* style pill, light and dark */
+.fw .seg{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#EDF3EE;border-radius:14px;padding:4px}
+.fw .seg .ind{position:absolute;top:4px;left:4px;width:calc((100% - 8px) / 4);height:44px;border-radius:11px;background:#FFFFFF;transition:transform .42s cubic-bezier(.34,1.3,.64,1)}
+.fw .ind.s1{transform:translateX(100%)}.fw .ind.s2{transform:translateX(200%)}.fw .ind.s3{transform:translateX(300%)}
+.fw .seg button{position:relative;height:44px;border-radius:11px;font-size:13.5px;font-weight:500;text-align:center;color:#4F5F56;transition:color .3s ease}
+.fw .seg button[aria-checked="true"]{color:#0F1A14;font-weight:600}
+.fw .seg.dark{background:rgba(255,255,255,.1)}
+.fw .seg.dark .ind{background:#4ADE80}
+.fw .seg.dark button{color:#C9D8CF}
+.fw .seg.dark button[aria-checked="true"]{color:#08130C}
+/* recent fan, from B */
+.fw .fan{position:absolute;left:16px;right:16px;top:506px;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+.fw .mini{position:absolute;left:0;right:0;top:0;height:74px;border-radius:22px;padding:12px 16px;display:flex;flex-direction:column;justify-content:center;gap:3px;transition:transform .5s cubic-bezier(.34,1.2,.64,1)}
+.fw .mini.w0{background:#FFFFFF;border:1px solid #DFE8E1;z-index:3}.fw .mini.w1{background:#DDF3E5;z-index:2}.fw .mini.w2{background:#EDF3EE;z-index:1}
+.fw .fan .w1{transform:translateY(12px) scale(.95)}.fw .fan .w2{transform:translateY(24px) scale(.9)}
+.fw .fan.out .w1{transform:translateY(82px)}.fw .fan.out .w2{transform:translateY(164px)}
+.fw .mini p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes fw-drop{from{opacity:0;transform:translateY(-36px) scale(1.04)}to{opacity:1;transform:none}}
+.fw .mini.w0.isnew{animation:fw-drop .55s cubic-bezier(.34,1.3,.64,1) .35s both}
+/* dock + mic */
+.fw .dock{position:absolute;left:16px;bottom:24px;width:278px;height:64px;border-radius:32px;background:#FFFFFF;border:1px solid #DFE8E1;z-index:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}
+.fw .dock .ind{position:absolute;top:6px;left:6px;width:calc((100% - 12px) / 3);height:50px;border-radius:26px;background:#DDF3E5;transition:transform .45s cubic-bezier(.34,1.3,.64,1)}
+.fw .dock .ind.n1{transform:translateX(100%)}.fw .dock .ind.n2{transform:translateX(200%)}
+.fw .dock button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:26px;font-size:11.5px;font-weight:500;color:#4F5F56;transition:color .3s ease}
+.fw .dock button[aria-current="page"]{color:#126B3E;font-weight:600}
+.fw .mic{position:absolute;right:16px;bottom:24px;width:64px;height:64px;border-radius:99px;background:#14804A;color:#FFFFFF;display:grid;place-items:center;z-index:5;transition:transform .25s cubic-bezier(.34,1.5,.64,1)}
+.fw .mic:active{transform:scale(.9)}
+.fw .mic.ondark{background:#4ADE80;color:#08130C}
+/* talk flood, from C */
+.fw .fl{position:absolute;inset:0;background:#0F3D25;color:#FFFFFF;z-index:8;clip-path:circle(0px at 342px 788px);transition:clip-path .6s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.fw .fl.c0{clip-path:circle(0px at 195px 545px)}
+.fw .fl.open{clip-path:circle(1100px at 342px 788px);pointer-events:auto}
+.fw .fl.open.c0{clip-path:circle(1100px at 195px 545px)}
+.fw .huge{font-size:40px;line-height:1.12;letter-spacing:-.8px}
+/* history rows, from A */
+.fw .hist{position:absolute;inset:0;overflow-y:auto;padding:60px 20px 120px}
+.fw .item{border-bottom:1px solid rgba(255,255,255,.12)}
+.fw .item > button{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:12px 0}
+.fw .item .rowb{transition:opacity .25s ease,transform .35s cubic-bezier(.2,.8,.2,1);transform-origin:100% 50%}
+.fw .item.open .rowb{opacity:0;transform:scaleX(.4)}
+.fw .item .body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1)}
+.fw .item.open .body{grid-template-rows:1fr}
+.fw .item .body > div{overflow:hidden}
+.fw .item .chev{transition:transform .35s cubic-bezier(.2,.8,.2,1);color:#A7BDB0}
+.fw .item.open .chev{transform:rotate(180deg)}
+/* settings tiles, from A */
+.fw .bento{position:absolute;inset:0;overflow-y:auto;padding:60px 16px 120px;background:#F7FAF7;z-index:2}
+.fw .tile{background:#FFFFFF;border:1px solid #DFE8E1;border-radius:24px;padding:16px;min-height:112px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;transition:background-color .35s ease,color .35s ease,transform .2s cubic-bezier(.2,.8,.2,1)}
+.fw .tile:active{transform:scale(.97)}
+.fw .tile .sub{font-size:13px;color:#4F5F56;transition:color .35s ease}
+.fw .tile.sw[aria-checked="true"]{background:#0F3D25;color:#FFFFFF}
+.fw .tile.sw[aria-checked="true"] .sub{color:#A7BDB0}
+.fw .knob{width:44px;height:26px;border-radius:99px;background:#DFE8E1;padding:3px;transition:background-color .3s ease}
+.fw .knob i{display:block;width:20px;height:20px;border-radius:99px;background:#FFFFFF;transition:transform .35s cubic-bezier(.34,1.5,.64,1)}
+.fw .tile.sw[aria-checked="true"] .knob{background:#4ADE80}
+.fw .tile.sw[aria-checked="true"] .knob i{transform:translateX(18px);background:#0F3D25}
+.fw .chip{min-height:44px;padding:0 14px;border-radius:999px;background:#EDF3EE;font-size:13.5px;font-weight:500;color:#4F5F56;transition:background-color .3s ease,color .3s ease}
+.fw .chip[aria-checked="true"]{background:#14804A;color:#FFFFFF}
+</style>
+</helmet>
+<div class="sd fw" style="width:390px;height:844px;position:relative;overflow:hidden;background:#F7FAF7;font-family:Geist,system-ui,sans-serif;color:#0F1A14;font-size:15px">
+
+<sc-if value="{{isSetup}}" hint-placeholder-val="{{true}}">
+<main aria-label="Set up Sayd" style="position:absolute;inset:0;background:#0F3D25">
+  <img class="fade" src="/_blob/fea4c6fbd22a9b214bca9377802f65ee" alt="Sayd" style="position:absolute;left:24px;top:52px;height:22px;width:auto">
+  <h1 class="sr">Set up Sayd</h1>
+  <p class="sr" aria-live="polite">{{progressText}}</p>
+  <p class="sent serif fade d2" style="position:absolute;left:24px;right:24px;top:92px">Let Sayd <span class="ph {{ph0}}"><span class="tk"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>hear you</span>, <span class="ph {{ph1}}"><span class="tk"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>type for you</span> and <span class="ph {{ph2}}"><span class="tk"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>stay ready</span>.</p>
+
+  <sc-if value="{{deckOn}}" hint-placeholder-val="{{true}}">
+  <div class="deck">
+    <section class="card {{c0}}" aria-hidden="{{h0}}" style="background:#FFFFFF">
+      <div class="inner">
+        <span style="width:56px;height:56px;border-radius:99px;background:#DDF3E5;color:#126B3E;display:grid;place-items:center"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M7 6.5C7 4.01472 9.01472 2 11.5 2C13.9853 2 16 4.01472 16 6.5V11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5V6.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M11.5 19H11.0828C7.57267 19 4.57706 16.4623 4 13M11.5 19H11.9172C15.4273 19 18.4229 16.4623 19 13M11.5 19V22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
+        <h2 class="serif" style="font-size:28px;margin-top:20px;letter-spacing:-.3px">Allow the microphone</h2>
+        <p style="color:#4F5F56;line-height:1.5;margin-top:10px">Sayd listens only while you're talking to it. Nothing is recorded in the background.</p>
+        <button tabIndex="{{t0}}" class="btn" style="margin-top:auto" onClick="{{next}}">Allow the microphone</button>
+      </div>
+    </section>
+    <section class="card {{c1}}" aria-hidden="{{h1}}" style="background:#DDF3E5">
+      <div class="inner">
+        <span style="width:56px;height:56px;border-radius:99px;background:#FFFFFF;color:#126B3E;display:grid;place-items:center"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M16 6H8C5.17157 6 3.75736 6 2.87868 6.87868C2 7.75736 2 9.17157 2 12C2 14.8284 2 16.2426 2.87868 17.1213C3.75736 18 5.17157 18 8 18H16C18.8284 18 20.2426 18 21.1213 17.1213C22 16.2426 22 14.8284 22 12C22 9.17157 22 7.75736 21.1213 6.87868C20.2426 6 18.8284 6 16 6Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M5 15L6.49694 9.38649C6.55771 9.15858 6.76412 9 7 9C7.23588 9 7.44229 9.15858 7.50307 9.38649L9 15M6 13H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M13.5 9H12V12H13.5C14.3284 12 15 11.3284 15 10.5C15 9.67157 14.3284 9 13.5 9Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M13.5 12H12V15H13.5C14.3284 15 15 14.3284 15 13.5C15 12.6716 14.3284 12 13.5 12Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
+        <h2 class="serif" style="font-size:28px;margin-top:20px;letter-spacing:-.3px">Turn on typing</h2>
+        <p style="color:#4F5F56;line-height:1.5;margin-top:10px">Sayd uses Accessibility to see which text box you're in and type at the cursor. It doesn't read the rest of your screen and never keeps what you type.</p>
+        <button tabIndex="{{t1}}" class="btn" style="margin-top:auto" onClick="{{next}}">Agree and turn on</button>
+        <button tabIndex="{{t1}}" class="link" style="align-self:center" onClick="{{noop}}">Not now</button>
+      </div>
+    </section>
+    <section class="card {{c2}}" aria-hidden="{{h2}}" style="background:#EDF3EE">
+      <div class="inner">
+        <span style="width:56px;height:56px;border-radius:99px;background:#FFFFFF;color:#126B3E;display:grid;place-items:center"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M2 12C2 9.17157 2 7.75736 2.87868 6.87868C3.75736 6 5.17157 6 8 6H13C15.8284 6 17.2426 6 18.1213 6.87868C19 7.75736 19 9.17157 19 12C19 14.8284 19 16.2426 18.1213 17.1213C17.2426 18 15.8284 18 13 18H8C5.17157 18 3.75736 18 2.87868 17.1213C2 16.2426 2 14.8284 2 12Z" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M19 9.5L20.0272 9.6712C20.7085 9.78475 21.0491 9.84152 21.3076 10.0067C21.5618 10.1691 21.7612 10.4044 21.8796 10.6819C22 10.964 22 11.3093 22 12C22 12.6907 22 13.036 21.8796 13.3181C21.7612 13.5956 21.5618 13.8309 21.3076 13.9933C21.0491 14.1585 20.7085 14.2153 20.0272 14.3288L19 14.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M6 10V14" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M9 10V14" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M12 10V14" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M15 10V14" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path></svg></span>
+        <h2 class="serif" style="font-size:28px;margin-top:20px;letter-spacing:-.3px">Keep Sayd ready</h2>
+        <p style="color:#4F5F56;line-height:1.5;margin-top:10px">Some phones stop apps to save battery. This keeps the strip there when you need it.</p>
+        <button tabIndex="{{t2}}" class="btn" style="margin-top:auto" onClick="{{next}}">Keep Sayd running</button>
+      </div>
+    </section>
+  </div>
+  <p aria-hidden="true" class="fade" style="position:absolute;left:24px;right:24px;top:708px;text-align:center;color:#A7BDB0;font-size:14px;font-weight:500">{{progressText}}</p>
+  </sc-if>
+
+  <sc-if value="{{setDone}}" hint-placeholder-val="{{false}}">
+    <div class="grow" style="position:absolute;left:24px;right:24px;top:300px;color:#FFFFFF;text-align:center;display:flex;flex-direction:column;align-items:center">
+      <p class="serif" style="font-size:36px;letter-spacing:-.5px">You're set</p>
+      <p style="color:#A7BDB0;margin-top:8px;line-height:1.5">The strip is on your keyboard in every app. Now try your first one here.</p>
+      <button class="bigmic on-dark" style="margin-top:96px" aria-label="Say your first sentence" onClick="{{firstTalk}}"><span class="ring"></span><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:36px;height:36px"><path d="M7 6.5C7 4.01472 9.01472 2 11.5 2C13.9853 2 16 4.01472 16 6.5V11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5V6.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M11.5 19H11.0828C7.57267 19 4.57706 16.4623 4 13M11.5 19H11.9172C15.4273 19 18.4229 16.4623 19 13M11.5 19V22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+      <p style="color:#A7BDB0;font-size:14px;margin-top:30px">Tap the mic and say anything</p>
+    </div>
+  </sc-if>
+</main>
+</sc-if>
+
+<sc-if value="{{isApp}}" hint-placeholder-val="{{false}}">
+<div class="layer on-dark {{screen}}">
+  <div class="peek" aria-hidden="true">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <span style="font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#4ADE80">Your tape</span>
+      <span style="color:#A7BDB0"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6.65032C9 6.65032 15.9383 6.10759 16.9154 7.08463C17.8924 8.06167 17.3496 15 17.3496 15M16.5 7.5L6.5 17.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:11px">
+      <sc-if value="{{hasNew}}" hint-placeholder-val="{{false}}"><div class="rowb newrow"><i class="lit" style="width:20px"></i><i style="width:38px"></i><i style="width:12px"></i><i class="lit" style="width:30px"></i><i style="width:22px"></i><i style="width:16px"></i></div></sc-if>
+      <div class="rowb"><i style="width:22px"></i><i class="lit" style="width:34px"></i><i style="width:12px"></i><i style="width:40px"></i><i style="width:18px"></i><i style="width:26px"></i><i class="lit" style="width:30px"></i></div>
+      <div class="rowb"><i style="width:30px"></i><i style="width:16px"></i><i style="width:22px"></i><i class="lit" style="width:44px"></i><i style="width:20px"></i></div>
+      <div class="rowb"><i class="lit" style="width:18px"></i><i style="width:36px"></i><i style="width:12px"></i><i style="width:24px"></i><i style="width:30px"></i><i style="width:20px"></i></div>
+    </div>
+  </div>
+
+  <sc-if value="{{isHistory}}" hint-placeholder-val="{{false}}">
+  <main class="hist" aria-label="History">
+    <h1 class="serif fade d3" style="font-size:40px;letter-spacing:-.5px">Your tape</h1>
+    <p class="fade d4" style="color:#A7BDB0;margin-top:6px">Tap one to see what you said next to what Sayd wrote.</p>
+    <p class="fade d5" style="margin-top:24px;font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#4ADE80">Today</p>
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+      <div class="item {{r.cls}} rise" style="animation-delay:{{r.delay}}">
+        <button aria-expanded="{{r.open}}" onClick="{{r.toggle}}">
+          <span style="width:10px;height:10px;border-radius:9px;flex:none;background:{{r.color}}"></span>
+          <span style="width:84px;flex:none"><span style="display:block;font-weight:600">{{r.app}}</span><span style="display:block;font-size:12.5px;color:#A7BDB0">{{r.time}}</span></span>
+          <span class="rowb" aria-hidden="true" style="flex:1;flex-wrap:wrap;row-gap:5px"><sc-for list="{{r.blocks}}" as="b" hint-placeholder-count="6"><i class="{{b.cls}}" style="width:{{b.w}}"></i></sc-for></span>
+          <span class="chev"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
+        </button>
+        <div class="body"><div>
+          <p style="font-size:12px;font-weight:600;color:#A7BDB0">You said</p>
+          <p style="color:#A7BDB0;line-height:1.5;margin-top:4px">{{r.raw}}</p>
+          <p style="font-size:12px;font-weight:600;color:#4ADE80;margin-top:14px">Sayd wrote, in {{r.style}}</p>
+          <p style="line-height:1.5;margin-top:4px;white-space:pre-line">{{r.text}}</p>
+          <button class="btn mint" style="min-height:44px;padding:0 16px;font-size:14px;margin:14px 0 18px" onClick="{{noop}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:18px;height:18px"><path d="M7.5 14.5C7.5 11.2002 7.5 9.55025 8.52513 8.52513C9.55025 7.5 11.2002 7.5 14.5 7.5C17.7998 7.5 19.4497 7.5 20.4749 8.52513C21.5 9.55025 21.5 11.2002 21.5 14.5C21.5 17.7998 21.5 19.4497 20.4749 20.4749C19.4497 21.5 17.7998 21.5 14.5 21.5C11.2002 21.5 9.55025 21.5 8.52513 20.4749C7.5 19.4497 7.5 17.7998 7.5 14.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M7.5 16.5C6.10355 16.5 5.40533 16.5 4.84402 16.3036C3.83866 15.9518 3.0482 15.1613 2.69641 14.156C2.5 13.5947 2.5 12.8964 2.5 11.5V9.5C2.5 6.20017 2.5 4.55025 3.52513 3.52513C4.55025 2.5 6.20017 2.5 9.5 2.5H11.5C12.8964 2.5 13.5947 2.5 14.156 2.69641C15.1613 3.0482 15.9518 3.83866 16.3036 4.84402C16.5 5.40533 16.5 6.10355 16.5 7.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>Copy</button>
+        </div></div>
+      </div>
+    </sc-for>
+  </main>
+  </sc-if>
+</div>
+
+<sc-if value="{{isHome}}" hint-placeholder-val="{{false}}">
+<main class="home" aria-label="Home">
+  <div class="fade" style="position:absolute;left:20px;right:20px;top:48px;display:flex;justify-content:space-between;align-items:center">
+    <img src="/_blob/ac122d5ee3bda4a888358d942c7d60c1" alt="Sayd" style="height:20px;width:auto">
+    <button style="min-height:44px;padding:0 14px;border-radius:999px;background:#DDF3E5;color:#126B3E;font-size:13px;font-weight:600" onClick="{{goSettings}}">Free plan</button>
+  </div>
+  <div class="rise d1" style="position:absolute;left:20px;top:104px">
+    <p class="lbl">This week</p>
+    <p style="display:flex;align-items:baseline;gap:10px;margin-top:4px"><span class="serif" style="font-size:52px;line-height:1;letter-spacing:-1.2px">{{weekWords}}</span><span style="color:#4F5F56;font-size:14px">words said</span></p>
+  </div>
+  <button aria-label="Open your tape" onClick="{{goHistory}}" style="position:absolute;left:16px;right:16px;top:222px;height:132px;border-radius:28px"></button>
+
+  <div class="rise d3" style="position:absolute;left:16px;right:16px;top:372px">
+    <p id="fw-s1" class="lbl" style="margin:0 4px 8px">Sayd writes in</p>
+    <div class="seg" role="radiogroup" aria-labelledby="fw-s1">
+      <span class="ind {{segCls}}" aria-hidden="true"></span>
+      <sc-for list="{{styles}}" as="s" hint-placeholder-count="4"><button role="radio" aria-checked="{{s.on}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+    </div>
+  </div>
+
+  <div class="rise d4" style="position:absolute;left:20px;right:20px;top:466px;display:flex;justify-content:space-between;align-items:center">
+    <p class="lbl">{{recentLabel}}</p>
+    <button class="link" aria-expanded="{{fanOpen}}" onClick="{{toggleFan}}">{{fanLabel}}</button>
+  </div>
+  <sc-if value="{{fanA}}" hint-placeholder-val="{{true}}">
+    <div class="fan {{fanCls}} fade d5" style="height:{{fanH}}">
+      <sc-for list="{{recent}}" as="m" hint-placeholder-count="3">
+        <div class="mini {{m.cls}}"><p style="font-size:12.5px;color:#4F5F56">{{m.app}} · {{m.time}} · {{m.style}}</p><p>{{m.short}}</p></div>
+      </sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{fanB}}" hint-placeholder-val="{{false}}">
+    <div class="fan {{fanCls}} fade d5" style="height:{{fanH}}">
+      <sc-for list="{{recent}}" as="m" hint-placeholder-count="3">
+        <div class="mini {{m.cls}}"><p style="font-size:12.5px;color:#4F5F56">{{m.app}} · {{m.time}} · {{m.style}}</p><p>{{m.short}}</p></div>
+      </sc-for>
+    </div>
+  </sc-if>
+</main>
+</sc-if>
+
+<sc-if value="{{isSettings}}" hint-placeholder-val="{{false}}">
+<main class="bento" aria-label="Settings">
+  <h1 class="serif fade" style="font-size:40px;letter-spacing:-.5px;margin:0 4px 18px">Settings</h1>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+    <div class="tile rise d1" style="grid-column:span 2;min-height:0">
+      <div><p id="fw-def" style="font-weight:600">Default style</p><p class="sub">Used in every app unless you pick one for that app</p></div>
+      <div role="radiogroup" aria-labelledby="fw-def" style="display:flex;flex-wrap:wrap;gap:6px">
+        <sc-for list="{{styles}}" as="s" hint-placeholder-count="4"><button class="chip" role="radio" aria-checked="{{s.on}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+      </div>
+    </div>
+    <button class="tile sw rise d2" role="switch" aria-checked="{{stripOn}}" onClick="{{toggleStrip}}"><span class="knob" aria-hidden="true"><i></i></span><span><span style="display:block;font-weight:600">Strip on keyboard</span><span class="sub">Shows over any keyboard</span></span></button>
+    <button class="tile sw rise d3" role="switch" aria-checked="{{duckOn}}" onClick="{{toggleDuck}}"><span class="knob" aria-hidden="true"><i></i></span><span><span style="display:block;font-weight:600">Lower other sounds</span><span class="sub">While you talk</span></span></button>
+    <button class="tile rise d4" onClick="{{noop}}"><span style="color:#126B3E"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:24px;height:24px"><path d="M15.5 7H8.5M12.499 11H8.49902" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M20 22H6C4.89543 22 4 21.1046 4 20M4 20C4 18.8954 4.89543 18 6 18H20V6C20 4.11438 20 3.17157 19.4142 2.58579C18.8284 2 17.8856 2 16 2H10C7.17157 2 5.75736 2 4.87868 2.87868C4 3.75736 4 5.17157 4 8V20Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M19.5 18C19.5 18 18.5 18.7628 18.5 20C18.5 21.2372 19.5 22 19.5 22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span><span style="display:block;font-weight:600">Dictionary</span><span class="sub">12 words</span></span></button>
+    <button class="tile rise d5" onClick="{{noop}}"><span style="color:#126B3E"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:24px;height:24px"><path d="M5.07579 17C4.08939 4.54502 12.9123 1.0121 19.9734 2.22417C20.2585 6.35185 18.2389 7.89748 14.3926 8.61125C15.1353 9.38731 16.4477 10.3639 16.3061 11.5847C16.2054 12.4534 15.6154 12.8797 14.4355 13.7322C11.8497 15.6004 8.85421 16.7785 5.07579 17Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M4 22C4 15.5 7.84848 12.1818 10.5 10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span><span style="display:block;font-weight:600">Each app's style</span><span class="sub">3 apps set</span></span></button>
+    <button class="tile rise d6" onClick="{{noop}}"><span style="color:#126B3E"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:24px;height:24px"><path d="M22 8C22 8 18 14 12 14C6 14 2 8 2 8" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path><path d="M15 13.5L16.5 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M20 11L22 13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M2 13L4 11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M9 13.5L7.5 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span><span style="display:block;font-weight:600">Hidden in</span><span class="sub">2 apps</span></span></button>
+    <button class="tile rise d7" onClick="{{redo}}"><span style="color:#126B3E"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:24px;height:24px"><path d="M18.7088 3.49534C16.8165 2.55382 14.5009 2 12 2C9.4991 2 7.1835 2.55382 5.29116 3.49534C4.36318 3.95706 3.89919 4.18792 3.4496 4.91378C3 5.63965 3 6.34248 3 7.74814V11.2371C3 16.9205 7.54236 20.0804 10.173 21.4338C10.9067 21.8113 11.2735 22 12 22C12.7265 22 13.0933 21.8113 13.8269 21.4338C16.4576 20.0804 21 16.9205 21 11.2371L21 7.74814C21 6.34249 21 5.63966 20.5504 4.91378C20.1008 4.18791 19.6368 3.95706 18.7088 3.49534Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M9 11.5C9 11.5 10.4079 11.7519 11 13.5C11 13.5 12.5 10.5 15 9.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span><span style="display:block;font-weight:600">Setup check</span><span class="sub">All good</span></span></button>
+    <div class="tile rise d8 on-dark" style="grid-column:span 2;background:#0F3D25;color:#FFFFFF;min-height:0;flex-direction:row;align-items:center">
+      <div style="flex:1"><p style="font-weight:600">You're on Free</p><p style="font-size:13px;color:#A7BDB0;margin-top:2px">2,760 words left this week</p></div>
+      <button class="btn mint" style="min-height:44px;font-size:14px" onClick="{{noop}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:18px;height:18px"><path d="M5 20H19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M7.99998 12C6.89541 12 5.99998 11.1046 5.99998 10C5.99998 9.78893 6.03267 9.5855 6.09328 9.39449L3.53967 7.22321C3.17186 6.91046 2.61752 6.9284 2.27193 7.26423C2.02704 7.5022 1.93883 7.85285 2.04312 8.17377L4.54281 15.6353C4.81592 16.4505 5.57947 17 6.43922 17H17.5608C18.4205 17 19.1841 16.4505 19.4572 15.6353L21.9569 8.17377C22.0612 7.85285 21.973 7.5022 21.7281 7.26423C21.3825 6.9284 20.8281 6.91046 20.4603 7.22321L17.9067 9.39452C17.9673 9.58552 18 9.78894 18 10C18 11.1046 17.1045 12 16 12C14.8954 12 14 11.1046 14 10C14 9.36285 14.2979 8.79529 14.7621 8.42904L12.6923 3.46154C12.5758 3.18205 12.3028 3 12 3C11.6972 3 11.4241 3.18205 11.3077 3.46154L9.23788 8.42904C9.70204 8.79529 9.99998 9.36285 9.99998 10C9.99998 11.1046 9.10455 12 7.99998 12Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>Go Pro</button>
+    </div>
+  </div>
+  <button class="link fade d8" style="margin:14px 4px 0;color:#4F5F56" onClick="{{noop}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:18px;height:18px"><path d="M15.5 8.04045C15.4588 6.87972 15.3216 6.15451 14.8645 5.58671C14.2114 4.77536 13.0944 4.52064 10.8605 4.01121L9.85915 3.78286C6.4649 3.00882 4.76777 2.6218 3.63388 3.51317C2.5 4.40454 2.5 6.1257 2.5 9.56803V14.432C2.5 17.8743 2.5 19.5955 3.63388 20.4868C4.76777 21.3782 6.4649 20.9912 9.85915 20.2171L10.8605 19.9888C13.0944 19.4794 14.2114 19.2246 14.8645 18.4133C15.3216 17.8455 15.4588 17.1203 15.5 15.9595" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M18.5 9.01172C18.5 9.01172 21.5 11.2212 21.5 12.0117C21.5 12.8023 18.5 15.0117 18.5 15.0117M21 12.0117H8.49998" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>&nbsp;Sign out</button>
+</main>
+</sc-if>
+
+<nav class="dock" aria-label="Main">
+  <span class="ind {{navCls}}" aria-hidden="true"></span>
+  <button aria-current="{{curHome}}" onClick="{{goHome}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 13.5032H11C10.1716 13.5032 9.5 14.1748 9.5 15.0032V20.5012C9.5 21.0539 9.05114 21.5032 8.49854 21.4977C6.17337 21.4744 4.88133 21.3333 4.02513 20.4771C3 19.452 3 17.8021 3 14.5023V11.9918C3 10.3106 3 9.46999 3.3559 8.74231C3.71179 8.01463 4.37533 7.49854 5.70241 6.46637L7.70242 4.91081C9.76689 3.30511 10.7991 2.50226 12 2.50226C13.2009 2.50226 14.2331 3.30511 16.2976 4.91081L18.2976 6.46636C19.6247 7.49854 20.2882 8.01463 20.6441 8.74231C21 9.46999 21 10.3106 21 11.9918V14.5023C21 17.8021 21 19.452 19.9749 20.4771C19.1187 21.3333 17.8266 21.4744 15.5015 21.4977C14.9489 21.5032 14.5 21.0539 14.5 20.5012V15.0032C14.5 14.1748 13.8284 13.5032 13 13.5032Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>Home</button>
+  <button aria-current="{{curHistory}}" onClick="{{goHistory}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"></circle><path d="M12 8V12L14 14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>History</button>
+  <button aria-current="{{curSettings}}" onClick="{{goSettings}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15.5 12C15.5 13.933 13.933 15.5 12 15.5C10.067 15.5 8.5 13.933 8.5 12C8.5 10.067 10.067 8.5 12 8.5C13.933 8.5 15.5 10.067 15.5 12Z" stroke="currentColor" stroke-width="1.5"></path><path d="M21.011 14.0965C21.5329 13.9558 21.7939 13.8854 21.8969 13.7508C22 13.6163 22 13.3998 22 12.9669V11.0332C22 10.6003 22 10.3838 21.8969 10.2493C21.7938 10.1147 21.5329 10.0443 21.011 9.90358C19.0606 9.37759 17.8399 7.33851 18.3433 5.40087C18.4817 4.86799 18.5509 4.60156 18.4848 4.44529C18.4187 4.28902 18.2291 4.18134 17.8497 3.96596L16.125 2.98673C15.7528 2.77539 15.5667 2.66972 15.3997 2.69222C15.2326 2.71472 15.0442 2.90273 14.6672 3.27873C13.208 4.73448 10.7936 4.73442 9.33434 3.27864C8.95743 2.90263 8.76898 2.71463 8.60193 2.69212C8.43489 2.66962 8.24877 2.77529 7.87653 2.98663L6.15184 3.96587C5.77253 4.18123 5.58287 4.28891 5.51678 4.44515C5.45068 4.6014 5.51987 4.86787 5.65825 5.4008C6.16137 7.3385 4.93972 9.37763 2.98902 9.9036C2.46712 10.0443 2.20617 10.1147 2.10308 10.2492C2 10.3838 2 10.6003 2 11.0332V12.9669C2 13.3998 2 13.6163 2.10308 13.7508C2.20615 13.8854 2.46711 13.9558 2.98902 14.0965C4.9394 14.6225 6.16008 16.6616 5.65672 18.5992C5.51829 19.1321 5.44907 19.3985 5.51516 19.5548C5.58126 19.7111 5.77092 19.8188 6.15025 20.0341L7.87495 21.0134C8.24721 21.2247 8.43334 21.3304 8.6004 21.3079C8.76746 21.2854 8.95588 21.0973 9.33271 20.7213C10.7927 19.2644 13.2088 19.2643 14.6689 20.7212C15.0457 21.0973 15.2341 21.2853 15.4012 21.3078C15.5682 21.3303 15.7544 21.2246 16.1266 21.0133L17.8513 20.034C18.2307 19.8187 18.4204 19.711 18.4864 19.5547C18.5525 19.3984 18.4833 19.132 18.3448 18.5991C17.8412 16.6616 19.0609 14.6226 21.011 14.0965Z" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"></path></svg>Settings</button>
+</nav>
+<button class="mic {{micCls}}" aria-label="Talk to Sayd" onClick="{{openTalk}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M7 6.5C7 4.01472 9.01472 2 11.5 2C13.9853 2 16 4.01472 16 6.5V11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5V6.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M11.5 19H11.0828C7.57267 19 4.57706 16.4623 4 13M11.5 19H11.9172C15.4273 19 18.4229 16.4623 19 13M11.5 19V22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+</sc-if>
+
+<section class="fl on-dark {{flCls}}" aria-hidden="{{flHidden}}" aria-label="Talk to Sayd">
+  <sc-if value="{{tListening}}" hint-placeholder-val="{{false}}">
+    <div style="position:absolute;inset:0;padding:60px 24px 32px;display:flex;flex-direction:column">
+      <p class="fade d4" style="font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#4ADE80" aria-live="polite">{{talkLabel}}</p>
+      <p class="huge serif" style="margin-top:18px"><sc-for list="{{heard}}" as="w" hint-placeholder-count="8"><span class="tw" style="animation-delay:{{w.delay}}">{{w.t}}&nbsp;</span></sc-for></p>
+      <div style="margin-top:auto">
+        <p id="fw-s2" style="font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#A7BDB0;margin:0 4px 8px">Write it in</p>
+        <div class="seg dark" role="radiogroup" aria-labelledby="fw-s2">
+          <span class="ind {{segCls}}" aria-hidden="true"></span>
+          <sc-for list="{{styles}}" as="s" hint-placeholder-count="4"><button role="radio" aria-checked="{{s.on}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:22px">
+          <button aria-label="Cancel" onClick="{{cancelTalk}}" style="width:64px;height:64px;border-radius:99px;background:rgba(255,255,255,.12);display:grid;place-items:center"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M18.9991 19L5 5.00098" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M19 5L5.00092 18.999" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+          <span class="talk" aria-hidden="true" style="display:flex;gap:5px"><i style="width:18px;height:12px"></i><i style="width:30px;height:12px"></i><i style="width:12px;height:12px"></i><i style="width:26px;height:12px"></i><i style="width:16px;height:12px"></i></span>
+          <button aria-label="Done" onClick="{{finishTalk}}" style="width:64px;height:64px;border-radius:99px;background:#4ADE80;color:#08130C;display:grid;place-items:center"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:26px;height:26px"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{tWriting}}" hint-placeholder-val="{{false}}">
+    <p class="fade" role="status" style="position:absolute;left:24px;top:60px;display:flex;align-items:center;gap:10px;font-weight:500">Writing in {{styleName}} <span class="dots" style="color:#4ADE80"><i></i><i></i><i></i></span></p>
+  </sc-if>
+  <sc-if value="{{tDone}}" hint-placeholder-val="{{false}}">
+    <div style="position:absolute;inset:0;padding:60px 24px 32px;display:flex;flex-direction:column">
+      <p class="fade" style="font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#4ADE80">{{styleName}} · {{resultWords}} words</p>
+      <sc-if value="{{rA}}" hint-placeholder-val="{{true}}"><p class="huge serif" style="margin-top:18px"><sc-for list="{{typed}}" as="ln" hint-placeholder-count="1"><span style="display:block"><sc-for list="{{ln.words}}" as="w" hint-placeholder-count="8"><span class="tw" style="animation-delay:{{w.delay}}">{{w.t}}&nbsp;</span></sc-for></span></sc-for></p></sc-if>
+      <sc-if value="{{rB}}" hint-placeholder-val="{{false}}"><p class="huge serif" style="margin-top:18px"><sc-for list="{{typed}}" as="ln" hint-placeholder-count="1"><span style="display:block"><sc-for list="{{ln.words}}" as="w" hint-placeholder-count="8"><span class="tw" style="animation-delay:{{w.delay}}">{{w.t}}&nbsp;</span></sc-for></span></sc-for></p></sc-if>
+      <div class="fade d6" style="margin-top:auto">
+        <p id="fw-s3" style="font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#A7BDB0;margin:0 4px 8px">Try another style</p>
+        <div class="seg dark" role="radiogroup" aria-labelledby="fw-s3">
+          <span class="ind {{segCls}}" aria-hidden="true"></span>
+          <sc-for list="{{restyles}}" as="s" hint-placeholder-count="4"><button role="radio" aria-checked="{{s.on}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:18px">
+          <button class="btn mint" style="flex:1" onClick="{{closeTalk}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:18px;height:18px"><path d="M7.5 14.5C7.5 11.2002 7.5 9.55025 8.52513 8.52513C9.55025 7.5 11.2002 7.5 14.5 7.5C17.7998 7.5 19.4497 7.5 20.4749 8.52513C21.5 9.55025 21.5 11.2002 21.5 14.5C21.5 17.7998 21.5 19.4497 20.4749 20.4749C19.4497 21.5 17.7998 21.5 14.5 21.5C11.2002 21.5 9.55025 21.5 8.52513 20.4749C7.5 19.4497 7.5 17.7998 7.5 14.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M7.5 16.5C6.10355 16.5 5.40533 16.5 4.84402 16.3036C3.83866 15.9518 3.0482 15.1613 2.69641 14.156C2.5 13.5947 2.5 12.8964 2.5 11.5V9.5C2.5 6.20017 2.5 4.55025 3.52513 3.52513C4.55025 2.5 6.20017 2.5 9.5 2.5H11.5C12.8964 2.5 13.5947 2.5 14.156 2.69641C15.1613 3.0482 15.9518 3.83866 16.3036 4.84402C16.5 5.40533 16.5 6.10355 16.5 7.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>Copy and close</button>
+          <button class="btn" style="background:rgba(255,255,255,.12)" onClick="{{againTalk}}"><svg class="hi" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:18px;height:18px"><path d="M12 21C16.9706 21 21 16.9706 21 12C21 7.02944 16.9706 3 12 3C8.66873 3 5.76018 4.80989 4.20404 7.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M3 3V4.27816C3 6.47004 3 7.56599 3.70725 8.16512C4.4145 8.76425 5.49553 8.58408 7.6576 8.22373L9 8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg>Again</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startScreen":{"editor":"enum","options":["setup","home","history","settings"],"default":"setup"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { screen: null, step: 0, talk: 'closed', origin: 'mic', first: false, landed: false, mine: [], style: 0, rv: 0, fan: true, fv: 0, expanded: null, strip: true, duck: true };
+    this.timer = null;
+  }
+  componentWillUnmount() { clearTimeout(this.timer); }
+  renderVals() {
+    const st = this.state;
+    const screen = st.screen || this.props.startScreen || 'setup';
+    const names = ['Polish', 'Instant', 'Structure', 'Pidgin'];
+    const results = [
+      "I've attached the new slides. Can we start with pricing?",
+      'I attached the new slides, can we start with pricing.',
+      'New slides attached.\n• Can we start with pricing?',
+      "Written in Nigerian Pidgin, the way you'd say it."
+    ];
+    const pos = (i) => i < st.step ? 'gone' : 'p' + Math.min(i - st.step, 2);
+    const ph = (i) => i < st.step ? 'done' : (i === st.step ? 'now' : '');
+    const go = (s) => () => { clearTimeout(this.timer); this.setState({ screen: s }); };
+    const base = [
+      { id: 'sl', app: 'Slack', time: '9:15', color: '#B05CC0', style: 'Instant', n: 7, raw: 'running five minutes late start without me', text: 'Running five minutes late, start without me.' },
+      { id: 'gm', app: 'Gmail', time: '8:31', color: '#EA4335', style: 'Structure', n: 17, raw: 'hi team three things left the copy the screenshots and the pricing page', text: "Hi team, here's where we are on the launch.\n• The copy\n• The screenshots\n• The pricing page" },
+      { id: 'li', app: 'LinkedIn', time: '7:58', color: '#4B9BE8', style: 'Polish', n: 15, raw: 'shipped the android test build this week', text: 'Shipped the Android test build this week. The bubble now sits right on your keyboard.' }
+    ];
+    const all = st.mine.concat(base);
+    const widths = [22, 34, 12, 40, 18, 26, 30, 14, 20, 28, 16, 24, 36, 10, 32];
+    const rows = all.map((r, i) => {
+      const open = st.expanded === r.id;
+      return Object.assign({}, r, { open, cls: open ? 'open' : '', delay: (0.16 + i * 0.05) + 's',
+        toggle: () => this.setState({ expanded: open ? null : r.id }),
+        blocks: Array.from({ length: Math.min(r.n, 9) }, (_, j) => ({ w: widths[(j + i * 3) % widths.length] * 0.7 + 'px', cls: (j + i) % 4 === 1 ? 'lit' : '' })) });
+    });
+    const recent = all.slice(0, 3).map((r, i) => ({ app: r.app, time: r.time, style: r.style, short: r.text.split('\n')[0], cls: 'w' + i + (i === 0 && st.landed && r.id.indexOf('me') === 0 ? ' isnew' : '') }));
+    const resultText = results[st.style];
+    const typedWords = resultText.replace('\n', ' ').split(' ').filter((w) => w !== '•');
+    const pick = (i) => () => this.setState({ style: i, rv: st.rv + 1 });
+    const closeTalk = () => {
+      clearTimeout(this.timer);
+      const r = { id: 'me' + st.mine.length, app: 'Sayd', time: 'Now', color: '#4ADE80', style: names[st.style], n: typedWords.length, raw: 'so I attached the new slides can we do pricing first', text: resultText };
+      this.setState({ talk: 'closed', screen: 'home', mine: [r].concat(st.mine), landed: true, fan: true, fv: st.fv + 1, first: false });
+    };
+    return {
+      isSetup: screen === 'setup', isApp: screen !== 'setup', isHome: screen === 'home', isHistory: screen === 'history', isSettings: screen === 'settings', screen,
+      ph0: ph(0), ph1: ph(1), ph2: ph(2),
+      progressText: st.step < 3 ? 'Step ' + (st.step + 1) + ' of 3' : 'Setup done',
+      c0: pos(0), c1: pos(1), c2: pos(2), h0: st.step !== 0, h1: st.step !== 1, h2: st.step !== 2,
+      t0: st.step === 0 ? 0 : -1, t1: st.step === 1 ? 0 : -1, t2: st.step === 2 ? 0 : -1,
+      deckOn: st.step < 3, setDone: st.step >= 3,
+      next: () => this.setState({ step: st.step + 1 }),
+      firstTalk: () => this.setState({ talk: 'listening', origin: 'center', first: true }),
+      redo: () => this.setState({ screen: 'setup', step: 0, talk: 'closed', origin: 'mic' }),
+      goHome: go('home'), goHistory: go('history'), goSettings: go('settings'),
+      navCls: screen === 'history' ? 'n1' : screen === 'settings' ? 'n2' : '',
+      curHome: screen === 'home' ? 'page' : 'false', curHistory: screen === 'history' ? 'page' : 'false', curSettings: screen === 'settings' ? 'page' : 'false',
+      weekWords: (1240 + st.mine.length * 10).toLocaleString('en-US'),
+      hasNew: st.mine.length > 0,
+      styles: names.map((label, i) => ({ label, on: st.style === i, pick: pick(i) })),
+      restyles: names.map((label, i) => ({ label, on: st.style === i, pick: pick(i) })),
+      segCls: st.style ? 's' + st.style : '', styleName: names[st.style],
+      recent, recentLabel: st.landed && st.mine.length === 1 ? 'Your first one is on top' : 'Recent',
+      fanOpen: st.fan, fanCls: st.fan ? 'out' : '', fanH: st.fan ? '240px' : '100px', fanLabel: st.fan ? 'Stack' : 'Spread out',
+      fanA: st.fv % 2 === 0, fanB: st.fv % 2 === 1,
+      toggleFan: () => this.setState({ fan: !st.fan, landed: false }),
+      rows, micCls: screen === 'history' ? 'ondark' : '',
+      flCls: (st.talk === 'closed' ? '' : 'open') + (st.origin === 'center' ? ' c0' : ''), flHidden: st.talk === 'closed',
+      tListening: st.talk === 'listening', tWriting: st.talk === 'writing', tDone: st.talk === 'done',
+      talkLabel: st.first ? 'Listening · your first one' : 'Listening',
+      openTalk: () => this.setState({ talk: 'listening', origin: 'mic', first: false }),
+      cancelTalk: () => { clearTimeout(this.timer); if (st.first) { this.setState({ talk: 'closed' }); } else { this.setState({ talk: 'closed' }); } },
+      finishTalk: () => { this.setState({ talk: 'writing' }); clearTimeout(this.timer); this.timer = setTimeout(() => this.setState({ talk: 'done', screen: st.first ? 'home' : screen, origin: 'mic' }), 1100); },
+      againTalk: () => this.setState({ talk: 'listening' }),
+      closeTalk,
+      heard: ['so', 'I', 'attached', 'the', 'new', 'slides', 'can', 'we', 'do', 'pricing', 'first'].map((t, i) => ({ t, delay: (0.35 + i * 0.18) + 's' })),
+      typed: resultText.split('\n').map((line, li) => ({ words: line.split(' ').map((t, i) => ({ t, delay: ((li * 6 + i) * 0.05) + 's' })) })),
+      resultWords: typedWords.length, rA: st.rv % 2 === 0, rB: st.rv % 2 === 1,
+      stripOn: st.strip, duckOn: st.duck,
+      toggleStrip: () => this.setState({ strip: !st.strip }), toggleDuck: () => this.setState({ duck: !st.duck }),
+      noop: () => {}
+    };
+  }
+}
+</script>
+</body>
+</html>

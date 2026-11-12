@@ -1,0 +1,104 @@
+# Sayd for Android: build log
+
+Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
+
+## 12 Nov 2026: voice wave in the talk screen (android 9451f32)
+- Yves: no voice feedback while talking in the app; wants the desktop's wave. The old blocks used the loudest sample per 100 ms and barely moved.
+- Recorder now measures loudness like the Mac's AudioRecorder.swift (RMS in dB, -50 dB = 0, -10 dB = 1), one reading every 40 ms (25 a second, like the Mac's pushLevel), and keeps the last 48 readings. The talk screen draws 36 rounded bars that scroll left with the newest on the right (the Mac's Waveform), on a Canvas so a frame is one draw call. The bubble strip's blocks still use the old peak level.
+- Testing loop idea: Claude Code running on Yves's Mac can use adb over USB (install, screenshots, screen recordings, taps, logcat), which this cloud session can't reach.
+
+## 12 Nov 2026: first test fixes (android 85c3df7)
+- Yves: setup must show for everyone who signs in, new or returning. Every sign-in now resets setup, and existing installs see it once after this update (new key setupDone2). Every card is shown even when its permission is already on: it says "Already on for this phone" with Next, so returning people still see the whole flow. Coming back from Android's settings only moves on for the card the person was sent from.
+- Home to History flashed white (the tape card vanished for a frame): Home and the History layer were dropped for one frame before the opening started. Both now stay in place from the same frame as the tab change.
+- Recent is stacked by default; Spread out is the person's choice.
+- History opened scrolled down: a leftover open row from a Recent card made it scroll (to the wrong row too). It now always opens at the top; only a Recent card scrolls, to the right row.
+
+## 12 Nov 2026: same colours and fonts as the desktop app (android 0924289)
+- Yves: keep the mobile app's colours and font style the same as desktop. The Android theme now uses the Mac's Palette (Theme.swift) value for value, light and dark: bg F7FAF7, surface white, sunken EDF3EE, line DFE8E1, ink 0F1A14, muted 4F5F56, accent 14804A (buttons and the mic), accentSoft DDF3E5, accentText 126B3E, hero 0F3D25 for the deep green panels (setup, talk screen, tape, History, plan card), 4ADE80 with 08130C text for buttons on hero panels (as on the Mac's weekly recap). Dark: 09100C, 101913, 16231A, 223127, EEF6F0, 9DB1A4, accent 4ADE80, hero 14532D.
+- Fonts stay Geist and Geist Serif (the Mac's own TTFs). Buttons are rounded rectangles in accent (the desktop PrimaryButton), the style pill is the desktop segmented control (sunken tray, the pick raised in white), cards are surface with a hairline border.
+- New Appearance setting (Match my phone, Light, Dark), like the desktop.
+- Canvas artboard D updated to the same colours.
+
+## 12 Nov 2026: design D built in the app (android d6f6dac, version 0.0.4)
+- Yves picked Jetpack Compose for the app's own screens (BOM 2026.04.01, Compose 1.11; 1.12 needs compileSdk 37 and AGP 9.1). The bubble stays plain views. Not built in Claude's workspace (Google Maven is blocked there); Android Studio downloads Compose on the next sync.
+- New ui/ package: Theme (palette, Geist and Geist Serif from res/font, springs and tweens that snap when Remove animations is on), Components (style pill with a sliding highlight, dock, mic, word blocks, buttons), SetupScreens, Talk, Home, History, Settings, State, App. MainActivity is now a ComponentActivity with edge-to-edge bars that switch light and dark per screen.
+- Sign-in comes before setup (not in D): the same Evergreen screen and white card, email then 6-digit code.
+- Setup: the sentence is progress only; cards fly out when the permission is really on (mic prompt, Accessibility settings, battery), checked again on return. Not now moves on without ticking the phrase. "You're set" has the pulsing mic and Skip for now.
+- Talk screen: real recording in the app (no live words, since Whisper returns text at the end, so the blocks move with your voice), style pill, Done, Writing, then the result with Try another style (Dictation.restyle), Copy and close, Again. A failed upload is kept for Try again in History.
+- Copy and close saves to History, drops the card onto Recent and grows a new tape row; after the first one, setup is marked done.
+- History grows out of the tape window with an animated clip; rows open to You said and Sayd wrote with Copy; days grouped; failed card on top.
+- Settings: style pill, switch tiles (Strip opens Android's Accessibility settings; Lower other sounds is a new Store.duck setting the bubble now respects), Dictionary, Each app's style, Hidden in, Setup check, plan card (Go Pro opens getsayd.xyz/pricing), Sign out, Test log in debug builds.
+- Icons: 22 Hugeicons converted to vector drawables (hi_*.xml); the wordmark as sayd_wordmark.xml.
+
+## 12 Nov 2026: D approved
+- Yves approved D, the combined flow, as the design for the Android app's own screens (canvas HR9eVHv4p3TBBrQUhSYzvA, artboard Flow.dc.html). A, B and C stay on the canvas as reference only.
+- Next: build D in the Android app, replacing the plain test screens, in this order: setup cards, the first dictation and talk screen, Home, History, Settings.
+
+## 12 Nov 2026: combined flow D built (Yves's answers)
+- Yves: after setup, open the talk screen once for a first dictation, then land on Home with it already in Recent; the style pill on Home and in the talk screen; the mic as its own circle to the right of the dock.
+- Built as artboard D (Flow.dc.html) on the same canvas: B's cards with A's sentence above as progress only (current phrase white, waiting ones muted, done ones fill mint with a tick, so nothing looks tappable that isn't); B's "You're set" with C's pulsing mic; the flood opens from that mic into the first dictation; Done shows the result with Try another style; Copy and close shrinks the flood into the Home mic, the dictation drops onto the top of Recent ("Your first one is on top") and a new tape row grows; Home is A's tape window, the style pill and B's Recent (spread by default, Stack to fold); A's dock plus the mic circle (mint on the dark History screen); History and Settings are A's.
+- Checked by playing it in Chrome. Fixed: the flood started below the mic, Structure's bullet line broke apart, an empty gap under Recent, and the Evergreen mic disappearing on History.
+
+## 12 Nov 2026: Yves's picks from round 2 (combining into one flow)
+- A The Tape is the base. Problem Yves found: the outlined phrases in A's setup sentence don't look tappable, so first-time users may miss them.
+- Keep from A: the tape window on Home growing into History.
+- Keep from B: setup cards that slide out with the next sliding in, then the "You're set" prompt that opens Sayd; Recent on Home that spreads out and stacks.
+- Keep from C: the last setup step where tapping the mic goes to Home; the mic on Home flooding the screen into a full-screen talk view with live words, then Done to see the result, copy and close. C's setup statements are the weakest part.
+- Next: Claude proposed one combined flow; waiting for Yves's answers before building it.
+
+## 12 Nov 2026: app screens round 2, moving prototypes (waiting on Yves's pick)
+- Yves on round 1: good but generic, some icons unclear. Rules from him for the mobile app: Hugeicons for the whole project, lean on Dribbble and Pinterest for something unique rather than a standard mobile app, review each design for usability, accessibility and genericness and change any element or layout that is standard, and real motion (elements grow into each other with visible transitions) that never slows taps or makes the app lag.
+- Research: Dribbble (voice assistant shots are almost all glowing orbs, so that look is avoided; bento layouts from Nixtio, Musemind's Sanitas, Joyce), Pinterest (stacked wallet cards, card stacks with tabs, giant expressive type, mood apps), plus round 1's Mobbin references.
+- Canvas "Sayd Android app screens" (Design artifact HR9eVHv4p3TBBrQUhSYzvA), three playable phones, each setup, Home, History and Settings, with a review note under each:
+  - A The Tape: setup is one sentence ("Let Sayd hear you, type for you and stay ready") where each phrase is a button that grows a panel, fills and ticks. Home: this week's number, a tape window of word blocks that opens into History with a clip-path grow, sliding style pill with a live sample, Try it here that turns into the listening strip and types the result. History: rows of word blocks that unfold into You said and Sayd wrote. Settings: bento tiles where the switch tiles fill Evergreen. Bottom dock with a sliding pill.
+  - B The Stack: setup is a fanned deck of three permission cards that fly off. The app is four coloured sheets (Home, History, Styles, Settings) docked as named tabs at the bottom; the tapped one rises. Recent fans out, History and Settings open like a wallet, styles snap side to side, each app's style rolls in place.
+  - C Spoken: setup is one big statement per screen with a picture of each step. Home is one sentence with highlighted words you tap (number, app, style that rolls). The mic floods the screen in Evergreen from the button and heard words appear. Settings are sentences whose highlighted words roll to the next choice. Text tabs at the bottom.
+- Motion rules used: only transform, opacity and clip-path move (one height change in History rows), 250 to 600 ms, taps are never blocked during motion, prefers-reduced-motion switches it all off. Hidden setup steps leave the tab order; real buttons, radios and switches; text 5:1 or more (muted text #5B6B62 on white, #A7BDB0 on Evergreen; #1F9D57 only for graphics).
+- Checked by playing every screen in the canvas in Chrome. Fixed after review: B Settings was a plain list (now wallet groups), B setup heading and card fan, B empty space on Home and Styles, C highlighted words lost their underline, C empty setup screens (pictures added), unclear icons swapped (keyboard icon for text input, alert for failed).
+
+## 12 Nov 2026: design round 1 for the app's own screens (Yves: good but generic)
+- Board "sayd-android-app-options.png": three directions, each as Setup (the Accessibility disclosure step), Home, History and Settings. Material 3 pill bottom tabs (Home, History, Settings), Evergreen, Geist and Geist Serif, no gradients or shadows.
+- A Checklist: setup is one page of four steps (sign in, mic, bubble with the disclosure, keep running) that ticks off and can be left and resumed. Home: this week's words with a meter, "Bubble is on" health line, default style chips, recent. History: search, failed recordings pinned on top, by day. Settings: three bordered groups (Writing, Bubble, Account) with Check setup.
+- B Guided: one step per screen with progress segments and a small picture of the strip (Wispr Flow's onboarding). Home leads with a practice box with the strip under it. History: full cards with Copy, filtered by style. Settings: account card plus rounded groups on grey.
+- C Evergreen band: dark brand screen with each permission as a bottom sheet (Apple Notes' dictation prompt). Home: Evergreen band with this week's words as word blocks, three health dots (Bubble, Mic, Background). History: timeline with "You said" next to what Sayd wrote. Settings: flat list with an Evergreen Go Pro card.
+- References: Wispr Flow onboarding and home, Slack and How We Feel permission screens, Apple Notes dictation sheet, Jomo stats header, Venmo, X, Insight Timer and Copilot settings (Mobbin). Dribbble searches for dictation and permission onboarding were mostly illustration marketing shots, so Mobbin carried this round.
+
+## 12 Nov 2026: bubble stays on after Android Studio Run (android 24adc02)
+- Android Studio's Run force-stops the app, and Android then switches its accessibility service off, so the bubble needed turning on again after every build.
+- DevAccess.kt: in debug builds only, when the app holds WRITE_SECURE_SETTINGS (declared in app/src/debug/AndroidManifest.xml, never in release), MainActivity's onResume adds the bubble back to ENABLED_ACCESSIBILITY_SERVICES and logs "dev: bubble turned back on after the build".
+- One-time grant per device: `~/Library/Android/sdk/platform-tools/adb shell pm grant com.yveskwameh.sayd android.permission.WRITE_SECURE_SETTINGS` (add `-s <device>` with more than one connected). The grant survives reinstalls from Run but not an uninstall.
+
+## 11 Nov 2026: Hide tucks the strip into a tab (android 0e339a0)
+- Yves likes the strip, but once hidden there was no way to bring it back. Hide now tucks it into a small Evergreen mic tab at the right end of the keyboard's top row. Tap the tab: the strip comes back. Press and hold the tab: talking starts straight away (the full strip shows while listening and writing, then it tucks again). Tucked is remembered per app.
+
+## 11 Nov 2026: the keyboard strip, direction C (android a3abe4d, version 0.0.3)
+- Design round: board "sayd-android-bubble-options.png" with A The dot, B The edge tab, C The keyboard strip, each idle, listening, writing and done in a chat. References: Aziz Howlader's pill states (Dribbble), Wispr Flow iOS setup bar, docked chat heads, Gboard's suggestion strip, Apple Music and pillowtalk mini-player pills (Mobbin). Claude suggested A; Yves picked C.
+- Placement: Android can't push another app's content, so a strip above the keyboard would cover the message box. The strip sits over the keyboard's own top row (Gboard's suggestion row), found through the accessibility window list (TYPE_INPUT_METHOD bounds).
+- Idle: white strip, Evergreen mic, style chips (Polish, Instant, Structure, Pidgin; a tap sets this app's style), Hide. Listening: Evergreen strip, cancel, ten word blocks lit mint by the voice level, timer, mint done button. Writing: "Writing in Polish" with three dots. Done: "Polish · 14 words" with Undo for 4 seconds, then idle. No shadows or gradients.
+- No on-screen keyboard (hardware keyboard): a draggable Evergreen mic dot does the same.
+- Undo: deletes what was typed at the cursor (when it's still right before the cursor), or restores the field's text when it was known. Not offered after a paste into a field that hides its cursor (WhatsApp), so it can never wipe text.
+- Icons are vector drawables drawn in the Hugeicons stroke style (mic, check, close, chevron down).
+
+## 11 Nov 2026: writing engine in the bubble (android 2a84510, version 0.0.2)
+- TextCleaner.kt (Instant) and Writer.kt (Polish, Structure, Pidgin, and Pidgin laid out like Structure) ported from Windows TextCleaner.cs and Writer.cs, prompts word for word, through /v1/chat (kind rewrite, X-Sayd-Dictation shared with /v1/transcribe so a dictation counts once). The pure-Kotlin parts were compiled and run in Claude's workspace with Gradle's bundled Kotlin compiler.
+- Dictation.kt: transcribe, Instant cleanup, then the app's style; a failed style or taste_used falls back to Instant (Structure gets paragraphs) with a toast saying why.
+- Account.kt: plan, cloud words and Free's taste of Pro from /v1/me and every reply's usage (the server counts both).
+- Store.kt: default style (Polish), each app's own style by package name, Dictionary words (sent as the spelling hint), History (200), one failed recording kept 24 hours on the phone, tucked apps.
+- Other sounds lowered while you talk (transient audio focus "may duck"); a network or server failure keeps the recording for Try again.
+- MainActivity (plain test screens): Plan, Writing style, Each app's style, Dictionary, Didn't go through, History.
+- Not done yet: Google sign-in on Android (needs an Android OAuth client with the app's SHA-1 in Google Cloud), the Dictionary's "heard as" replacements, own style settings, the real design of the app's own screens.
+
+## 11 Nov 2026: Yves's S10e (Samsung, Android 12, API 31)
+- Installed from Android Studio over USB (device shows as samsung SM-G970U). Works in WhatsApp and Chrome; text goes in through step 2 (merged into field), as expected on Android 12.
+- Bug: the first dictation in an empty WhatsApp box came out as "Message ..." WhatsApp reports its placeholder as the field's text with no hint flag and no cursor position. Fix (5e9a466): merging only runs when the cursor position is known; otherwise Sayd pastes at the real cursor and puts the clipboard back. Yves confirmed it works.
+- Claude can't drive the phone or Android Studio (accessibility errors on clicks and menus; Android Studio is click-only). Testing is Yves talking and sending log screenshots.
+
+## 11 Nov 2026: emulator tests (Pixel 9, Android 37 image)
+- Android Studio needed "Use JVM 21" (Gradle 8.14.3 can't run on the default JVM 25).
+- The mic service started on every tap; every dictation went in through step 1, "typed at cursor". Yves: "transcribed really well".
+- Silent recordings at first because the emulator's "Virtual microphone uses host audio input" switch was off (it resets every time the emulator starts). Fix (79ce82c): a silent recording is never sent.
+
+## 11 Nov 2026: bubble test app (android aa8773a)
+- Branch `android` (from main, only android/ added, made with a temporary index so the folder stays on landing-page). Author yveskwameh, no Claude attribution. Not pushed.
+- android/: Kotlin, plain Android views, no libraries. applicationId and namespace com.yveskwameh.sayd, minSdk 29 (Android 10), target and compile 36, AGP 8.13.0, Kotlin 2.2.20, Gradle 8.14.3 (wrapper properties only; Android Studio downloads Gradle and builds).
+- BubbleService (accessibility service, flagInputMethodEditor), MicService (foreground service, type microphone), Recorder (16 kHz WAV), Api (https://api.getsayd.xyz, email code sign-in), Inserter (1 commitText at the cursor on Android 13+, 2 merge when the cursor is known, 3 paste with the clipboard put back, 4 clipboard with a toast; password fields straight to the clipboard).
