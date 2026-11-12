@@ -72,7 +72,7 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
 
         Spacer(Modifier.height(20.dp))
         Label("Sayd writes in", Modifier.padding(start = 4.dp, bottom = 8.dp))
-        StylePill(state.mode) { state.setMode(it) }
+        StylePill(state.mode) { state.pickMode(it) }
 
         Spacer(Modifier.height(22.dp))
         RecentStack(state, onOpenEntry)

@@ -137,7 +137,7 @@ fun SaydApp(state: SaydState, host: Host) {
     fun restyle(m: String) {
         val res = state.talk as? Talk.Result ?: return
         val token = Store.token(ctx) ?: return
-        state.setMode(m)
+        state.pickMode(m)
         state.talk = Talk.Writing(m)
         scope.launch {
             val r: Any = withContext(Dispatchers.IO) { try { Dictation.restyle(ctx, token, res.raw, m) } catch (e: Exception) { e } }

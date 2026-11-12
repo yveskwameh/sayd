@@ -117,7 +117,7 @@ class SaydState(private val app: Context) {
         setupStep = s
     }
 
-    fun setMode(m: String) {
+    fun pickMode(m: String) {
         mode = m
         Store.setMode(app, m)
     }

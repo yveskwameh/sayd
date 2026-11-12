@@ -165,7 +165,7 @@ private fun Listening(state: SaydState, level: () -> Float, onCancel: () -> Unit
         Txt("0:%02d".format(seconds), Modifier.padding(top = 10.dp), textStyle(13.sp, C.onHeroMuted))
         Spacer(Modifier.height(24.dp))
         Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
-        StylePill(state.mode, dark = true) { state.setMode(it) }
+        StylePill(state.mode, dark = true) { state.pickMode(it) }
         Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x1FFFFFFF), C.onHero, onCancel)
             Spacer(Modifier.weight(1f))

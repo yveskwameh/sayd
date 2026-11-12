@@ -67,7 +67,7 @@ fun SettingsScreen(
         Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(16.dp)) {
             Txt("Default style", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
             Txt("Used in every app unless you pick one for that app", Modifier.padding(top = 2.dp, bottom = 12.dp), textStyle(13.sp, C.muted))
-            StylePill(state.mode) { state.setMode(it) }
+            StylePill(state.mode) { state.pickMode(it) }
         }
         Spacer(Modifier.height(10.dp))
         TileRow {
