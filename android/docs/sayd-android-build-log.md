@@ -2,6 +2,26 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 12 Nov 2026 (morning): crash found and fixed, smooth History, real logo, stress test, desktop features
+- Crash (Yves: "the app keeps crashing"). Cause, from the phone's crash log: Api.refreshAccount caught only server errors. A network failure (on MTN mobile data the TLS handshake was cut: SSLHandshakeException "connection closed", or a 10 s timeout) escaped from the bare background thread in MainActivity.onResume, and from the strip's start in BubbleService, and Android killed the whole process, strip included. Every crash with a stack trace (7 between 03:12 and 03:16, plus 09:24) was this one. The server answered the Mac in 0.7 s, so it was the network plus the missing catch. Fix: network failures keep the last known plan and log "account: couldn't refresh". Checked with data and Wi-Fi off: app and strip stay up, 0 crashes.
+- Logo: the top left is now the real two-tone logo from Branding/sayd-logo-*.svg ("say" in ink, the d and its dot in green), drawn as two layers so it follows light, dark and the deep green setup screens. The one-colour sayd_wordmark.xml is gone.
+- History opening (Yves: choppy, cut off at the start, from any tab). Measured with gfxinfo and atrace, not by eye (screen recordings drop frames on their own):
+  - The first frame after the tap took 133 to 162 ms: 94 ms of it was building History's rows, every time, since History was thrown away on close. History is now built once, 0.7 s after the app opens, and kept off screen (no touches, hidden from TalkBack) while closed.
+  - The animation clock now starts after that frame, so the opening never skips its start.
+  - Every frame of a tab change spent 20 to 35 ms on accessibility checks, because the dock and style highlights moved with a layout offset. Sayd's own strip is an accessibility service, so every Sayd user pays for that. They now move with a draw-only translation.
+  - From Settings, History opened under Settings (hidden) and grew out of the Home card that wasn't on screen. It now opens above Settings, growing out of the History button in the dock.
+  - Result: worst frame in the opening 26 ms (was 150), median 13 to 14 ms.
+- Stress test (script, nothing destructive): 60 fast tab switches, 20 History opens and closes 120 ms apart, every Settings page three times, 24 style taps, 10 Spread out, 8 talk open and cancel, rotation, light and dark switches, 5 kill and reopen. 0 crashes, 0 ANRs, memory 95 to 96 MB.
+  - Found: rotating the phone (or a theme change) while talking rebuilt the activity and left the recording running in the background with nothing on screen. MainActivity now handles rotation and theme itself (configChanges), and the microphone stops if the screen is ever torn down while listening.
+  - Found: on its side the talk screen pushed Cancel and Done off screen. The words at the top now scroll and the wave is shorter, so the controls always fit.
+- Built (desktop features the phone was missing):
+  - The Mac's spelling hint for Whisper, word for word: "Names and terms: Sayd, (Dictionary words)." Android sent none, so it wrote "Saeed" and the Dictionary never helped spelling.
+  - Speaking time saved with each dictation, so This week shows real words a minute once there are new dictations (dictations count until then).
+  - Daily word goal in General (steps of 250, from 250 to 10,000, default 1,500 like the Mac).
+  - History search (what you said, what Sayd wrote, or the app) and Delete on a dictation (two taps).
+  - Try again on a kept recording that turns out to have no words now removes it and says so, instead of "It still didn't go through" forever.
+- Home layout review for Yves (not changed, his call): History shows four times (card, Recent, tile, dock) and This week twice. Suggested folding This week into the top number, level into the streak card, dropping the History tile, and having the card show counts instead of repeating the latest text.
+
 ## 12 Nov 2026: first Claude Code session on the Mac, testing on the S10e over adb
 - Built for the first time since the voice wave. Gradle wrapper added (64f28a7). Android Studio's own Java is now 25, which Gradle 8.14.3 can't run on, so builds use the JetBrains JDK 21 in ~/Library/Java/JavaVirtualMachines/jbr-21.0.11. The code from 67fb6a8 on compiled with no errors or warnings.
 - Work happens in a git worktree of the android branch at .claude/worktrees/android (ignored through .git/info/exclude), so the main folder stays on landing-page. Commits are normal commits on android, authored by yveskwameh.

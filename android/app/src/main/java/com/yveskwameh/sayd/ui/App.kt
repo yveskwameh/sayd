@@ -98,6 +98,18 @@ fun SaydApp(state: SaydState, host: Host) {
         SaydLog.add("talk: listening" + if (first) " (first one)" else "")
     }
 
+    // If this screen is ever torn down while listening, the microphone stops with it. Before 12 Nov 2026 a rotation
+    // left a recording running in the background with nothing on screen.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            recorder?.let { r ->
+                recorder = null
+                try { r.stop() } catch (_: Exception) {}
+                SaydLog.add("talk: screen closed while listening, microphone stopped")
+            }
+        }
+    }
+
     fun stopRecorder(): Recorder? {
         val r = recorder ?: return null
         recorder = null

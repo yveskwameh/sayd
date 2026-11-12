@@ -135,20 +135,29 @@ private fun Listening(state: SaydState, wave: (Int) -> FloatArray, onCancel: () 
     var seconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); seconds++ } }
 
+    // The words at the top scroll if the screen is short (a phone on its side), so the wave, the styles and
+    // Cancel and Done always stay on screen.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val short = maxHeight < 520.dp
     Column(Modifier.fillMaxSize()) {
-        Label(if (state.firstTalk) "Listening · your first one" else "Listening", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, C.heroAccent)
-        Txt("Talk like you would to a friend. Tap the tick when you're done.", Modifier.padding(top = 16.dp), textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp))
-        Spacer(Modifier.weight(1f))
-        VoiceWave(wave, C.heroAccent, Modifier.fillMaxWidth().height(96.dp))
-        Txt("0:%02d".format(seconds), Modifier.padding(top = 10.dp), textStyle(13.sp, C.onHeroMuted))
-        Spacer(Modifier.height(24.dp))
-        Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Label(if (state.firstTalk) "Listening · your first one" else "Listening", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, C.heroAccent)
+            Txt(
+                "Talk like you would to a friend. Tap the tick when you're done.", Modifier.padding(top = if (short) 8.dp else 16.dp),
+                textStyle(if (short) 22.sp else 30.sp, C.onHero, serif = true, lineHeight = if (short) 28.sp else 38.sp),
+            )
+        }
+        VoiceWave(wave, C.heroAccent, Modifier.fillMaxWidth().height(if (short) 48.dp else 96.dp))
+        Txt("0:%02d".format(seconds), Modifier.padding(top = if (short) 4.dp else 10.dp), textStyle(13.sp, C.onHeroMuted))
+        Spacer(Modifier.height(if (short) 8.dp else 24.dp))
+        if (!short) Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(state.mode, dark = true) { state.pickMode(it) }
-        Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = if (short) 10.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x1FFFFFFF), C.onHero, onCancel)
             Spacer(Modifier.weight(1f))
             RoundButton(R.drawable.hi_tick, "Done", C.heroAccent, C.onHeroAccent, onDone)
         }
+    }
     }
 }
 
