@@ -180,6 +180,13 @@ fun SaydApp(state: SaydState, host: Host) {
                 Store.add(ctx, Store.Entry(System.currentTimeMillis(), f.app, r.mode, r.raw, r.text, "copied after trying again", r.engine))
                 Store.clearFailed(ctx)
                 state.toast = "Copied. Paste it where you need it"
+            } else if (r is Dictation.NothingHeard) {
+                // It went through but had no words in it (Whisper sent back a full stop). Trying again can't help.
+                Store.clearFailed(ctx)
+                SaydLog.add("retry: no words in the kept recording, removed it")
+                state.toast = "Sayd didn't catch any words in that one, so it's gone"
+            } else if (r is ApiError) {
+                state.toast = r.message ?: "Sayd's server didn't take it. Try again later"
             } else state.toast = "It still didn't go through. Try again in a moment"
             state.refresh()
         }

@@ -20,7 +20,7 @@ object Dictation {
         if (Account.limitReached) throw ApiError(402, "weekly_limit", "This week's cloud words are used up. They come back on Monday.")
 
         val started = System.currentTimeMillis()
-        val raw = Api.transcribe(token, wav, id).trim()
+        val raw = Api.transcribe(token, wav, id, Store.dictionary(c)).trim()
         SaydLog.add("server: words back in ${System.currentTimeMillis() - started} ms (${raw.length} chars)")
         var text = TextCleaner.clean(raw)
         if (text.isBlank()) throw NothingHeard()

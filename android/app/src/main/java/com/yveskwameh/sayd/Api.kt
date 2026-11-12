@@ -50,9 +50,12 @@ object Api {
     }
 
     /** Whisper through the Worker. `wav` is 16 kHz mono 16-bit. */
-    fun transcribe(token: String, wav: ByteArray, dictationId: String): String {
+    fun transcribe(token: String, wav: ByteArray, dictationId: String, vocabulary: List<String> = emptyList()): String {
         val boundary = "sayd" + UUID.randomUUID().toString().replace("-", "")
         val body = ByteArrayOutputStream()
+        // The spelling hint, word for word as the Mac's WhisperCloud.viaSayd sends it. Without it Whisper wrote "Saeed".
+        val words = (listOf("Sayd") + vocabulary).take(40).joinToString(", ")
+        body.write("--$boundary\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nNames and terms: $words.\r\n".toByteArray())
         body.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".toByteArray())
         body.write(wav)
         body.write("\r\n--$boundary--\r\n".toByteArray())
