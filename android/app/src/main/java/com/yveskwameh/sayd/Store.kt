@@ -63,6 +63,20 @@ object Store {
     fun tuckedApps(c: Context): Set<String> = prefs(c).getStringSet("tucked", emptySet()) ?: emptySet()
 
     /** Lower music and videos while you talk (on by default, like the Mac). */
+    /**
+     * How the mic shows over other apps (options to test with real people, 12 Nov 2026):
+     * "strip" the full strip over the keyboard's top row, "corner" a small mic just above the keyboard,
+     * "field" a mic at the right end of the text box, "bubble" a mic you drag anywhere and that sticks to an edge.
+     */
+    fun micStyle(c: Context): String = prefs(c).getString("micStyle", "strip") ?: "strip"
+    fun setMicStyle(c: Context, style: String) = prefs(c).edit().putString("micStyle", style).apply()
+    /** Where the corner mic sits along the keyboard's top edge, 0 left to 1 right. */
+    fun cornerSpot(c: Context): Float = prefs(c).getFloat("cornerSpot", 1f)
+    fun setCornerSpot(c: Context, f: Float) = prefs(c).edit().putFloat("cornerSpot", f).apply()
+    /** Where the bubble was left: which edge, and how far down the screen (0 top to 1 bottom). */
+    fun bubbleSpot(c: Context): Pair<Boolean, Float> = prefs(c).getBoolean("bubbleRight", true) to prefs(c).getFloat("bubbleY", 0.55f)
+    fun setBubbleSpot(c: Context, right: Boolean, y: Float) = prefs(c).edit().putBoolean("bubbleRight", right).putFloat("bubbleY", y).apply()
+
     fun duck(c: Context): Boolean = prefs(c).getBoolean("duck", true)
     fun setDuck(c: Context, on: Boolean) = prefs(c).edit().putBoolean("duck", on).apply()
 

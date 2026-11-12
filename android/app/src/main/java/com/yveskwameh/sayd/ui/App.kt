@@ -369,6 +369,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         appStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
         unhide = { Store.setTucked(ctx, it, false); state.refresh() },
         goal = { Store.setGoal(ctx, it); state.refresh() },
+        micStyle = { Store.setMicStyle(ctx, it); state.micStyle = it; SaydLog.add("strip: mic style set to $it") },
     )
 
     // Decided in the same frame as the tab change, so Home and the history window never vanish for a frame.

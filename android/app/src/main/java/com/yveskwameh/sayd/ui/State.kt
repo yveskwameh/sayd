@@ -71,6 +71,8 @@ class SaydState(private val app: Context) {
     var failed by mutableStateOf<Store.Failed?>(null)
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
+    /** How the mic shows over other apps: strip, corner, field or bubble (Store.micStyle). */
+    var micStyle by mutableStateOf("strip")
     /** "system", "light" or "dark", like the desktop's Appearance setting. */
     var appearance by mutableStateOf("system")
     var tucked by mutableStateOf<Set<String>>(emptySet())
@@ -109,6 +111,7 @@ class SaydState(private val app: Context) {
         failed = Store.failed(app)?.first
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)
+        micStyle = Store.micStyle(app)
         appearance = Store.appearance(app)
         tucked = Store.tuckedApps(app)
         appStyles = Store.appStyles(app)

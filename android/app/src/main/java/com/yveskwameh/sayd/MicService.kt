@@ -27,7 +27,7 @@ class MicService : Service() {
         val note = Notification.Builder(this, CHANNEL)
             .setContentTitle("Sayd is listening")
             .setContentText("Tap the bubble again when you're done.")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.hi_mic)
             .setOngoing(true)
             .build()
         try {

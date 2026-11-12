@@ -65,6 +65,7 @@ class SettingsActions(
     val appStyle: (String, String?) -> Unit,
     val unhide: (String) -> Unit,
     val goal: (Int) -> Unit,
+    val micStyle: (String) -> Unit,
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -269,6 +270,27 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
             if (sub.isNotEmpty()) Txt(sub, Modifier.padding(start = 4.dp, top = 4.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
             when (detail) {
                 Detail.General -> {
+                    Group("How the mic shows") {
+                        Column(Modifier.padding(12.dp)) {
+                            val styles = listOf("strip", "corner", "field", "bubble")
+                            Segmented(listOf("Strip", "Corner", "Beside", "Bubble"), styles.indexOf(state.micStyle).coerceAtLeast(0), labelPrefix = "Mic style ") {
+                                actions.micStyle(styles[it])
+                            }
+                            Txt(
+                                when (state.micStyle) {
+                                    "corner" -> "A small mic just above the keyboard. Slide it along the keyboard's edge. Your keyboard keeps its own top row."
+                                    "field" -> "A small mic at the end of the box you're typing in. It moves above the keyboard when the box is small."
+                                    "bubble" -> "A mic you can drag anywhere. It sticks to the nearest edge of the screen."
+                                    else -> "The full strip over your keyboard's top row, with the mic and the four styles."
+                                },
+                                Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
+                            )
+                            if (state.micStyle != "strip") Txt(
+                                "Tap the mic to talk. Press and hold it to pick a style.",
+                                Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
+                            )
+                        }
+                    }
                     Group("On your keyboard") {
                         SettingRow(R.drawable.hi_keyboard, "Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
                         SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else if (state.tucked.size == 1) "1 app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
@@ -308,6 +330,11 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         SettingRow(R.drawable.hi_undo, "Undo", "Shows for 4 seconds after Sayd types")
                         SettingRow(R.drawable.hi_view_off, "Hide", "Tucks the strip into a small tab in that app. Tap the tab to bring it back.")
                         SettingRow(R.drawable.hi_mic, "Hold the small tab", "Starts talking straight away", divider = false)
+                    }
+                    Group("With the Corner, Beside or Bubble mic") {
+                        SettingRow(R.drawable.hi_mic, "Tap the small mic", "Talk, then tap the tick. The strip shows while you talk.")
+                        SettingRow(R.drawable.hi_styles, "Press and hold it", "Shows the four styles. The arrow folds them away.")
+                        SettingRow(R.drawable.hi_arrow, "Drag it", "The corner mic slides along the keyboard. The bubble goes anywhere and sticks to an edge.", divider = false)
                     }
                     Group("Without a keyboard on screen") {
                         SettingRow(R.drawable.hi_keyboard, "The mic dot", "Shows when no keyboard is open. Tap it to talk, or drag it out of the way.", divider = false)

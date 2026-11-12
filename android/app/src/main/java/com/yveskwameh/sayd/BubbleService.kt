@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -55,6 +56,16 @@ class BubbleService : AccessibilityService() {
     private var startedAt = 0L
     private var inserter: Inserter? = null
     private var doneText = ""
+
+    /** A compact mic (corner, field, bubble) can open the full strip for a moment, to change the style. */
+    private var peek = false
+    /** The focused text box on screen, for the mic that sits beside it. */
+    private var fieldBounds: Rect? = null
+    /** The mic style the current view was built for, so a change in Settings rebuilds it. */
+    private var renderedStyle = ""
+    private val micStyle get() = Store.micStyle(this)
+    /** The small mic instead of the strip: only while idle, over a keyboard, in a compact style, and not peeking. */
+    private val compact get() = state == State.IDLE && onKeyboard && micStyle != "strip" && !peek
 
     // Pieces of the strip that change while you talk.
     private var blocks: List<View> = emptyList()
@@ -115,8 +126,9 @@ class BubbleService : AccessibilityService() {
         }
         // The focused field belongs to the app being typed in, so it names the app for History and per-app styles.
         field?.packageName?.toString()?.let { lastPackage = it }
+        fieldBounds = try { Rect().also { field?.getBoundsInScreen(it) } } catch (_: Exception) { null }
         val kb = keyboardBounds() != null
-        if (view == null || kb != onKeyboard) {
+        if (view == null || kb != onKeyboard || renderedStyle != micStyle) {
             remove()
             onKeyboard = kb
             render()
@@ -155,6 +167,8 @@ class BubbleService : AccessibilityService() {
             p.height = dp(46)
             p.x = kb.right - dp(48)
             p.y = kb.top
+        } else if (onKeyboard && kb != null && compact) {
+            placeCompact(p, kb)
         } else if (onKeyboard && kb != null) {
             // Over the keyboard's own top row, so it never covers the app's message box.
             p.width = kb.width()
@@ -166,6 +180,34 @@ class BubbleService : AccessibilityService() {
             p.height = dp(52)
             p.x = dotX ?: (metrics.widthPixels - dp(64))
             p.y = dotY ?: (metrics.heightPixels * 0.42f).toInt()
+        }
+    }
+
+    /** Where the small mic goes in each compact style. It never sits on the keys. */
+    private fun placeCompact(p: WindowManager.LayoutParams, kb: Rect) {
+        val size = dp(if (micStyle == "field") 44 else 52)
+        p.width = size
+        p.height = size
+        val gap = dp(8)
+        val screenW = resources.displayMetrics.widthPixels
+        val fb = fieldBounds
+        when {
+            // Beside the text box: at its right end, inside it, when the box is wide enough and above the keyboard.
+            micStyle == "field" && fb != null && fb.width() > dp(140) && fb.bottom <= kb.top + dp(4) && fb.top >= 0 -> {
+                p.x = fb.right - size - dp(4)
+                p.y = (fb.centerY() - size / 2).coerceAtMost(kb.top - size)
+            }
+            micStyle == "bubble" -> {
+                val (right, y) = Store.bubbleSpot(this)
+                p.x = if (right) screenW - size - gap else gap
+                p.y = (y * resources.displayMetrics.heightPixels).toInt().coerceIn(dp(48), kb.top - size - gap)
+            }
+            // The corner (and the field style when the box is too small or hidden): just above the keyboard.
+            else -> {
+                val f = Store.cornerSpot(this)
+                p.x = (kb.left + gap + f * (kb.width() - size - gap * 2)).toInt()
+                p.y = kb.top - size - gap
+            }
         }
     }
 
@@ -197,6 +239,7 @@ class BubbleService : AccessibilityService() {
         root.removeAllViews()
         blocks = emptyList()
         timer = null
+        renderedStyle = micStyle
         if (!onKeyboard) {
             root.addView(dot(), FrameLayout.LayoutParams(dp(52), dp(52)))
             return
@@ -205,12 +248,16 @@ class BubbleService : AccessibilityService() {
             root.addView(tab(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             return
         }
+        if (compact) {
+            root.addView(compactMic(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            return
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
             val dark = state == State.RECORDING || state == State.WORKING
-            setBackgroundColor(if (dark) EVERGREEN else Color.WHITE)
+            setBackgroundColor(if (dark) EVERGREEN else SURFACE)
         }
         when (state) {
             State.IDLE -> idleRow(row)
@@ -227,7 +274,7 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun idleRow(row: LinearLayout) {
-        row.addView(circle(R.drawable.ic_mic, EVERGREEN, Color.WHITE, 34) { begin() })
+        row.addView(circle(R.drawable.hi_mic, EVERGREEN, Color.WHITE, 34) { begin() })
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val current = Store.styleFor(this, lastPackage)
         for (m in Writer.modes) {
@@ -244,11 +291,13 @@ class BubbleService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
         // Hide: tucks Sayd into a small mic tab at the right end, giving the keyboard's own top row back.
         // It stays tucked in this app until the tab is tapped.
-        row.addView(circle(R.drawable.ic_chevron_down, SUNKEN, INK_SOFT, 30) { setTucked(true) })
+        row.addView(circle(R.drawable.hi_down, SUNKEN, INK_SOFT, 30) {
+            if (micStyle == "strip") setTucked(true) else { peek = false; render(); place() }
+        }.apply { contentDescription = "Hide the styles" })
     }
 
     private fun recordingRow(row: LinearLayout) {
-        row.addView(circle(R.drawable.ic_close, Color.argb(30, 255, 255, 255), Color.WHITE, 34) { cancel() })
+        row.addView(circle(R.drawable.hi_close, Color.argb(30, 255, 255, 255), Color.WHITE, 34) { cancel() })
         val words = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val widths = listOf(14, 22, 9, 30, 16, 11, 26, 18, 8, 20)
         blocks = widths.map { w ->
@@ -258,7 +307,7 @@ class BubbleService : AccessibilityService() {
         }
         row.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         timer = label("0:00", Color.argb(200, 255, 255, 255), 12f).also { row.addView(it) }
-        row.addView(circle(R.drawable.ic_check, MINT, EVERGREEN, 34) { finish() },
+        row.addView(circle(R.drawable.hi_check, MINT, EVERGREEN, 34) { finish() },
             LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(10) })
     }
 
@@ -275,7 +324,7 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun doneRow(row: LinearLayout) {
-        row.addView(circle(R.drawable.ic_check, GREEN, Color.WHITE, 28) {})
+        row.addView(circle(R.drawable.hi_check, GREEN, Color.WHITE, 28) {})
         row.addView(label(doneText, INK, 14f, bold = true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
         if (inserter?.undo != null) {
@@ -287,7 +336,7 @@ class BubbleService : AccessibilityService() {
     }
 
     /** Whether the strip is tucked away in the app being typed in (remembered per app). */
-    private val tucked get() = state == State.IDLE && Store.tucked(this, lastPackage)
+    private val tucked get() = state == State.IDLE && micStyle == "strip" && Store.tucked(this, lastPackage)
 
     private fun setTucked(on: Boolean) {
         Store.setTucked(this, lastPackage, on)
@@ -300,7 +349,7 @@ class BubbleService : AccessibilityService() {
     private fun tab(): View = FrameLayout(this).apply {
         setBackgroundColor(Color.TRANSPARENT)
         val pill = ImageView(this@BubbleService).apply {
-            setImageResource(R.drawable.ic_mic)
+            setImageResource(R.drawable.hi_mic)
             setColorFilter(Color.WHITE)
             val pad = dp(8)
             setPadding(pad, pad, pad, pad)
@@ -312,11 +361,65 @@ class BubbleService : AccessibilityService() {
         addView(pill, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
     }
 
+    /**
+     * The small mic for the corner, field and bubble styles. Tap talks. Press and hold opens the full strip with
+     * the styles. The corner mic slides along the keyboard's top edge, the bubble goes anywhere and sticks to an edge.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun compactMic(): View {
+        val v = ImageView(this).apply {
+            setImageResource(R.drawable.hi_mic)
+            setColorFilter(Color.WHITE)
+            val pad = dp(if (micStyle == "field") 11 else 14)
+            setPadding(pad, pad, pad, pad)
+            background = rounded(EVERGREEN, 999)
+            contentDescription = "Talk to Sayd. Press and hold for styles"
+            // TalkBack: double tap talks, and the long-press action opens the styles.
+            setOnClickListener { begin() }
+            setOnLongClickListener { peek = true; render(); place(); true }
+        }
+        if (micStyle == "field") return v
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false; var held = false
+        val hold = Runnable { if (!moved) { held = true; peek = true; render(); place() } }
+        v.setOnTouchListener { _, e ->
+            val p = params ?: return@setOnTouchListener true
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; moved = false; held = false; main.postDelayed(hold, 450) }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    if (abs(dx) > dp(8) || abs(dy) > dp(8)) { moved = true; main.removeCallbacks(hold) }
+                    if (moved) {
+                        p.x = startX + dx.toInt()
+                        if (micStyle == "bubble") p.y = startY + dy.toInt()
+                        try { view?.let { wm.updateViewLayout(it, p) } } catch (_: Exception) {}
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(hold)
+                    val kb = keyboardBounds()
+                    if (moved && kb != null) {
+                        if (micStyle == "bubble") {
+                            val screenW = resources.displayMetrics.widthPixels
+                            Store.setBubbleSpot(this, p.x + p.width / 2 > screenW / 2, p.y / resources.displayMetrics.heightPixels.toFloat())
+                        } else {
+                            val gap = dp(8)
+                            Store.setCornerSpot(this, ((p.x - kb.left - gap).toFloat() / (kb.width() - p.width - gap * 2)).coerceIn(0f, 1f))
+                        }
+                        SaydLog.add("strip: $micStyle mic moved")
+                        place()
+                    } else if (!moved && !held && e.action == MotionEvent.ACTION_UP) begin()
+                }
+            }
+            true
+        }
+        return v
+    }
+
     /** The edge dot, for when no on-screen keyboard is showing. */
     @SuppressLint("ClickableViewAccessibility")
     private fun dot(): View {
         val color = when (state) { State.RECORDING -> GREEN; State.WORKING -> GREY; else -> EVERGREEN }
-        val icon = when (state) { State.RECORDING -> R.drawable.ic_check; else -> R.drawable.ic_mic }
+        val icon = when (state) { State.RECORDING -> R.drawable.hi_check; else -> R.drawable.hi_mic }
         val v = ImageView(this).apply {
             setImageResource(icon)
             setColorFilter(Color.WHITE)
@@ -352,6 +455,7 @@ class BubbleService : AccessibilityService() {
 
     private fun moveTo(s: State) {
         state = s
+        if (s == State.IDLE) peek = false
         render()
         place()
     }
@@ -545,17 +649,21 @@ class BubbleService : AccessibilityService() {
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
+    // The desktop's Palette (Sayd/Theme.swift), light and dark, so the strip matches the app and a dark keyboard.
+    private val night get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val EVERGREEN get() = if (night) Color.parseColor("#14532D") else Color.parseColor("#0F3D25")
+    private val GREEN get() = if (night) Color.parseColor("#4ADE80") else Color.parseColor("#14804A")
+    private val MINT get() = Color.parseColor("#4ADE80")
+    private val SURFACE get() = if (night) Color.parseColor("#101913") else Color.WHITE
+    private val ACCENT_SOFT get() = if (night) Color.parseColor("#13301F") else Color.parseColor("#DDF3E5")
+    private val ACCENT_TEXT get() = if (night) Color.parseColor("#6EE7A0") else Color.parseColor("#126B3E")
+    private val INK get() = if (night) Color.parseColor("#EEF6F0") else Color.parseColor("#0F1A14")
+    private val INK_SOFT get() = if (night) Color.parseColor("#9DB1A4") else Color.parseColor("#4F5F56")
+    private val SUNKEN get() = if (night) Color.parseColor("#16231A") else Color.parseColor("#EDF3EE")
+    private val LINE get() = if (night) Color.parseColor("#223127") else Color.parseColor("#DFE8E1")
+    private val GREY get() = Color.parseColor("#7F9A8B")
+
     companion object {
-        private val EVERGREEN = Color.parseColor("#13301F")
-        private val GREEN = Color.parseColor("#1F9D57")
-        private val MINT = Color.parseColor("#6EE7A0")
-        private val ACCENT_SOFT = Color.parseColor("#DDF3E5")
-        private val ACCENT_TEXT = Color.parseColor("#126B3E")
-        private val INK = Color.parseColor("#0E1A14")
-        private val INK_SOFT = Color.parseColor("#3E4C45")
-        private val SUNKEN = Color.parseColor("#F0F3F1")
-        private val LINE = Color.parseColor("#DCE3DF")
-        private val GREY = Color.parseColor("#8A9590")
         private var dotX: Int? = null
         private var dotY: Int? = null
     }
