@@ -2,6 +2,18 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 12 Nov 2026 (midday): real app icon, four mic options to test, strip in the desktop palette
+- Logo: the app's launcher icon was still the first test build's placeholder (a flat dark green circle, "The real icon comes later"). It's now an adaptive icon built from Branding/sayd-app-icon-light-1024.svg: white tile, "say" in ink and the d with its dot in green, sized to fit Android's round and squircle masks, plus a one-colour layer for Android 13 themed icons. Checked in the S10e's app drawer. The listening notification now uses Sayd's mic instead of Android's.
+- The mic over other apps (Yves: it should sit beside things, not cover the screen, and give options to test). Mobbin: dictation and AI apps put the mic either as a small button floating just above the keyboard (5 Minute Journal) or at the right end of the text box (ChatGPT). Neither covers the keyboard's own top row, which our strip does. Built four styles, picked in Settings › General › How the mic shows (Store.micStyle):
+  - Strip: as before, over the keyboard's top row with the styles. Hide still tucks it into a tab.
+  - Corner: a 52dp mic just above the keyboard, right side by default. Slide it along the keyboard's edge (remembered). The keyboard keeps its own toolbar.
+  - Beside: a 44dp mic at the right end of the focused text box, falling back to the corner when the box is small or hidden.
+  - Bubble: a mic you drag anywhere. It sticks to the nearest side edge, kept above the keyboard, and stays where it was left.
+  - In all of them, tap talks and the full strip shows while listening, writing and done (big Cancel and Done). Press and hold the small mic for the four styles, the arrow folds them away. TalkBack: double tap talks, the long-press action opens the styles.
+  - Checked in Chrome on the S10e: each style shows, holding opens the styles, the bubble sticks to the left edge after a drag, tapping it records in the strip and Cancel hands the keyboard row back. The phone is set back to Strip.
+- The strip now uses the desktop Palette in light and dark (it was its own older greens and always white), and the desktop's Hugeicons (mic, check, close, down). The old ic_* icons are gone.
+- Shortcuts page explains the compact mics.
+
 ## 12 Nov 2026 (late morning): Home tightened, landscape layouts, Test log question
 - Yves approved the Home review. Home is now: the logo and plan, This week (the total, then time saved, dictations or words a minute, and apps, with Progress), the history card, the style pill, Recent, the streak card (days, today's goal, and now level and XP, which opens Progress), and Dictionary as one row. The This week card, the Progress card and the History tile are gone. The history card shows today's count and apps ("12 dictations today", "In WhatsApp, Sayd and 2 more. Last at 10:31") instead of repeating the latest text, which Recent already shows. Home went from about 2.5 screens to 1.5.
 - Landscape (Yves: layouts broke, it doesn't need to match portrait, put the important buttons where people tap):
