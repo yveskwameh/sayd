@@ -326,7 +326,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 onDetail = { state.openDetail(it) },
                 modifier = Modifier.graphicsLayer {
                     val p = homeIn.value
-                    translationY = (1f - p) * with(density) { -56.dp.toPx() }
+                    translationY = (1f - p) * with(density) { -32.dp.toPx() }
                     alpha = 0.4f + 0.6f * p
                 },
             )
@@ -372,7 +372,6 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         if (state.detail != Detail.None) last = DetailKey(state.detail, depth, backTo)
         val inSpec = smooth<androidx.compose.ui.unit.IntOffset>(420)
         val outSpec = smooth<androidx.compose.ui.unit.IntOffset>(320)
-        val fadeSpec = smooth<Float>(250)
         AnimatedVisibility(
             state.detail != Detail.None,
             enter = slideInHorizontally(inSpec) { it } + fadeIn(smooth(200)),
@@ -383,9 +382,10 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 last,
                 transitionSpec = {
                     if (targetState.depth >= initialState.depth) {
-                        slideInHorizontally(inSpec) { it } togetherWith slideOutHorizontally(outSpec) { -it / 4 } + fadeOut(fadeSpec)
+                        slideInHorizontally(inSpec) { it } togetherWith slideOutHorizontally(outSpec) { -it / 4 }
                     } else {
-                        slideInHorizontally(inSpec) { -it / 4 } + fadeIn(fadeSpec) togetherWith slideOutHorizontally(outSpec) { it }
+                        // The page leaving stays on top as it slides away, so the one under it is never see-through.
+                        (slideInHorizontally(inSpec) { -it / 4 } togetherWith slideOutHorizontally(outSpec) { it }).apply { targetContentZIndex = -1f }
                     }
                 },
                 contentKey = { it.detail to it.depth },

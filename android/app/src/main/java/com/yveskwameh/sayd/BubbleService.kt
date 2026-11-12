@@ -71,7 +71,8 @@ class BubbleService : AccessibilityService() {
         // Keyboards (Gboard, Samsung Keyboard) send events too; remember the app being typed in, not the keyboard.
         event?.packageName?.toString()?.let {
             val keyboard = it.contains("inputmethod") || it.contains("honeyboard") || it.contains("keyboard")
-            if (it != packageName && !keyboard) lastPackage = it
+            // System UI (clock, notifications) sends events all the time. It only counts when its own field has focus, below.
+            if (it != packageName && !keyboard && it != "com.android.systemui") lastPackage = it
         }
         main.removeCallbacks(check)
         main.postDelayed(check, 120)
@@ -112,6 +113,8 @@ class BubbleService : AccessibilityService() {
             if (state == State.IDLE) remove()
             return@Runnable
         }
+        // The focused field belongs to the app being typed in, so it names the app for History and per-app styles.
+        field?.packageName?.toString()?.let { lastPackage = it }
         val kb = keyboardBounds() != null
         if (view == null || kb != onKeyboard) {
             remove()

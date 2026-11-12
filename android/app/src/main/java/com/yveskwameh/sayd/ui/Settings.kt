@@ -246,7 +246,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                 Detail.General -> {
                     Group("On your keyboard") {
                         SettingRow(R.drawable.hi_keyboard, "Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
-                        SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
+                        SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else if (state.tucked.size == 1) "1 app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
                     }
                     Group("While you talk") {
                         SettingRow(R.drawable.hi_sliders, "Lower other sounds", "Music and videos get quieter while Sayd listens", divider = false, switch = state.duck, onClick = actions.duck)
@@ -281,7 +281,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         SettingRow(R.drawable.hi_mic, "Hold the small tab", "Starts talking straight away", divider = false)
                     }
                     Group("Without a keyboard on screen") {
-                        SettingRow(R.drawable.hi_keyboard, "The mic dot", "Shows when you type on a physical keyboard. Drag it anywhere.", divider = false)
+                        SettingRow(R.drawable.hi_keyboard, "The mic dot", "Shows when no keyboard is open. Tap it to talk, or drag it out of the way.", divider = false)
                     }
                     Group("In the Sayd app") {
                         SettingRow(R.drawable.hi_mic, "The mic next to the tabs", "Talk, then copy what Sayd wrote", divider = false)
@@ -305,7 +305,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         }
                     }
                     Group("Per app") {
-                        SettingRow(R.drawable.hi_styles, "Each app's style", if (state.appStyles.isEmpty()) "Every app uses your default" else "${state.appStyles.size} apps set", divider = false, chevron = true) { onOpen(Detail.AppStyles) }
+                        SettingRow(R.drawable.hi_styles, "Each app's style", if (state.appStyles.isEmpty()) "Every app uses your default" else if (state.appStyles.size == 1) "1 app set" else "${state.appStyles.size} apps set", divider = false, chevron = true) { onOpen(Detail.AppStyles) }
                     }
                     Group("Your words") {
                         SettingRow(R.drawable.hi_dictionary, "Dictionary", "${state.dictionary.size} words Sayd spells your way", divider = false, chevron = true) { onOpen(Detail.Dictionary) }
@@ -454,7 +454,7 @@ private fun ProgressPage(stats: Stats) {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
                         Box(
                             Modifier.fillMaxWidth().fillMaxHeight((w.toFloat() / top).coerceAtLeast(0.05f)).clip(RoundedCornerShape(6.dp))
-                                .background(if (w >= stats.goal) C.accent else if (w > 0) C.accentSoft else C.sunken),
+                                .background(if (w > 0) C.accent else C.sunken),
                         )
                     }
                 }

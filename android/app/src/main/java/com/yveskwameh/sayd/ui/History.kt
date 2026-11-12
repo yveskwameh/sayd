@@ -88,7 +88,7 @@ fun HistoryLayer(
             Modifier
                 .offset { IntOffset(state.tapeBounds.left.roundToInt(), state.tapeBounds.top.roundToInt()) }
                 .width(with(density) { state.tapeBounds.width.toDp() })
-                .graphicsLayer { alpha = (1f - progress() * 3f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (1f - progress() * 2f).coerceIn(0f, 1f) }
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) { TapePeek(state) }
 
@@ -107,7 +107,7 @@ fun HistoryLayer(
             list.animateScrollToItem(index)
         }
         LazyColumn(
-            Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+            Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) },
             state = list,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
         ) {
