@@ -66,6 +66,8 @@ class SettingsActions(
     val unhide: (String) -> Unit,
     val goal: (Int) -> Unit,
     val micStyle: (String) -> Unit,
+    val shareCrashReports: () -> Unit,
+    val sendTestReport: () -> Unit,
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -368,6 +370,13 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Privacy -> {
+                    Group("Helping Sayd get better") {
+                        SettingRow(
+                            R.drawable.hi_chart, "Share crash reports",
+                            "Where in Sayd's code it broke, Sayd's version and Android's. Never your words, your account or your phone's name.",
+                            divider = false, switch = state.shareCrashReports, onClick = actions.shareCrashReports,
+                        )
+                    }
                     Group("Turning speech into words") {
                         SettingRow(R.drawable.hi_cloud, "Sayd cloud", "Your recording goes to Sayd's server to become words, then it's written in your style.", divider = false)
                     }
@@ -469,6 +478,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextLink("Refresh") { log = SaydLog.read() }
                         TextLink("Clear") { SaydLog.clear(); log = "" }
+                        TextLink("Send a test crash report") { actions.sendTestReport(); log = SaydLog.read() }
                     }
                     Txt(log.ifBlank { "Empty" }, Modifier.padding(top = 8.dp).surfaceCard(16.dp).padding(12.dp).fillMaxWidth(),
                         androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = C.ink, lineHeight = 17.sp))

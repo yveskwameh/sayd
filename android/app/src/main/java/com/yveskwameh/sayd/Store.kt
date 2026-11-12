@@ -77,6 +77,10 @@ object Store {
     fun bubbleSpot(c: Context): Pair<Boolean, Float> = prefs(c).getBoolean("bubbleRight", true) to prefs(c).getFloat("bubbleY", 0.55f)
     fun setBubbleSpot(c: Context, right: Boolean, y: Float) = prefs(c).edit().putBoolean("bubbleRight", right).putFloat("bubbleY", y).apply()
 
+    /** Settings › AI and privacy › Share crash reports. On by default, like the Mac's "Share anonymous usage data". */
+    fun shareCrashReports(c: Context): Boolean = prefs(c).getBoolean("shareCrashReports", true)
+    fun setShareCrashReports(c: Context, on: Boolean) = prefs(c).edit().putBoolean("shareCrashReports", on).apply()
+
     fun duck(c: Context): Boolean = prefs(c).getBoolean("duck", true)
     fun setDuck(c: Context, on: Boolean) = prefs(c).edit().putBoolean("duck", on).apply()
 

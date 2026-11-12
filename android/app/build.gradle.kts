@@ -50,4 +50,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.10.1")
+    // Crash reports (CrashReports.kt): Sentry's core Android SDK only, no native crash handler, no Gradle plugin.
+    implementation("io.sentry:sentry-android-core:8.13.2")
 }

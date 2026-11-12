@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity(), Host {
         state = SaydState(applicationContext)
         state.refresh(initial = true)
         setContent { SaydApp(state, this) }
+        // Debug builds only: adb shell am start -n com.yveskwameh.sayd/.MainActivity --ez sendTestReport true
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("sendTestReport", false) == true) CrashReports.sendTest(this)
     }
 
     override fun onResume() {
