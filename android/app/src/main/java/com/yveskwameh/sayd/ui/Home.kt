@@ -45,11 +45,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Home (design D): this week's words, A's tape window, the style pill and B's Recent stack. */
+/**
+ * Home (design D, tightened with Yves on 12 Nov 2026): this week's words with saved time, dictations and apps under them,
+ * the history card, the style pill, Recent, the streak card (with level), and Dictionary as one row.
+ * On its side the phone gets two columns, so nothing important sits below the fold.
+ */
 @Composable
 fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) -> Unit, onPlan: () -> Unit, onDetail: (Detail) -> Unit, modifier: Modifier = Modifier) {
+    val land = LocalLandscape.current
     Column(
-        modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState())
+            .contentStart().padding(end = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Wordmark(C.ink, 24.dp)
@@ -59,39 +65,91 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
                 contentAlignment = Alignment.Center,
             ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold)) }
         }
-
-        Column(Modifier.padding(start = 4.dp, top = 16.dp)) {
-            Label("This week")
-            Row(verticalAlignment = Alignment.Bottom) {
-                Txt("%,d".format(state.weekWords()), style = textStyle(52.sp, C.ink, serif = true, lineHeight = 56.sp))
-                Txt("words said", Modifier.padding(start = 10.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
+        if (land) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    WeekBlock(state) { onDetail(Detail.Progress) }
+                    // The style comes before the history card on its side, so it's on the first screen.
+                    Spacer(Modifier.height(16.dp))
+                    Label("Sayd writes in", Modifier.padding(start = 4.dp, bottom = 8.dp))
+                    StylePill(state.mode) { state.pickMode(it) }
+                    Spacer(Modifier.height(18.dp))
+                    TapeCard(state, Modifier.onGloballyPositioned { state.tapeBounds = it.boundsInRoot() }, onOpenHistory)
+                }
+                Column(Modifier.weight(1f)) {
+                    RecentStack(state, onOpenEntry)
+                    Spacer(Modifier.height(20.dp))
+                    StreakCard(state.stats) { onDetail(Detail.Progress) }
+                    Spacer(Modifier.height(12.dp))
+                    DictionaryRow(state) { onDetail(Detail.Dictionary) }
+                }
             }
-            if (!state.isPro) Txt("%,d cloud words left this week on Free".format(state.cloudLeft), style = textStyle(13.sp, C.muted))
+            Spacer(Modifier.height(24.dp))
+        } else {
+            Spacer(Modifier.height(16.dp))
+            WeekBlock(state) { onDetail(Detail.Progress) }
+            Spacer(Modifier.height(18.dp))
+            TapeCard(state, Modifier.onGloballyPositioned { state.tapeBounds = it.boundsInRoot() }, onOpenHistory)
+            Spacer(Modifier.height(20.dp))
+            Label("Sayd writes in", Modifier.padding(start = 4.dp, bottom = 8.dp))
+            StylePill(state.mode) { state.pickMode(it) }
+            Spacer(Modifier.height(22.dp))
+            RecentStack(state, onOpenEntry)
+            Spacer(Modifier.height(28.dp))
+            StreakCard(state.stats) { onDetail(Detail.Progress) }
+            Spacer(Modifier.height(12.dp))
+            DictionaryRow(state) { onDetail(Detail.Dictionary) }
+            Spacer(Modifier.height(120.dp))
         }
+    }
+}
 
-        Spacer(Modifier.height(18.dp))
-        TapeCard(state, Modifier.onGloballyPositioned { state.tapeBounds = it.boundsInRoot() }, onOpenHistory)
-
-        Spacer(Modifier.height(20.dp))
-        Label("Sayd writes in", Modifier.padding(start = 4.dp, bottom = 8.dp))
-        StylePill(state.mode) { state.pickMode(it) }
-
-        Spacer(Modifier.height(22.dp))
-        RecentStack(state, onOpenEntry)
-
-        // The desktop's right column, stacked: streak, this week, progress, then Dictionary and History.
-        Spacer(Modifier.height(28.dp))
-        StreakCard(state.stats)
-        Spacer(Modifier.height(12.dp))
-        WeekCard(state.stats) { onDetail(Detail.Progress) }
-        Spacer(Modifier.height(12.dp))
-        ProgressCard(state.stats) { onDetail(Detail.Progress) }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NavTile(R.drawable.hi_dictionary, "Dictionary", "%,d words".format(state.dictionary.size)) { onDetail(Detail.Dictionary) }
-            NavTile(R.drawable.hi_history, "History", "%,d dictations".format(state.history.size), onOpenHistory)
+/** This week: the big number, then time saved, dictations (or words a minute) and apps, with Progress. */
+@Composable
+private fun WeekBlock(state: SaydState, onProgress: () -> Unit) {
+    val w = state.stats.summary()
+    Column(Modifier.padding(start = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("This week", Modifier.weight(1f))
+            Row(
+                Modifier.heightIn(min = 48.dp).tap(label = "Open Progress", onClick = onProgress).padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Txt("Progress", style = textStyle(13.5.sp, C.accentText, FontWeight.SemiBold))
+                Hi(R.drawable.hi_arrow, C.accentText, 16.dp, Modifier.padding(start = 4.dp))
+            }
         }
-        Spacer(Modifier.height(120.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Txt("%,d".format(state.weekWords()), style = textStyle(52.sp, C.ink, serif = true, lineHeight = 56.sp))
+            Txt("words said", Modifier.padding(start = 10.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
+        }
+        if (!state.isPro) Txt("%,d cloud words left this week on Free".format(state.cloudLeft), style = textStyle(13.sp, C.muted))
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStat(Stats.duration(w.savedMinutes), "saved")
+            // Words a minute only once real speaking times exist. Before that it would only be the estimate.
+            if (w.measured) MiniStat("${w.pace}", "words a minute")
+            else MiniStat("${w.count}", if (w.count == 1) "dictation" else "dictations")
+            MiniStat("${w.apps}", if (w.apps == 1) "app" else "apps")
+        }
+    }
+}
+
+/** Dictionary as one row: what it is, how many words, and it opens the page. */
+@Composable
+private fun DictionaryRow(state: SaydState, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).surfaceCard(20.dp).tap(label = "Open Dictionary", scale = 0.98f, onClick = onOpen).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) {
+            Hi(R.drawable.hi_dictionary, C.accentText, 19.dp)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Txt("Dictionary", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
+            val n = state.dictionary.size
+            Txt(if (n == 0) "Add names Sayd should spell your way" else "%,d %s Sayd spells your way".format(n, if (n == 1) "word" else "words"), style = textStyle(13.sp, C.muted))
+        }
+        Hi(R.drawable.hi_arrow, C.muted, 18.dp)
     }
 }
 
@@ -130,11 +188,20 @@ fun TapePeek(state: SaydState) {
                 Modifier.padding(top = 12.dp), textStyle(15.sp, C.onHero, lineHeight = 21.sp),
             )
         } else {
-            Txt(latest.text.replace('\n', ' '), Modifier.padding(top = 12.dp), textStyle(16.sp, C.onHero, lineHeight = 22.sp), maxLines = 1)
+            val today = Stats.dayStart(System.currentTimeMillis())
+            val todays = state.history.filter { Stats.dayStart(it.time) == today }
+            val apps = todays.map { state.appName(it.app) }.distinct()
             Txt(
-                "${state.appName(latest.app)} · ${time(latest.time)} · ${pillTitle(latest.mode)}",
-                Modifier.padding(top = 2.dp), textStyle(12.5.sp, C.onHeroMuted), maxLines = 1,
+                when (todays.size) { 0 -> "Nothing yet today"; 1 -> "1 dictation today"; else -> "${todays.size} dictations today" },
+                Modifier.padding(top = 12.dp), textStyle(16.sp, C.onHero, lineHeight = 22.sp), maxLines = 1,
             )
+            // At most two app names, then a count, so the line never runs out of room.
+            val where = when {
+                apps.isEmpty() -> "Last one ${time(latest.time)} in ${state.appName(latest.app)}"
+                apps.size <= 2 -> "In ${andList(apps)}. Last at ${time(latest.time)}"
+                else -> "In ${apps[0]}, ${apps[1]} and ${apps.size - 2} more. Last at ${time(latest.time)}"
+            }
+            Txt(where, Modifier.padding(top = 2.dp), textStyle(12.5.sp, C.onHeroMuted), maxLines = 1)
         }
         Spacer(Modifier.height(14.dp))
         val rows = state.history.take(3).map { blocksFor(it.text) }
@@ -228,7 +295,7 @@ fun time(ms: Long): String {
 
 /** The desktop's streak card: days in a row, this week's days, and today's goal. */
 @Composable
-private fun StreakCard(stats: Stats) {
+private fun StreakCard(stats: Stats, onProgress: () -> Unit) {
     val streak = stats.streak
     val today = Stats.dayStart(System.currentTimeMillis())
     val pct = (stats.goalProgress * 100).toInt()
@@ -276,31 +343,23 @@ private fun StreakCard(stats: Stats) {
             }
             Txt("$pct%", style = textStyle(13.sp, C.muted))
         }
-    }
-}
-
-/** The desktop's This week card: time saved, pace and apps. Progress opens the Progress page. */
-@Composable
-private fun WeekCard(stats: Stats, onProgress: () -> Unit) {
-    val w = stats.summary()
-    Column(Modifier.fillMaxWidth().surfaceCard(22.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hi(R.drawable.hi_chart, C.ink, 20.dp)
-            Txt("This week", Modifier.padding(start = 8.dp).weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
-            Row(
-                Modifier.heightIn(min = 48.dp).tap(label = "Open Progress", onClick = onProgress).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Txt("Progress", style = textStyle(13.5.sp, C.accentText, FontWeight.SemiBold))
-                Hi(R.drawable.hi_arrow, C.accentText, 16.dp, Modifier.padding(start = 4.dp))
+        Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(C.line))
+        // Level, folded in from the old Progress card. The whole row opens Progress.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "Level ${stats.level}, ${stats.levelTitle}. ${stats.xpToNext} XP to the next level. Opens Progress" }
+                .tap(scale = 0.98f, onClick = onProgress),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) {
+                Hi(R.drawable.hi_crown, C.accentText, 20.dp)
             }
-        }
-        Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStat(Stats.duration(w.savedMinutes), "saved")
-            // Words a minute only once real speaking times exist. Before that it would only be the estimate.
-            if (w.measured) MiniStat("${w.pace}", "words a minute")
-            else MiniStat("${w.count}", if (w.count == 1) "dictation" else "dictations")
-            MiniStat("${w.apps}", if (w.apps == 1) "app" else "apps")
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Txt("Level ${stats.level} · ${stats.levelTitle}", style = textStyle(13.5.sp, C.ink, FontWeight.SemiBold))
+                Bar(stats.levelProgress, C.sunken, C.accent, Modifier.padding(top = 7.dp))
+            }
+            Txt("%,d XP to go".format(stats.xpToNext), style = textStyle(13.sp, C.muted))
+            Hi(R.drawable.hi_arrow, C.muted, 16.dp, Modifier.padding(start = 4.dp))
         }
     }
 }
@@ -313,32 +372,17 @@ private fun RowScope.MiniStat(value: String, label: String) {
     }
 }
 
-/** Level and XP, on the deep green like the plan card. Opens Progress. */
-@Composable
-private fun ProgressCard(stats: Stats, onOpen: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().card(C.hero, 22.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Level ${stats.level}, ${stats.levelTitle}. ${stats.xpToNext} XP to the next level. Opens Progress" }
-            .tap(scale = 0.98f, onClick = onOpen).padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hi(R.drawable.hi_crown, C.heroAccent, 20.dp)
-            Txt("Progress", Modifier.padding(start = 8.dp).weight(1f), textStyle(15.sp, C.onHero, FontWeight.SemiBold))
-            Hi(R.drawable.hi_arrow, C.onHeroMuted, 18.dp)
-        }
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-            Txt("Level ${stats.level}", style = textStyle(30.sp, C.onHero, serif = true, lineHeight = 34.sp))
-            Txt(stats.levelTitle, Modifier.padding(start = 10.dp, bottom = 4.dp), textStyle(14.sp, C.onHeroMuted))
-        }
-        Bar(stats.levelProgress, C.heroFaint, C.heroAccent, Modifier.padding(top = 12.dp))
-        Txt("%,d XP to level %d".format(stats.xpToNext, stats.level + 1), Modifier.padding(top = 8.dp), textStyle(12.5.sp, C.onHeroMuted))
-    }
-}
-
 /** A thin rounded progress bar. */
 @Composable
 fun Bar(progress: Float, track: Color, fill: Color, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(track)) {
         if (progress > 0f) Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(fill))
     }
+}
+
+/** "WhatsApp", "WhatsApp and Chrome", "WhatsApp, Chrome and Gmail". */
+private fun andList(items: List<String>) = when (items.size) {
+    0 -> ""
+    1 -> items[0]
+    else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
 }

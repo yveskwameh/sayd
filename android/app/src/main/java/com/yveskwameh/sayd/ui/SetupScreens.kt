@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -82,23 +86,8 @@ fun SignInScreen(onSignedIn: (token: String, email: String) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    Column(
-        Modifier.fillMaxSize().background(C.hero).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
-    ) {
-        Spacer(Modifier.height(20.dp))
-        Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
-        Spacer(Modifier.height(24.dp))
-        Txt(
-            "First, your Sayd account",
-            Modifier.semantics { heading() },
-            textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp),
-        )
-        Txt(
-            "Use the same email as on your computer and your plan comes with you.",
-            Modifier.padding(top = 10.dp),
-            textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp),
-        )
-        Spacer(Modifier.height(28.dp))
+    // The card on its own, so it can sit under the words (upright) or beside them (on its side).
+    val card: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().surfaceCard(32.dp).padding(24.dp)) {
             Field(email, "Email", KeyboardType.Email) { email = it.trim() }
             AnimatedVisibility(sent, enter = fadeIn() + scaleIn(initialScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f))) {
@@ -144,6 +133,36 @@ fun SignInScreen(onSignedIn: (token: String, email: String) -> Unit) {
             }
         }
     }
+    // Scrolls, so with the keyboard up, or the phone on its side, Send code is always reachable.
+    val land = LocalLandscape.current
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxSize().background(C.hero).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        Column(Modifier.weight(if (land) 0.8f else 1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+        Spacer(Modifier.height(20.dp))
+        Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
+        Spacer(Modifier.height(24.dp))
+        Txt(
+            "First, your Sayd account",
+            Modifier.semantics { heading() },
+            textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp),
+        )
+        Txt(
+            "Use the same email as on your computer and your plan comes with you.",
+            Modifier.padding(top = 10.dp),
+            textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp),
+        )
+            if (!land) {
+                Spacer(Modifier.height(28.dp))
+                card()
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        if (land) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) { card() }
+        }
+    }
 }
 
 @Composable
@@ -187,8 +206,10 @@ fun SetupScreen(
     onLater: () -> Unit,
 ) {
     val step = state.setupStep
+    val land = LocalLandscape.current
     Box(Modifier.fillMaxSize().background(C.hero)) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
+        // On its side: the sentence on the left, the cards (and "You're set") on the right.
+        Column(Modifier.fillMaxHeight().fillMaxWidth(if (land) 0.44f else 1f).systemBarsPadding().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))
             Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
             Spacer(Modifier.height(22.dp))
@@ -210,7 +231,12 @@ fun SetupScreen(
         }
 
         // The deck.
-        Box(Modifier.fillMaxSize().systemBarsPadding().padding(start = 24.dp, end = 24.dp, top = 220.dp, bottom = 96.dp)) {
+        Box(
+            Modifier.fillMaxSize().systemBarsPadding().then(
+                if (land) Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp).padding(start = LocalConfiguration.current.screenWidthDp.dp * 0.44f)
+                else Modifier.padding(start = 24.dp, end = 24.dp, top = 220.dp, bottom = 96.dp),
+            ),
+        ) {
             SetupCard(2, step, C.sunken, R.drawable.hi_battery, "Keep Sayd ready",
                 "Some phones stop apps to save battery. This keeps the strip there when you need it.") {
                 if (state.batteryOn) AlreadyOn(onNext) else {
@@ -234,20 +260,20 @@ fun SetupScreen(
 
         AnimatedVisibility(
             step >= 3,
-            Modifier.align(Alignment.Center),
+            if (land) Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.56f) else Modifier.align(Alignment.Center),
             enter = fadeIn(smooth(400)) + scaleIn(smooth(500), initialScale = 0.92f),
         ) {
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(120.dp))
+                Spacer(Modifier.height(if (land) 0.dp else 120.dp))
                 Txt("You're set", Modifier.semantics { heading() }, textStyle(36.sp, C.onHero, serif = true))
                 Txt(
                     "The strip is on your keyboard in every app. Now try your first one here.",
                     Modifier.padding(top = 8.dp),
                     textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp, align = TextAlign.Center),
                 )
-                Spacer(Modifier.height(64.dp))
+                Spacer(Modifier.height(if (land) 20.dp else 64.dp))
                 PulsingMic(Modifier.onGloballyPositioned { state.bigMicCenter = it.boundsInRoot().center }, onFirstTalk)
-                Txt("Tap the mic and say anything", Modifier.padding(top = 26.dp), textStyle(14.sp, C.onHeroMuted))
+                Txt("Tap the mic and say anything", Modifier.padding(top = if (land) 14.dp else 26.dp), textStyle(14.sp, C.onHeroMuted))
                 TextLink("Skip for now", Modifier.padding(top = 8.dp), C.onHeroMuted, onClick = onLater)
             }
         }
@@ -344,10 +370,12 @@ private fun SetupCard(
     ) {
         if (content > 0.01f) {
             Column(Modifier.graphicsLayer { this.alpha = content }.fillMaxSize()) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(if (fill == C.surface) C.accentSoft else C.surface), contentAlignment = Alignment.Center) {
-                    Hi(icon, C.accentText, 26.dp)
+                // A little tighter on its side, so a card with a button and Not now still fits the short screen.
+                val land = LocalLandscape.current
+                Box(Modifier.size(if (land) 44.dp else 56.dp).clip(CircleShape).background(if (fill == C.surface) C.accentSoft else C.surface), contentAlignment = Alignment.Center) {
+                    Hi(icon, C.accentText, if (land) 22.dp else 26.dp)
                 }
-                Txt(title, Modifier.padding(top = 20.dp).semantics { heading() }, textStyle(28.sp, C.ink, serif = true, lineHeight = 34.sp))
+                Txt(title, Modifier.padding(top = if (land) 12.dp else 20.dp).semantics { heading() }, textStyle(if (land) 24.sp else 28.sp, C.ink, serif = true, lineHeight = if (land) 30.sp else 34.sp))
                 Txt(body, Modifier.padding(top = 10.dp), textStyle(15.sp, if (fill == C.accentSoft) C.ink else C.muted, lineHeight = 22.sp))
                 Spacer(Modifier.weight(1f))
                 if (pos <= 0) actions()

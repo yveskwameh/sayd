@@ -164,7 +164,7 @@ fun WordRow(blocks: List<Pair<Float, Boolean>>, base: Color = C.heroFaint, lit: 
 /** Home, History and Settings in one pill with a sliding highlight. The mic sits apart on the right. */
 @Composable
 fun Dock(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
-    val items = listOf(Triple(Tab.Home, R.drawable.hi_home, "Home"), Triple(Tab.History, R.drawable.hi_clock, "History"), Triple(Tab.Settings, R.drawable.hi_settings, "Settings"))
+    val items = listOf(Triple(Tab.Home, R.drawable.hi_home, "Home"), Triple(Tab.History, R.drawable.hi_history, "History"), Triple(Tab.Settings, R.drawable.hi_settings, "Settings"))
     BoxWithConstraints(
         modifier
             .height(64.dp)
@@ -191,6 +191,42 @@ fun Dock(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
                 ) {
                     Hi(icon, if (on) C.accentText else C.muted, 20.dp)
                     Txt(label, style = textStyle(11.5.sp, if (on) C.accentText else C.muted, if (on) FontWeight.SemiBold else FontWeight.Medium))
+                }
+            }
+        }
+    }
+}
+
+/** The dock stood on its end for landscape: the same three tabs and sliding highlight, top to bottom. */
+@Composable
+fun Rail(tab: Tab, modifier: Modifier = Modifier, onTab: (Tab) -> Unit) {
+    val items = listOf(Triple(Tab.Home, R.drawable.hi_home, "Home"), Triple(Tab.History, R.drawable.hi_history, "History"), Triple(Tab.Settings, R.drawable.hi_settings, "Settings"))
+    val itemH = 60.dp
+    Box(
+        modifier
+            .width(68.dp)
+            .clip(RoundedCornerShape(34.dp))
+            .background(C.surface)
+            .border(1.dp, C.line, RoundedCornerShape(34.dp))
+            .padding(4.dp),
+    ) {
+        val y by animateDpAsState(itemH * items.indexOfFirst { it.first == tab }, springy(0.7f, 420f), label = "rail")
+        Box(Modifier.graphicsLayer { translationY = y.toPx() }.width(60.dp).height(itemH).clip(RoundedCornerShape(30.dp)).background(C.accentSoft))
+        Column {
+            items.forEach { (t, icon, label) ->
+                val on = t == tab
+                Column(
+                    Modifier
+                        .width(60.dp)
+                        .height(itemH)
+                        .clip(RoundedCornerShape(30.dp))
+                        .semantics { selected = on }
+                        .tap(label = "Open $label", role = Role.Tab) { onTab(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Hi(icon, if (on) C.accentText else C.muted, 20.dp)
+                    Txt(label, style = textStyle(10.5.sp, if (on) C.accentText else C.muted, if (on) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                 }
             }
         }

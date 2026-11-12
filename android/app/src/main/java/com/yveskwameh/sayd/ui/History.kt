@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Column
@@ -116,6 +119,8 @@ fun HistoryLayer(
                 val dock = state.dockBounds
                 val from = when {
                     fromHome && state.tapeBounds != Rect.Zero -> state.tapeBounds
+                    // The dock lies flat in portrait and stands as a rail in landscape. History is its middle third either way.
+                    dock != Rect.Zero && dock.height > dock.width -> Rect(dock.left, dock.top + dock.height / 3f, dock.right, dock.top + dock.height * 2f / 3f)
                     dock != Rect.Zero -> Rect(dock.left + dock.width / 3f, dock.top, dock.left + dock.width * 2f / 3f, dock.bottom)
                     else -> Rect(0f, size.height * 0.3f, size.width, size.height * 0.45f)
                 }
@@ -157,9 +162,14 @@ fun HistoryLayer(
             list.scrollToItem(index, -topGap)
         }
         LazyColumn(
-            Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) },
+            Modifier.fillMaxSize().then(
+                if (LocalLandscape.current) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Start)) else Modifier,
+            ).graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) },
             state = list,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = if (LocalLandscape.current) RailWidth + 12.dp else 20.dp, end = 20.dp,
+                bottom = if (LocalLandscape.current) 24.dp else 120.dp,
+            ),
         ) {
             item {
                 Column(Modifier.statusBarsPadding().padding(top = 24.dp)) {

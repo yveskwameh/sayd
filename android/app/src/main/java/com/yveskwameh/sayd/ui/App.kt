@@ -13,6 +13,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -220,7 +225,9 @@ fun SaydApp(state: SaydState, host: Host) {
     val lightScreen = !dark && state.screen == Screen.Main && state.tab != Tab.History && state.talk == Talk.Closed
     SideEffect { host.lightBars(lightScreen) }
 
-    CompositionLocalProvider(LocalReduceMotion provides reduce, LocalSaydColors provides if (dark) DarkColors else LightColors) {
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val landscape = conf.screenWidthDp > conf.screenHeightDp && conf.screenHeightDp < 520
+    CompositionLocalProvider(LocalReduceMotion provides reduce, LocalSaydColors provides if (dark) DarkColors else LightColors, LocalLandscape provides landscape) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             when (state.screen) {
                 Screen.SignIn -> SignInScreen { token, email ->
@@ -408,21 +415,45 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             SettingsScreen(state, actions, onDetail = { state.openDetail(it) })
         }
 
-        Row(
-            Modifier.zIndex(3f).align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Dock(state.tab, Modifier.weight(1f).onGloballyPositioned { state.dockBounds = it.boundsInRoot() }) {
-                state.closeDetails()
-                if (it == Tab.History) expanded = 0L
-                state.tab = it
+        val pickTab: (Tab) -> Unit = {
+            state.closeDetails()
+            if (it == Tab.History) expanded = 0L
+            state.tab = it
+        }
+        if (LocalLandscape.current) {
+            // On its side: the tabs and the mic stand in a rail on the left, under the thumb, with the mic last
+            // and biggest so it's the easiest thing to reach. The screen's full height stays for content.
+            androidx.compose.foundation.layout.Column(
+                // The camera hole's safe area comes first, then the rail's own width, so the rail is never squeezed.
+                Modifier.zIndex(3f).align(Alignment.CenterStart).fillMaxHeight()
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
+                        androidx.compose.foundation.layout.WindowInsetsSides.Start + androidx.compose.foundation.layout.WindowInsetsSides.Vertical))
+                    .width(RailWidth)
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Rail(state.tab, Modifier.onGloballyPositioned { state.dockBounds = it.boundsInRoot() }, pickTab)
+                Spacer(Modifier.height(12.dp))
+                MicButton(
+                    onDark = state.tab == Tab.History,
+                    modifier = Modifier.onGloballyPositioned { state.micCenter = it.boundsInRoot().center },
+                    onClick = onTalk,
+                )
             }
-            Spacer(Modifier.width(12.dp))
-            MicButton(
-                onDark = state.tab == Tab.History,
-                modifier = Modifier.onGloballyPositioned { state.micCenter = it.boundsInRoot().center },
-                onClick = onTalk,
-            )
+        } else {
+            Row(
+                Modifier.zIndex(3f).align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Dock(state.tab, Modifier.weight(1f).onGloballyPositioned { state.dockBounds = it.boundsInRoot() }, pickTab)
+                Spacer(Modifier.width(12.dp))
+                MicButton(
+                    onDark = state.tab == Tab.History,
+                    modifier = Modifier.onGloballyPositioned { state.micCenter = it.boundsInRoot().center },
+                    onClick = onTalk,
+                )
+            }
         }
 
         val depth = state.details.size

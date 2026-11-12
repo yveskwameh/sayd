@@ -11,6 +11,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -96,6 +102,26 @@ val Geist = FontFamily(
     Font(R.font.geist_semibold, FontWeight.SemiBold),
 )
 val GeistSerif = FontFamily(Font(R.font.geist_serif_regular, FontWeight.Normal))
+
+/**
+ * True when the phone is on its side (wider than tall and short). Landscape gets its own layout:
+ * the tabs and the mic move to a rail on the left, where thumbs are, and Home and the talk screen use two columns.
+ */
+val LocalLandscape = staticCompositionLocalOf { false }
+
+/** The left rail's width in landscape, not counting the camera hole or bar on that edge. */
+val RailWidth = 92.dp
+
+/**
+ * Start padding for a screen's content: in landscape it clears the camera hole on the left edge and the rail,
+ * on a phone held upright it's the usual 16dp.
+ */
+@Composable
+fun Modifier.contentStart(extra: Dp = 8.dp): Modifier =
+    if (LocalLandscape.current) this
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+        .padding(start = RailWidth + extra)
+    else this.padding(start = 16.dp)
 
 /** True when the phone's "Remove animations" (animator scale 0) is on: every animation snaps. */
 val LocalReduceMotion = staticCompositionLocalOf { false }

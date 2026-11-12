@@ -14,6 +14,18 @@ object Dictation {
 
     class NothingHeard : Exception("Sayd didn't hear any words.")
 
+    /**
+     * With no speech in it, Whisper tends to hand back its spelling hint ("Sayd.", "Names and terms: Sayd.").
+     * A reply made only of hint words is treated as nothing heard (found on 12 Nov 2026: room noise came back as "Sayd.").
+     */
+    fun echoesHint(raw: String, dictionary: List<String>): Boolean {
+        fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotEmpty() }
+        val said = words(raw)
+        if (said.isEmpty() || said.size > 12) return false
+        val hint = (listOf("names", "and", "terms", "sayd") + dictionary.flatMap { words(it) }).toSet()
+        return said.all { it in hint }
+    }
+
     /** Call off the main thread. Throws ApiError (signed out, weekly limit) or IOException (no internet). */
     fun run(c: Context, token: String, wav: ByteArray, pkg: String?): Result {
         val id = UUID.randomUUID().toString()
@@ -23,7 +35,7 @@ object Dictation {
         val raw = Api.transcribe(token, wav, id, Store.dictionary(c)).trim()
         SaydLog.add("server: words back in ${System.currentTimeMillis() - started} ms (${raw.length} chars)")
         var text = TextCleaner.clean(raw)
-        if (text.isBlank()) throw NothingHeard()
+        if (text.isBlank() || echoesHint(raw, Store.dictionary(c))) throw NothingHeard()
 
         var mode = Store.styleFor(c, pkg)
         var engine = "Instant"

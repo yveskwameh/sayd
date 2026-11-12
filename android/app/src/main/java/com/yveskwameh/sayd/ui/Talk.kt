@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,9 +184,9 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
     val reduce = LocalReduceMotion.current
     LaunchedEffect(r.text) { if (reduce) shown.snapTo(words.size.toFloat()) else shown.animateTo(words.size.toFloat(), tween<Float>((words.size * 45).coerceAtMost(1100))) }
     val wordCount = words.count { it.any(Char::isLetterOrDigit) }
-    Column(Modifier.fillMaxSize()) {
-        Label("${pillTitle(r.mode)} · $wordCount words", color = C.heroAccent)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp).verticalScroll(rememberScrollState())) {
+    val label = "${pillTitle(r.mode)} · $wordCount ${if (wordCount == 1) "word" else "words"}"
+    val text: @Composable (Modifier) -> Unit = { m ->
+        Box(m.verticalScroll(rememberScrollState())) {
             androidx.compose.foundation.layout.FlowRow(Modifier.semantics(mergeDescendants = true) { contentDescription = r.text }) {
                 words.forEachIndexed { i, w ->
                     val lines = w.split('\n')
@@ -200,12 +201,30 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
                 }
             }
         }
+    }
+    val controls: @Composable () -> Unit = {
         if (r.note != null) Txt(r.note, Modifier.padding(bottom = 12.dp), textStyle(13.sp, C.onHeroMuted, lineHeight = 19.sp))
         Label("Try another style", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(r.mode, dark = true) { if (it != r.mode) onRestyle(it) }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Copy and close", Modifier.weight(1f), R.drawable.hi_copy, C.heroAccent, C.onHeroAccent, onCopyClose)
             PrimaryButton("Again", icon = R.drawable.hi_undo, fill = Color(0x1FFFFFFF), onClick = onAgain)
+        }
+    }
+    if (LocalLandscape.current) {
+        // On its side: the words on the left, and the styles and buttons on the right, under the right thumb.
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Column(Modifier.weight(1.15f).fillMaxHeight()) {
+                Label(label, color = C.heroAccent)
+                text(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) { controls() }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Label(label, color = C.heroAccent)
+            text(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp))
+            controls()
         }
     }
 }

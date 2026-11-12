@@ -97,7 +97,8 @@ private fun detailSubtitle(d: Detail) = panes.firstOrNull { it.first == d }?.thi
 @Composable
 fun SettingsScreen(state: SaydState, actions: SettingsActions, onDetail: (Detail) -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(C.bg).statusBarsPadding().verticalScroll(rememberScrollState())
+            .contentStart().padding(end = 16.dp),
     ) {
         Txt("Settings", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 18.dp).semantics { heading() }, textStyle(40.sp, C.ink, serif = true))
         TileRow {
