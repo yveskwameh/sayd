@@ -24,6 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -245,6 +247,31 @@ fun MicButton(onDark: Boolean, modifier: Modifier = Modifier, onClick: () -> Uni
         contentAlignment = Alignment.Center,
     ) {
         Hi(R.drawable.hi_mic, if (onDark) C.onHeroAccent else C.onAccent, 26.dp)
+    }
+}
+
+/**
+ * A brand pattern from Branding/patterns, tiled faintly behind a deep green screen's content (Yves, 12 Nov 2026):
+ * "said" (word blocks) on setup and sign-in, "spoken rings" on the talk screen. Drawn over the screen's own green,
+ * so light and dark keep their colours, and cached by the vector painter, so the screen's animations don't redraw it.
+ */
+@Composable
+fun Modifier.brandPattern(res: Int, tileWidth: Dp, alpha: Float): Modifier {
+    val painter = androidx.compose.ui.res.painterResource(res)
+    return this.drawBehind {
+        val tw = tileWidth.toPx()
+        val ratio = painter.intrinsicSize.height / painter.intrinsicSize.width
+        val th = tw * ratio
+        val tile = androidx.compose.ui.geometry.Size(tw, th)
+        var y = 0f
+        while (y < size.height) {
+            var x = 0f
+            while (x < size.width) {
+                translate(x, y) { with(painter) { draw(tile, alpha) } }
+                x += tw
+            }
+            y += th
+        }
     }
 }
 

@@ -136,7 +136,7 @@ fun SignInScreen(onSignedIn: (token: String, email: String) -> Unit) {
     // Scrolls, so with the keyboard up, or the phone on its side, Send code is always reachable.
     val land = LocalLandscape.current
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxSize().background(C.hero).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().background(C.hero).brandPattern(R.drawable.pattern_said, 560.dp, 0.9f).systemBarsPadding().imePadding().padding(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Column(Modifier.weight(if (land) 0.8f else 1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
@@ -207,7 +207,7 @@ fun SetupScreen(
 ) {
     val step = state.setupStep
     val land = LocalLandscape.current
-    Box(Modifier.fillMaxSize().background(C.hero)) {
+    Box(Modifier.fillMaxSize().background(C.hero).brandPattern(R.drawable.pattern_said, 560.dp, 0.9f)) {
         // On its side: the sentence on the left, the cards (and "You're set") on the right.
         Column(Modifier.fillMaxHeight().fillMaxWidth(if (land) 0.44f else 1f).systemBarsPadding().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))

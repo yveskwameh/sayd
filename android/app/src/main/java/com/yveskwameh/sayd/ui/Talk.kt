@@ -108,6 +108,7 @@ fun Flood(
                     clipPath(p) { this@drawWithContent.drawContent() }
                 }
                 .background(C.hero)
+                .brandPattern(R.drawable.pattern_rings, 470.dp, 0.9f)
                 // Swallow touches so nothing underneath reacts while the flood is up.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
         ) {
