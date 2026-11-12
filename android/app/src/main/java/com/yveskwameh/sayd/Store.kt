@@ -69,6 +69,15 @@ object Store {
      * "field" a mic at the right end of the text box, "bubble" a mic you drag anywhere and that sticks to an edge.
      */
     fun micStyle(c: Context): String = prefs(c).getString("micStyle", "strip") ?: "strip"
+    /** The last plan the server confirmed, so the strip knows about Pro even when it starts offline. */
+    fun lastPro(c: Context): Boolean = prefs(c).getBoolean("lastPro", false)
+    fun rememberPlan(c: Context) { if (Account.known) prefs(c).edit().putBoolean("lastPro", Account.isPro).apply() }
+    /**
+     * Corner, Beside and Bubble are Pro (Yves, 12 Nov 2026). Free keeps the strip. Debug builds have every style,
+     * so they can be tested on any account.
+     */
+    fun proMic(c: Context): Boolean = lastPro(c) || Account.isPro ||
+        (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     fun setMicStyle(c: Context, style: String) = prefs(c).edit().putString("micStyle", style).apply()
     /** Where the corner mic sits along the keyboard's top edge, 0 left to 1 right. */
     fun cornerSpot(c: Context): Float = prefs(c).getFloat("cornerSpot", 1f)

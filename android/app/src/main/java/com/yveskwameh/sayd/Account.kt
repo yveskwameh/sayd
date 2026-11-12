@@ -15,6 +15,8 @@ object Account {
     @Volatile var cloudWords: Int = 0
     /** Free's Pro words left this week; null until the server has said. */
     @Volatile var tasteLeft: Int? = null
+    /** True once the server has told us the plan in this run (not just the Free default). */
+    @Volatile var known = false
 
     val isPro get() = plan != "free"
     val planTitle get() = when (plan) { "pro" -> "Pro"; "founder" -> "Founding member"; else -> "Free" }
@@ -30,7 +32,7 @@ object Account {
 
     fun apply(reply: JSONObject) {
         reply.optJSONObject("user")?.let { u -> name = u.optString("name", name ?: "") }
-        reply.optJSONObject("plan")?.let { p -> plan = p.optString("plan", "free") }
+        reply.optJSONObject("plan")?.let { p -> plan = p.optString("plan", "free"); known = true }
         applyUsage(reply.optJSONObject("usage"))
     }
 
@@ -43,6 +45,6 @@ object Account {
     }
 
     fun forget() {
-        name = null; plan = "free"; cloudWords = 0; tasteLeft = null
+        name = null; plan = "free"; cloudWords = 0; tasteLeft = null; known = false
     }
 }

@@ -63,9 +63,12 @@ class BubbleService : AccessibilityService() {
     private var fieldBounds: Rect? = null
     /** The mic style the current view was built for, so a change in Settings rebuilds it. */
     private var renderedStyle = ""
-    private val micStyle get() = Store.micStyle(this)
+    private val micStyle get() = Store.micStyle(this).let { if (it == "strip" || Store.proMic(this)) it else "strip" }
+    /** The app's own buttons around the text box (send, voice note, attach), so a small mic never covers them. */
+    private var controls: List<Rect> = emptyList()
+    private val bubbleStyle get() = micStyle == "bubble"
     /** The small mic instead of the strip: only while idle, over a keyboard, in a compact style, and not peeking. */
-    private val compact get() = state == State.IDLE && onKeyboard && micStyle != "strip" && !peek
+    private val compact get() = state == State.IDLE && !peek && ((onKeyboard && micStyle != "strip") || bubbleStyle)
 
     // Pieces of the strip that change while you talk.
     private var blocks: List<View> = emptyList()
@@ -75,7 +78,7 @@ class BubbleService : AccessibilityService() {
         SaydLog.init(this)
         wm = getSystemService(WindowManager::class.java)
         SaydLog.add("strip: service connected (Android ${android.os.Build.VERSION.SDK_INT})")
-        Store.token(this)?.let { t -> worker.execute { if (!Api.refreshAccount(t)) Store.setToken(this, null, null) } }
+        Store.token(this)?.let { t -> worker.execute { if (!Api.refreshAccount(t)) Store.setToken(this, null, null) else Store.rememberPlan(this) } }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -121,13 +124,33 @@ class BubbleService : AccessibilityService() {
         }
         val visible = field != null && field.isEditable && !field.isPassword && field.packageName?.toString() != packageName
         if (!visible) {
-            if (state == State.IDLE) remove()
+            // The bubble slides off the edge when you leave the text box. Everything else just goes.
+            if (state == State.IDLE) { if (bubbleStyle && view != null) slideAway() else remove() }
             return@Runnable
         }
         // The focused field belongs to the app being typed in, so it names the app for History and per-app styles.
         field?.packageName?.toString()?.let { lastPackage = it }
         fieldBounds = try { Rect().also { field?.getBoundsInScreen(it) } } catch (_: Exception) { null }
+        controls = if (micStyle != "strip") appControls() else emptyList()
         val kb = keyboardBounds() != null
+        // The bubble looks the same with or without a keyboard: it only moves, it isn't rebuilt (a rebuild replayed
+        // its slide-in, a flicker each time the keyboard opened or closed).
+        if (view != null && bubbleStyle && state == State.IDLE && !peek && renderedStyle == micStyle) {
+            onKeyboard = kb
+            if (leaving) {
+                // Back in a text box while it was sliding away: it slides back in.
+                leaving = false
+                slide?.cancel()
+                val from = params?.x ?: 0
+                params?.let { position(it) }
+                val to = params?.x ?: 0
+                params?.x = from
+                slideX(from, to, null)
+                return@Runnable
+            }
+            place()
+            return@Runnable
+        }
         if (view == null || kb != onKeyboard || renderedStyle != micStyle) {
             remove()
             onKeyboard = kb
@@ -149,8 +172,12 @@ class BubbleService : AccessibilityService() {
         ).apply { gravity = Gravity.TOP or Gravity.START }
         params = p
         position(p)
+        val slideIn = bubbleStyle && state == State.IDLE
+        val target = p.x
+        if (slideIn) p.x = if (target > resources.displayMetrics.widthPixels / 2) resources.displayMetrics.widthPixels else -p.width
         try {
             wm.addView(v, p)
+            if (slideIn) slideX(p.x, target, null)
             SaydLog.add("strip: shown ${if (onKeyboard) "on the keyboard" else "as a dot"} in $lastPackage")
         } catch (e: Exception) {
             SaydLog.add("strip: could not show: ${e.message}")
@@ -175,6 +202,8 @@ class BubbleService : AccessibilityService() {
             p.height = dp(46)
             p.x = kb.left
             p.y = kb.top
+        } else if (bubbleStyle && state == State.IDLE) {
+            placeBubble(p, null)
         } else {
             p.width = dp(52)
             p.height = dp(52)
@@ -183,32 +212,125 @@ class BubbleService : AccessibilityService() {
         }
     }
 
-    /** Where the small mic goes in each compact style. It never sits on the keys. */
+    /**
+     * Where the small mic goes in each compact style. It never sits on the keys, and never on the app's own buttons:
+     * WhatsApp's voice-note button sits right next to its message box, just above the keyboard (Yves, 12 Nov 2026).
+     */
     private fun placeCompact(p: WindowManager.LayoutParams, kb: Rect) {
+        if (bubbleStyle) { placeBubble(p, kb); return }
         val size = dp(if (micStyle == "field") 44 else 52)
         p.width = size
         p.height = size
         val gap = dp(8)
-        val screenW = resources.displayMetrics.widthPixels
         val fb = fieldBounds
-        when {
-            // Beside the text box: at its right end, inside it, when the box is wide enough and above the keyboard.
-            micStyle == "field" && fb != null && fb.width() > dp(140) && fb.bottom <= kb.top + dp(4) && fb.top >= 0 -> {
-                p.x = fb.right - size - dp(4)
-                p.y = (fb.centerY() - size / 2).coerceAtMost(kb.top - size)
+        // The input bar: the text box plus the app's buttons beside it (send, voice note, attach, emoji).
+        val barTop = inputBarTop(kb)
+        if (micStyle == "field" && fb != null && fb.width() > dp(140) && fb.bottom <= kb.top + dp(4) && fb.top >= 0) {
+            // Beside the text box: at its right end, inside it, unless an app button is there. Then just above it.
+            val inside = Rect(fb.right - size - dp(4), fb.centerY() - size / 2, fb.right - dp(4), fb.centerY() + size / 2)
+            if (controls.none { Rect.intersects(it, inside) }) {
+                p.x = inside.left
+                p.y = inside.top.coerceAtMost(kb.top - size)
+            } else {
+                p.x = fb.right - size
+                p.y = barTop - size - gap
             }
-            micStyle == "bubble" -> {
-                val (right, y) = Store.bubbleSpot(this)
-                p.x = if (right) screenW - size - gap else gap
-                p.y = (y * resources.displayMetrics.heightPixels).toInt().coerceIn(dp(48), kb.top - size - gap)
-            }
-            // The corner (and the field style when the box is too small or hidden): just above the keyboard.
-            else -> {
-                val f = Store.cornerSpot(this)
-                p.x = (kb.left + gap + f * (kb.width() - size - gap * 2)).toInt()
-                p.y = kb.top - size - gap
+            return
+        }
+        // The corner: above the whole input bar, along the keyboard's width.
+        val f = Store.cornerSpot(this)
+        p.x = (kb.left + gap + f * (kb.width() - size - gap * 2)).toInt()
+        p.y = barTop - size - gap
+    }
+
+    /** The top of the app's input bar: the text box and any button level with it, or the keyboard when there's none. */
+    private fun inputBarTop(kb: Rect): Int {
+        val fb = fieldBounds ?: return kb.top
+        // Only a text box sitting on the keyboard counts (a chat box). A box higher up leaves the corner at the keyboard.
+        if (fb.bottom < kb.top - dp(120) || fb.top < 0) return kb.top
+        var top = minOf(fb.top, kb.top)
+        for (c in controls) if (c.bottom > fb.top && c.top < fb.bottom && c.bottom <= kb.top + dp(4)) top = minOf(top, c.top)
+        return top
+    }
+
+    /**
+     * The bubble: a tab docked to the left or right edge, at the height it was left, kept above the keyboard and
+     * moved up off any of the app's buttons it would cover.
+     */
+    private fun placeBubble(p: WindowManager.LayoutParams, kb: Rect?) {
+        val w = dp(44)
+        val h = dp(56)
+        p.width = w
+        p.height = h
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val (right, yf) = Store.bubbleSpot(this)
+        p.x = if (right) screenW - w else 0
+        val bottom = (kb?.let { inputBarTop(it) } ?: (screenH - dp(96))) - h - dp(8)
+        var y = (yf * screenH).toInt().coerceIn(dp(56), bottom.coerceAtLeast(dp(56)))
+        repeat(4) {
+            val r = Rect(p.x, y, p.x + w, y + h)
+            val hit = controls.firstOrNull { Rect.intersects(it, r) } ?: return@repeat
+            y = (hit.top - h - dp(4)).coerceAtLeast(dp(56))
+        }
+        p.y = y
+    }
+
+    /** The app's buttons on screen, from the accessibility tree (tappable, visible, not text boxes, not whole rows). */
+    private fun appControls(): List<Rect> {
+        val out = ArrayList<Rect>()
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return out
+        if (root.packageName?.toString() == packageName) return out
+        val screenW = resources.displayMetrics.widthPixels
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var n = 0
+        while (queue.isNotEmpty() && n < 500) {
+            val node = queue.removeFirst()
+            n++
+            try {
+                if (node.isVisibleToUser && (node.isClickable || node.isLongClickable) && !node.isEditable) {
+                    val r = Rect().also { node.getBoundsInScreen(it) }
+                    if (r.width() in 1 until (screenW * 0.6f).toInt() && r.height() in 1 until dp(160)) out.add(r)
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+            } catch (_: Exception) {
             }
         }
+        return out
+    }
+
+    /** Moves the small mic's window sideways (the bubble sliding in or away). Snaps when animations are off. */
+    private var slide: android.animation.ValueAnimator? = null
+    /** True while the bubble slides away. Coming back to a text box cancels it. */
+    private var leaving = false
+
+    private fun slideX(from: Int, to: Int, done: (() -> Unit)?) {
+        val v = view ?: return
+        val p = params ?: return
+        slide?.cancel()
+        slide = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 260
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener {
+                p.x = it.animatedValue as Int
+                try { if (v.isAttachedToWindow) wm.updateViewLayout(v, p) } catch (_: Exception) {}
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { done?.invoke() }
+            })
+            start()
+        }
+    }
+
+    /** The bubble leaves by sliding off its edge, then goes. */
+    private fun slideAway() {
+        val p = params ?: return remove()
+        val screenW = resources.displayMetrics.widthPixels
+        val out = if (p.x > screenW / 2) screenW else -p.width
+        if (p.x == out) return
+        leaving = true
+        slideX(p.x, out) { if (leaving && state == State.IDLE) { leaving = false; remove() } }
     }
 
     private fun place() {
@@ -240,7 +362,7 @@ class BubbleService : AccessibilityService() {
         blocks = emptyList()
         timer = null
         renderedStyle = micStyle
-        if (!onKeyboard) {
+        if (!onKeyboard && !(bubbleStyle && state == State.IDLE)) {
             root.addView(dot(), FrameLayout.LayoutParams(dp(52), dp(52)))
             return
         }
@@ -372,7 +494,7 @@ class BubbleService : AccessibilityService() {
             setColorFilter(Color.WHITE)
             val pad = dp(if (micStyle == "field") 11 else 14)
             setPadding(pad, pad, pad, pad)
-            background = rounded(EVERGREEN, 999)
+            background = if (bubbleStyle) edgeTab(EVERGREEN) else rounded(EVERGREEN, 999)
             contentDescription = "Talk to Sayd. Press and hold for styles"
             // TalkBack: double tap talks, and the long-press action opens the styles.
             setOnClickListener { begin() }
@@ -389,19 +511,24 @@ class BubbleService : AccessibilityService() {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
                     if (abs(dx) > dp(8) || abs(dy) > dp(8)) { moved = true; main.removeCallbacks(hold) }
                     if (moved) {
-                        p.x = startX + dx.toInt()
-                        if (micStyle == "bubble") p.y = startY + dy.toInt()
+                        if (bubbleStyle) p.y = startY + dy.toInt() else p.x = startX + dx.toInt()
                         try { view?.let { wm.updateViewLayout(it, p) } } catch (_: Exception) {}
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(hold)
                     val kb = keyboardBounds()
-                    if (moved && kb != null) {
-                        if (micStyle == "bubble") {
-                            val screenW = resources.displayMetrics.widthPixels
-                            Store.setBubbleSpot(this, p.x + p.width / 2 > screenW / 2, p.y / resources.displayMetrics.heightPixels.toFloat())
-                        } else {
+                    if (moved && bubbleStyle) {
+                        // Up and down its edge. A drag across the middle of the screen moves it to the other edge.
+                        val screenW = resources.displayMetrics.widthPixels
+                        val wasRight = Store.bubbleSpot(this).first
+                        val right = if (wasRight) e.rawX > screenW / 2f else e.rawX > screenW / 2f
+                        Store.setBubbleSpot(this, right, p.y / resources.displayMetrics.heightPixels.toFloat())
+                        render()
+                        SaydLog.add("strip: bubble mic moved")
+                        place()
+                    } else if (moved && kb != null) {
+                        run {
                             val gap = dp(8)
                             Store.setCornerSpot(this, ((p.x - kb.left - gap).toFloat() / (kb.width() - p.width - gap * 2)).coerceIn(0f, 1f))
                         }
@@ -638,6 +765,14 @@ class BubbleService : AccessibilityService() {
         textSize = size
         maxLines = 1
         if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+
+    /** The bubble's shape: round on the side facing the screen, flat against the edge it's docked to. */
+    private fun edgeTab(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        val r = dp(28).toFloat()
+        val right = Store.bubbleSpot(this@BubbleService).first
+        cornerRadii = if (right) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
     }
 
     private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {

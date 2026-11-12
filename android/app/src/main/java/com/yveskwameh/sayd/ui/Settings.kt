@@ -287,6 +287,10 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                                 },
                                 Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
                             )
+                            if (!state.isPro) Txt(
+                                if (state.debuggable) "Corner, Beside and Bubble are Pro. This test build has them all." else "Corner, Beside and Bubble come with Pro.",
+                                Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.accentText, FontWeight.SemiBold, lineHeight = 18.sp),
+                            )
                             if (state.micStyle != "strip") Txt(
                                 "Tap the mic to talk. Press and hold it to pick a style.",
                                 Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),

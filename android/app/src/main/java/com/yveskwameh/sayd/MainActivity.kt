@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity(), Host {
         Store.token(this)?.let { t ->
             Thread {
                 val ok = Api.refreshAccount(t)
+                Store.rememberPlan(this)
                 runOnUiThread {
                     if (!ok) Store.setToken(this, null, null)
                     state.refresh()
