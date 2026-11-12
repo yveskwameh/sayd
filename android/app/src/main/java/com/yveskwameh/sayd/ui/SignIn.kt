@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -333,10 +334,14 @@ private fun CodeBoxes(code: String, onChange: (String) -> Unit) {
     LaunchedEffect(Unit) { delay(300); try { focus.requestFocus() } catch (_: Exception) {} }
     BasicTextField(
         code, { onChange(it.filter(Char::isDigit).take(6)) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         cursorBrush = SolidColor(Color.Transparent),
         textStyle = textStyle(1.sp, Color.Transparent),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "6-digit code, ${code.length} typed" },
+        // A one-time code, not a password: keyboards and autofill offer the code from the email or a text.
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics {
+            contentDescription = "6-digit code, ${code.length} typed"
+            contentType = androidx.compose.ui.autofill.ContentType.SmsOtpCode
+        },
         decorationBox = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(6) { i ->

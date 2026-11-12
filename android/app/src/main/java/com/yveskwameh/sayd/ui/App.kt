@@ -237,6 +237,7 @@ fun SaydApp(state: SaydState, host: Host) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             when (state.screen) {
                 Screen.SignIn -> SignInScreen(onOpenUrl = { host.openUrl(it) }) { token, email ->
+                    state.previewSignIn = false
                     Store.setToken(ctx, token, email)
                     // Every sign-in, new or returning account, goes through setup and a first dictation.
                     Store.setSetupDone(ctx, false)
