@@ -40,8 +40,17 @@ class MainActivity : ComponentActivity(), Host {
         state = SaydState(applicationContext)
         state.refresh(initial = true)
         setContent { SaydApp(state, this) }
+        // Updates (direct build only): checked after 15 seconds, then every four hours.
+        Updates.changed = { state.updates++ }
+        if (BuildConfig.DEBUG) intent?.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
+        Updates.start(this)
         // Debug builds only: adb shell am start -n com.yveskwameh.sayd/.MainActivity --ez sendTestReport true
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("sendTestReport", false) == true) CrashReports.sendTest(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (BuildConfig.DEBUG) intent.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
     }
 
     override fun onResume() {

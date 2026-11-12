@@ -589,6 +589,7 @@ class BubbleService : AccessibilityService() {
 
     private fun begin() {
         if (Store.token(this) == null) { toast("Open Sayd and sign in first."); return }
+        if (Updates.required) { toast("Open Sayd and update it to keep dictating."); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             toast("Open Sayd and allow the microphone."); return
         }

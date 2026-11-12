@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +66,7 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
                 contentAlignment = Alignment.Center,
             ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold)) }
         }
+        UpdateCard(state)
         if (land) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -385,4 +387,47 @@ private fun andList(items: List<String>) = when (items.size) {
     0 -> ""
     1 -> items[0]
     else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
+}
+
+/**
+ * "Sayd 0.0.5 is ready" with Update, like the Mac's update card. Only when an update has downloaded and checked out.
+ * An important or required update says so.
+ */
+@Composable
+private fun UpdateCard(state: SaydState) {
+    state.updates // redraws when the updater changes
+    val u = com.yveskwameh.sayd.Updates
+    if (u.state != com.yveskwameh.sayd.Updates.State.Ready && u.state != com.yveskwameh.sayd.Updates.State.Installing) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier.padding(top = 14.dp).fillMaxWidth().card(C.hero, 22.dp).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Txt(
+                if (u.required) "Update Sayd to keep dictating" else "Sayd ${u.newVersion} is ready",
+                style = textStyle(15.sp, C.onHero, FontWeight.SemiBold),
+            )
+            Txt(
+                if (u.state == com.yveskwameh.sayd.Updates.State.Installing) "Updating. Sayd opens again in a moment."
+                else u.notes.ifBlank { if (u.important) "An important update." else "Takes a few seconds." },
+                Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp), maxLines = 2,
+            )
+        }
+        if (u.state == com.yveskwameh.sayd.Updates.State.Ready) {
+            PrimaryButton("Update", fill = C.heroAccent, ink = C.onHeroAccent) { runUpdate(ctx, state) }
+        }
+    }
+}
+
+/** Checks, or installs when an update is ready. The first install asks Android for "Install unknown apps". */
+fun runUpdate(ctx: android.content.Context, state: SaydState) {
+    val u = com.yveskwameh.sayd.Updates
+    if (u.state == com.yveskwameh.sayd.Updates.State.Ready) {
+        u.install(ctx) { ask ->
+            state.toast = "Allow Sayd to install its updates, then tap Update again"
+            ctx.startActivity(ask.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    } else u.check(ctx)
 }

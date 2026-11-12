@@ -84,6 +84,12 @@ fun SaydApp(state: SaydState, host: Host) {
     var spokeSecs by remember { mutableStateOf(0.0) }
 
     fun startTalk(first: Boolean) {
+        // Older than the minimum version: dictation waits for the update (a broken build, or a server change).
+        if (com.yveskwameh.sayd.Updates.required) {
+            state.toast = "Update Sayd to keep dictating"
+            runUpdate(ctx, state)
+            return
+        }
         if (!state.micOn) {
             host.requestMic { granted ->
                 state.refresh()
@@ -379,6 +385,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             state.shareCrashReports = !state.shareCrashReports
             com.yveskwameh.sayd.CrashReports.update(ctx)
         },
+        update = { runUpdate(ctx, state) },
         sendTestReport = { com.yveskwameh.sayd.CrashReports.sendTest(ctx); state.toast = "Test report sent" },
     )
 

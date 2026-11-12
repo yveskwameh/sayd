@@ -13,13 +13,44 @@ android {
         // Android 10 and up (Wispr Flow needs 13). Typing at the cursor needs 13; older phones use the other steps.
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.0.4"
+        // A release passes its own numbers (scripts/publish-android-update.sh): -PsaydVersionCode=5 -PsaydVersionName=0.0.5
+        versionCode = providers.gradleProperty("saydVersionCode").orNull?.toInt() ?: 4
+        versionName = providers.gradleProperty("saydVersionName").orNull ?: "0.0.4"
+    }
+
+    // Release signing: the upload key stays on Yves's Mac, never in the repo. ~/.gradle/gradle.properties holds
+    //   SAYD_KEYSTORE=/Users/…/sayd-upload.jks, SAYD_KEYSTORE_PASSWORD=…, SAYD_KEY_ALIAS=sayd, SAYD_KEY_PASSWORD=…
+    // Without them a release build is left unsigned. Every update must be signed with the same key (Android refuses
+    // an update signed by another key, and Updates.kt checks it too), so the key file needs a safe backup.
+    val keystore = providers.gradleProperty("SAYD_KEYSTORE").orNull
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.gradleProperty("SAYD_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.gradleProperty("SAYD_KEY_ALIAS").get()
+            keyPassword = providers.gradleProperty("SAYD_KEY_PASSWORD").get()
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    // Two ways Sayd reaches phones (12 Nov 2026):
+    //   direct: the download from getsayd.xyz. It updates itself (Updates.kt), like the Mac and Windows apps.
+    //   play:   the Play Store. Google Play updates it, and Play doesn't allow an app that installs apps.
+    flavorDimensions += "store"
+    productFlavors {
+        create("direct") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 

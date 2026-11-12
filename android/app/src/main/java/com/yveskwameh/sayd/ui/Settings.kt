@@ -68,6 +68,7 @@ class SettingsActions(
     val micStyle: (String) -> Unit,
     val shareCrashReports: () -> Unit,
     val sendTestReport: () -> Unit,
+    val update: () -> Unit,
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -425,7 +426,23 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone", divider = false, onClick = actions.signOut)
                     }
                     Group("About") {
-                        SettingRow(R.drawable.hi_info, "Version", "Sayd ${BuildConfig.VERSION_NAME} for Android", divider = false)
+                        state.updates // redraws when the updater changes
+                        val u = com.yveskwameh.sayd.Updates
+                        SettingRow(
+                            R.drawable.hi_info, "Version",
+                            "Sayd ${BuildConfig.VERSION_NAME} for Android. " + when (u.state) {
+                                com.yveskwameh.sayd.Updates.State.Off -> "Updates come from Google Play."
+                                com.yveskwameh.sayd.Updates.State.Checking -> "Checking for updates."
+                                com.yveskwameh.sayd.Updates.State.Downloading -> "Downloading ${u.newVersion}."
+                                com.yveskwameh.sayd.Updates.State.Ready -> "${u.newVersion} is ready. Tap to update."
+                                com.yveskwameh.sayd.Updates.State.Installing -> "Updating to ${u.newVersion}."
+                                com.yveskwameh.sayd.Updates.State.UpToDate -> "Up to date."
+                                com.yveskwameh.sayd.Updates.State.Failed -> "Couldn't check. Tap to try again."
+                                com.yveskwameh.sayd.Updates.State.Idle -> "Tap to check for updates."
+                            },
+                            divider = false,
+                            onClick = if (u.state == com.yveskwameh.sayd.Updates.State.Off) null else actions.update,
+                        )
                     }
                 }
                 Detail.Progress -> ProgressPage(state.stats)

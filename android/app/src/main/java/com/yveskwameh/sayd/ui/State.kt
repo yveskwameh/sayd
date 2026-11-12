@@ -72,6 +72,8 @@ class SaydState(private val app: Context) {
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
     var shareCrashReports by mutableStateOf(true)
+    /** Goes up whenever the updater's state changes, so screens showing it redraw. */
+    var updates by mutableIntStateOf(0)
     /** How the mic shows over other apps: strip, corner, field or bubble (Store.micStyle). */
     var micStyle by mutableStateOf("strip")
     /** "system", "light" or "dark", like the desktop's Appearance setting. */
