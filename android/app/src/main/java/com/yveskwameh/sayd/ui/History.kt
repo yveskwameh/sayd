@@ -8,6 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -92,19 +96,22 @@ fun HistoryLayer(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) { TapePeek(state) }
 
-        // Opens at the top. Only a Recent card (which opens one dictation) scrolls, to that row.
+        // Opens at the top. Only a Recent card (which opens one dictation) scrolls, to that row, once as History opens.
+        // Opening a row inside History never scrolls (it used to jump the row up under the status bar).
         val list = rememberLazyListState(0, 0)
-        LaunchedEffect(expanded) {
-            if (expanded == 0L) return@LaunchedEffect
+        val openedWith = remember { expanded }
+        val topGap = with(density) { (WindowInsets.statusBars.getTop(this) + 12.dp.roundToPx()) }
+        LaunchedEffect(Unit) {
+            if (openedWith == 0L) return@LaunchedEffect
             var index = 1 // the title item
             var lastDay = ""
             for (e in state.history) {
                 val day = dayLabel(e.time)
                 if (day != lastDay) { lastDay = day; index++ }
-                if (e.time == expanded) break
+                if (e.time == openedWith) break
                 index++
             }
-            list.animateScrollToItem(index)
+            list.animateScrollToItem(index, -topGap)
         }
         LazyColumn(
             Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) },
@@ -131,6 +138,11 @@ fun HistoryLayer(
                 item(key = e.time) { HistoryRow(state, e, expanded == e.time) { onToggle(e.time) } }
             }
         }
+        // Rows scroll under the status bar, not through its icons.
+        Box(
+            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                .graphicsLayer { alpha = ((progress() - 0.15f) / 0.55f).coerceIn(0f, 1f) }.background(C.hero),
+        )
     }
 }
 
