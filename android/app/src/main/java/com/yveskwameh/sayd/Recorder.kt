@@ -17,6 +17,20 @@ class Recorder {
     @Volatile private var running = false
     @Volatile var level = 0f
         private set
+
+    /**
+     * Loudness for the voice wave, worked out like the Mac (AudioRecorder.swift): RMS in dB, -50 dB is 0 and
+     * -10 dB is 1. One reading every 40 ms (25 a second), the last 48 kept for the wave.
+     */
+    @Volatile var voice = 0f
+        private set
+    private val wave = FloatArray(48)
+    private var waveHead = 0
+
+    /** The last [count] voice readings, oldest first. */
+    fun waveLevels(count: Int): FloatArray = synchronized(wave) {
+        FloatArray(count) { i -> wave[(waveHead - count + i + wave.size * 2) % wave.size] }
+    }
     /** True once anything louder than a quiet room was heard. All zeros means Android or the emulator muted the mic. */
     @Volatile var heardSound = false
         private set
@@ -47,7 +61,7 @@ class Recorder {
         record = r
         running = true
         thread = Thread {
-            val buf = ShortArray(1600)
+            val buf = ShortArray(640) // 40 ms, so the wave moves 25 times a second like the Mac
             val bytes = ByteBuffer.allocate(buf.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             var loudSeen = false
             while (running) {
@@ -55,11 +69,21 @@ class Recorder {
                 if (n <= 0) continue
                 bytes.clear()
                 var peak = 0
+                var sum = 0.0
                 for (i in 0 until n) {
                     bytes.putShort(buf[i])
-                    peak = maxOf(peak, kotlin.math.abs(buf[i].toInt()))
+                    val v = buf[i].toInt()
+                    peak = maxOf(peak, kotlin.math.abs(v))
+                    sum += (v / 32768.0) * (v / 32768.0)
                 }
                 level = peak / 32768f
+                val rms = kotlin.math.sqrt(sum / n)
+                val db = 20 * kotlin.math.log10(maxOf(rms, 0.000_01))
+                voice = ((db + 50) / 40).toFloat().coerceIn(0f, 1f)
+                synchronized(wave) {
+                    wave[waveHead] = voice
+                    waveHead = (waveHead + 1) % wave.size
+                }
                 peakSeen = maxOf(peakSeen, peak)
                 if (peak > 1500) {
                     loudSeen = true

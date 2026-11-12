@@ -229,7 +229,7 @@ fun SaydApp(state: SaydState, host: Host) {
 
             Flood(
                 state,
-                level = { recorder?.level ?: 0f },
+                wave = { n -> recorder?.waveLevels(n) ?: FloatArray(n) },
                 onCancel = { cancelTalk() },
                 onDone = { finishTalk() },
                 onRestyle = { restyle(it) },

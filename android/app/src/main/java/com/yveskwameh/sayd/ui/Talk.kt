@@ -68,7 +68,7 @@ import kotlin.math.hypot
 @Composable
 fun Flood(
     state: SaydState,
-    level: () -> Float,
+    wave: (Int) -> FloatArray,
     onCancel: () -> Unit,
     onDone: () -> Unit,
     onRestyle: (String) -> Unit,
@@ -120,7 +120,7 @@ fun Flood(
             ) { t ->
                 when (t) {
                     Talk.Closed -> Box(Modifier.fillMaxSize())
-                    Talk.Listening -> Listening(state, level, onCancel, onDone)
+                    Talk.Listening -> Listening(state, wave, onCancel, onDone)
                     is Talk.Writing -> Writing(t.mode)
                     is Talk.Result -> Result(state, t, onRestyle, onCopyClose, onAgain)
                     is Talk.Problem -> Problem(t.message, onCancel, onAgain)
@@ -131,37 +131,15 @@ fun Flood(
 }
 
 @Composable
-private fun Listening(state: SaydState, level: () -> Float, onCancel: () -> Unit, onDone: () -> Unit) {
+private fun Listening(state: SaydState, wave: (Int) -> FloatArray, onCancel: () -> Unit, onDone: () -> Unit) {
     var seconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); seconds++ } }
-    // The mic level, smoothed every frame and read only while drawing.
-    var smoothLevel by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) withFrameNanos { smoothLevel += (level().coerceIn(0f, 1f) * 3f - smoothLevel) * 0.25f }
-    }
+
     Column(Modifier.fillMaxSize()) {
         Label(if (state.firstTalk) "Listening · your first one" else "Listening", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, C.heroAccent)
         Txt("Talk like you would to a friend. Tap the tick when you're done.", Modifier.padding(top = 16.dp), textStyle(30.sp, C.onHero, serif = true, lineHeight = 38.sp))
         Spacer(Modifier.weight(1f))
-        // Word blocks that grow with your voice.
-        val widths = listOf(18, 34, 12, 28, 20, 40, 14, 24, 30, 16)
-        Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            widths.forEachIndexed { i, w ->
-                Box(
-                    Modifier
-                        .width(w.dp)
-                        .height(12.dp)
-                        .graphicsLayer {
-                            val wave = 0.45f + 0.55f * kotlin.math.abs(kotlin.math.sin(i * 1.7f + seconds))
-                            val v = (smoothLevel * wave).coerceIn(0.15f, 1f)
-                            scaleY = 0.6f + v * 1.6f
-                            alpha = 0.35f + v * 0.65f
-                        }
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(C.heroAccent),
-                )
-            }
-        }
+        VoiceWave(wave, C.heroAccent, Modifier.fillMaxWidth().height(96.dp))
         Txt("0:%02d".format(seconds), Modifier.padding(top = 10.dp), textStyle(13.sp, C.onHeroMuted))
         Spacer(Modifier.height(24.dp))
         Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
@@ -242,4 +220,39 @@ private fun RoundButton(icon: Int, label: String, fill: Color, ink: Color, onCli
         Modifier.size(64.dp).clip(CircleShape).background(fill).semantics { contentDescription = label }.tap(scale = 0.9f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Hi(icon, ink, 26.dp) }
+}
+
+/**
+ * The voice wave, like the Mac's pill: the newest loudness enters on the right and the bars scroll left,
+ * 25 readings a second. Drawn on a Canvas from a small array, so a frame costs one draw call, no layout.
+ */
+@Composable
+fun VoiceWave(wave: (Int) -> FloatArray, color: Color, modifier: Modifier = Modifier, bars: Int = 36) {
+    val shown = remember { FloatArray(bars) }
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos {
+            val target = wave(bars)
+            for (i in 0 until bars) shown[i] += (target[i] - shown[i]) * 0.35f
+            frame++
+        }
+    }
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Your voice" }) {
+        frame // redraw every frame
+        val gap = 4.dp.toPx()
+        val w = ((size.width - gap * (bars - 1)) / bars).coerceAtMost(6.dp.toPx())
+        val total = w * bars + gap * (bars - 1)
+        var x = (size.width - total) / 2f
+        val minH = 6.dp.toPx()
+        for (i in 0 until bars) {
+            val h = minH + (size.height - minH) * shown[i]
+            drawRoundRect(
+                color = color.copy(alpha = 0.45f + 0.55f * (i + 1f) / bars),
+                topLeft = androidx.compose.ui.geometry.Offset(x, (size.height - h) / 2f),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2f),
+            )
+            x += w + gap
+        }
+    }
 }
