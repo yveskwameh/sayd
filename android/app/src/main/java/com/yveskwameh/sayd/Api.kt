@@ -27,12 +27,19 @@ object Api {
         return reply.getString("token")
     }
 
-    /** The plan and this week's words. Returns false when the session ended. */
+    /**
+     * The plan and this week's words. Returns false only when the server says the session ended.
+     * A network failure (no signal, a timeout, a TLS handshake cut off on mobile data) keeps the last known plan:
+     * it used to escape from here and crash the whole app, strip included, on a weak connection (12 Nov 2026).
+     */
     fun refreshAccount(token: String): Boolean = try {
         Account.apply(send("GET", "/v1/me", null, token))
         true
     } catch (e: ApiError) {
-        if (e.code == "signed_out") false else true
+        e.code != "signed_out"
+    } catch (e: Exception) {
+        SaydLog.add("account: couldn't refresh (${e.javaClass.simpleName}), keeping the last plan")
+        true
     }
 
     fun signOut(token: String) {
