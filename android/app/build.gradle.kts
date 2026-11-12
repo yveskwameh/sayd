@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -12,14 +13,18 @@ android {
         // Android 10 and up (Wispr Flow needs 13). Typing at the cursor needs 13; older phones use the other steps.
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.0.3"
+        versionCode = 4
+        versionName = "0.0.4"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
         }
+    }
+
+    buildFeatures {
+        compose = true
     }
 
     compileOptions {
@@ -34,4 +39,13 @@ kotlin {
     }
 }
 
-// No libraries on purpose: the bubble test uses only Android itself, so nothing else can be the cause of a problem.
+// The app's own screens use Jetpack Compose (Yves picked it on 12 Nov 2026 for design D's motion).
+// The bubble (BubbleService) still uses plain Android views only.
+dependencies {
+    // Compose April 2026 release (1.11). The August release (1.12) needs compileSdk 37 and AGP 9.1, so not yet.
+    implementation(platform("androidx.compose:compose-bom:2026.04.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.activity:activity-compose:1.10.1")
+}

@@ -52,6 +52,19 @@ object Store {
         prefs(c).edit().putStringSet("tucked", set).apply()
     }
 
+    // MARK: Setup
+
+    /** True once the person finished setup and their first dictation (or skipped it). */
+    fun setupDone(c: Context): Boolean = prefs(c).getBoolean("setupDone", false)
+    fun setSetupDone(c: Context, done: Boolean) = prefs(c).edit().putBoolean("setupDone", done).apply()
+
+    /** Every tucked app, for Settings, Hidden in. */
+    fun tuckedApps(c: Context): Set<String> = prefs(c).getStringSet("tucked", emptySet()) ?: emptySet()
+
+    /** Lower music and videos while you talk (on by default, like the Mac). */
+    fun duck(c: Context): Boolean = prefs(c).getBoolean("duck", true)
+    fun setDuck(c: Context, on: Boolean) = prefs(c).edit().putBoolean("duck", on).apply()
+
     // MARK: Dictionary
 
     fun dictionary(c: Context): List<String> =

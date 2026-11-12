@@ -48,4 +48,23 @@ object Dictation {
         }
         return Result(raw, text, mode, engine, note)
     }
+
+    /** Writes the same words again in another style (the talk screen's "Try another style"). Call off the main thread. */
+    fun restyle(c: Context, token: String, raw: String, mode: String): Result {
+        val id = UUID.randomUUID().toString()
+        val cleaned = TextCleaner.clean(raw)
+        if (cleaned.isBlank()) throw NothingHeard()
+        if (!Writer.usesAI(mode)) return Result(raw, cleaned, "instant", "Instant", null)
+        if (!Account.allows(mode)) {
+            return Result(raw, if (mode == "structure") TextCleaner.paragraphs(cleaned) else cleaned, "instant", "Instant",
+                "${Writer.shortTitle(mode)} is part of Pro, so Sayd used Instant.")
+        }
+        return try {
+            Result(raw, TextCleaner.tidy(Writer.rewrite(token, cleaned, mode, Store.dictionary(c), id)), mode, "Sayd cloud", null)
+        } catch (e: Exception) {
+            SaydLog.add("restyle: failed ${e.javaClass.simpleName}")
+            Result(raw, if (mode == "structure") TextCleaner.paragraphs(cleaned) else cleaned, "instant", "Instant",
+                "The ${Writer.shortTitle(mode)} style didn't go through, so Sayd used Instant.")
+        }
+    }
 }

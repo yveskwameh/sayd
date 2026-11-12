@@ -1,0 +1,164 @@
+package com.yveskwameh.sayd.ui
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.yveskwameh.sayd.Account
+import com.yveskwameh.sayd.BubbleService
+import com.yveskwameh.sayd.Store
+import com.yveskwameh.sayd.Writer
+import java.util.Calendar
+
+enum class Screen { SignIn, Setup, Main }
+enum class Tab { Home, History, Settings }
+enum class Detail { None, Dictionary, AppStyles, Hidden, Plan, Log }
+
+/** What the talk screen is doing. */
+sealed class Talk {
+    data object Closed : Talk()
+    data object Listening : Talk()
+    data class Writing(val mode: String) : Talk()
+    data class Result(val raw: String, val text: String, val mode: String, val note: String?) : Talk()
+    data class Problem(val message: String) : Talk()
+}
+
+/** The four styles in the order the pill shows them. */
+val pillModes = listOf("polish", "instant", "structure", "pidgin")
+
+/** Everything the screens read. Lives as long as the activity; refresh() re-reads the phone. */
+class SaydState(private val app: Context) {
+    var screen by mutableStateOf(Screen.SignIn)
+    var tab by mutableStateOf(Tab.Home)
+    var detail by mutableStateOf(Detail.None)
+
+    var signedIn by mutableStateOf(false)
+    var email by mutableStateOf<String?>(null)
+    var planTitle by mutableStateOf("Free")
+    var isPro by mutableStateOf(false)
+    var cloudLeft by mutableIntStateOf(Account.FREE_CLOUD_WORDS)
+
+    var micOn by mutableStateOf(false)
+    var bubbleOn by mutableStateOf(false)
+    var batteryOn by mutableStateOf(false)
+
+    /** Setup card on top: 0 microphone, 1 typing (Accessibility), 2 battery, 3 "You're set". */
+    var setupStep by mutableIntStateOf(0)
+
+    var mode by mutableStateOf("polish")
+    var history by mutableStateOf<List<Store.Entry>>(emptyList())
+    var failed by mutableStateOf<Store.Failed?>(null)
+    var dictionary by mutableStateOf<List<String>>(emptyList())
+    var duck by mutableStateOf(true)
+    var tucked by mutableStateOf<Set<String>>(emptySet())
+    var appStyles by mutableStateOf<Map<String, String>>(emptyMap())
+    /** History row to open (from a Recent card). */
+    var openEntry by mutableStateOf(0L)
+
+    var talk by mutableStateOf<Talk>(Talk.Closed)
+    /** The first dictation after setup: the flood grows from the big mic in the middle. */
+    var firstTalk by mutableStateOf(false)
+    /** Time of a dictation that just landed in Recent, so it drops in. */
+    var justAdded by mutableStateOf(0L)
+
+    // Where things sit on screen, for the flood and the tape opening.
+    var micCenter by mutableStateOf(Offset.Zero)
+    var bigMicCenter by mutableStateOf(Offset.Zero)
+    var tapeBounds by mutableStateOf(Rect.Zero)
+
+    var toast by mutableStateOf<String?>(null)
+
+    /** Re-reads the phone. Only the first call (and signing out) decides which screen shows. */
+    fun refresh(initial: Boolean = false) {
+        signedIn = Store.token(app) != null
+        email = Store.email(app)
+        planTitle = Account.planTitle
+        isPro = Account.isPro
+        cloudLeft = Account.cloudLeft
+        micOn = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        bubbleOn = bubbleEnabled()
+        batteryOn = app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)
+        mode = Store.mode(app)
+        history = Store.history(app)
+        failed = Store.failed(app)?.first
+        dictionary = Store.dictionary(app)
+        duck = Store.duck(app)
+        tucked = Store.tuckedApps(app)
+        appStyles = Store.appStyles(app)
+        if (initial || !signedIn || screen == Screen.SignIn) {
+            screen = when {
+                !signedIn -> Screen.SignIn
+                !Store.setupDone(app) -> Screen.Setup
+                else -> Screen.Main
+            }
+        }
+    }
+
+    /** Moves past setup cards whose permission is already on (for example after coming back from Settings). */
+    fun advanceSetup() {
+        var s = setupStep
+        if (s == 0 && micOn) s = 1
+        if (s == 1 && bubbleOn) s = 2
+        if (s == 2 && batteryOn) s = 3
+        setupStep = s
+    }
+
+    fun setMode(m: String) {
+        mode = m
+        Store.setMode(app, m)
+    }
+
+    private fun bubbleEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(app, BubbleService::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+    }
+
+    fun copy(text: String) {
+        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sayd", text))
+    }
+
+    fun appName(pkg: String?): String {
+        if (pkg == null) return "Sayd"
+        if (pkg == app.packageName) return "Sayd"
+        return try {
+            app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+            pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        }
+    }
+
+    val debuggable get() = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /** Words said since Monday 00:00 on this phone. */
+    fun weekWords(): Int {
+        val cal = Calendar.getInstance().apply {
+            firstDayOfWeek = Calendar.MONDAY
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        if (cal.timeInMillis > System.currentTimeMillis()) cal.add(Calendar.WEEK_OF_YEAR, -1)
+        val since = cal.timeInMillis
+        return history.filter { it.time >= since }.sumOf { e -> e.text.split(Regex("\\s+")).count { it.isNotBlank() } }
+    }
+
+    fun styleName(m: String) = Writer.shortTitle(m)
+}
+
+/** Word blocks for a line of text: one block per word, width from the word's length, longer words lit. */
+fun blocksFor(text: String, max: Int = 9): List<Pair<Float, Boolean>> =
+    text.split(Regex("\\s+")).filter { it.isNotBlank() }.take(max).map { w ->
+        val n = w.trim { !it.isLetterOrDigit() }.length
+        (6f + n * 3.4f).coerceIn(8f, 34f) to (n >= 7)
+    }

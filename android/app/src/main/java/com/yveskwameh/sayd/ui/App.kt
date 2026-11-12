@@ -1,0 +1,330 @@
+package com.yveskwameh.sayd.ui
+
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yveskwameh.sayd.Account
+import com.yveskwameh.sayd.Api
+import com.yveskwameh.sayd.ApiError
+import com.yveskwameh.sayd.Dictation
+import com.yveskwameh.sayd.Recorder
+import com.yveskwameh.sayd.SaydLog
+import com.yveskwameh.sayd.Store
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What only the activity can do: Android permission prompts, system settings, the browser, bar colours. */
+interface Host {
+    fun requestMic(done: (Boolean) -> Unit)
+    fun openAccessibility()
+    fun requestBattery()
+    fun openUrl(url: String)
+    fun lightBars(light: Boolean)
+}
+
+@Composable
+fun SaydApp(state: SaydState, host: Host) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val reduce = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    var recorder by remember { mutableStateOf<Recorder?>(null) }
+    var engine by remember { mutableStateOf("Sayd cloud") }
+
+    fun startTalk(first: Boolean) {
+        if (!state.micOn) {
+            host.requestMic { granted ->
+                state.refresh()
+                if (granted) startTalk(first)
+                else state.toast = "Sayd needs the microphone to hear you"
+            }
+            return
+        }
+        val r = Recorder()
+        state.firstTalk = first
+        if (!r.start()) {
+            state.talk = Talk.Problem("Android didn't let Sayd use the microphone. Check its permission in Settings.")
+            return
+        }
+        recorder = r
+        state.talk = Talk.Listening
+        SaydLog.add("talk: listening" + if (first) " (first one)" else "")
+    }
+
+    fun stopRecorder(): Recorder? {
+        val r = recorder ?: return null
+        recorder = null
+        return r
+    }
+
+    fun cancelTalk() {
+        stopRecorder()?.stop()
+        state.talk = Talk.Closed
+    }
+
+    fun finishTalk() {
+        val r = stopRecorder() ?: return
+        val wav = r.stop()
+        if (!r.heardSound || r.seconds() < 0.4) {
+            state.talk = Talk.Problem("Sayd didn't hear anything. Try again a little closer to the mic.")
+            return
+        }
+        val token = Store.token(ctx) ?: return
+        val mode = Store.styleFor(ctx, ctx.packageName)
+        state.talk = Talk.Writing(mode)
+        scope.launch {
+            val result: Any = withContext(Dispatchers.IO) {
+                try { Dictation.run(ctx, token, wav, ctx.packageName) } catch (e: Exception) { e }
+            }
+            when (result) {
+                is Dictation.Result -> {
+                    engine = result.engine
+                    state.talk = Talk.Result(result.raw, result.text, result.mode, result.note)
+                    // The first one: Home is put in place under the flood, so closing lands on it.
+                    if (state.firstTalk) { state.screen = Screen.Main; state.tab = Tab.Home }
+                }
+                is Dictation.NothingHeard -> state.talk = Talk.Problem("Sayd didn't catch any words. Try again.")
+                is ApiError -> state.talk = Talk.Problem(result.message ?: "That didn't go through. Try again.")
+                else -> {
+                    Store.saveFailed(ctx, wav, Store.Failed(ctx.packageName, mode, "No connection", System.currentTimeMillis()))
+                    state.refresh()
+                    state.talk = Talk.Problem("That didn't go through. It's kept in History for 24 hours so you can try again.")
+                }
+            }
+        }
+    }
+
+    fun restyle(m: String) {
+        val res = state.talk as? Talk.Result ?: return
+        val token = Store.token(ctx) ?: return
+        state.setMode(m)
+        state.talk = Talk.Writing(m)
+        scope.launch {
+            val r: Any = withContext(Dispatchers.IO) { try { Dictation.restyle(ctx, token, res.raw, m) } catch (e: Exception) { e } }
+            state.talk = if (r is Dictation.Result) {
+                engine = r.engine
+                Talk.Result(r.raw, r.text, r.mode, r.note)
+            } else res.copy(note = "That style didn't go through. Here's the last version.")
+        }
+    }
+
+    fun copyAndClose() {
+        val res = state.talk as? Talk.Result ?: return
+        val now = System.currentTimeMillis()
+        state.copy(res.text)
+        Store.add(ctx, Store.Entry(now, ctx.packageName, res.mode, res.raw, res.text, "copied in Sayd", engine))
+        if (state.firstTalk) Store.setSetupDone(ctx, true)
+        state.refresh()
+        state.justAdded = now
+        state.tab = Tab.Home
+        state.talk = Talk.Closed
+        state.toast = "Copied. Paste it anywhere"
+    }
+
+    fun retryFailed() {
+        val token = Store.token(ctx) ?: return
+        val (f, wav) = Store.failed(ctx) ?: return
+        state.toast = "Trying again"
+        scope.launch {
+            val r: Any = withContext(Dispatchers.IO) { try { Dictation.run(ctx, token, wav, f.app) } catch (e: Exception) { e } }
+            if (r is Dictation.Result) {
+                state.copy(r.text)
+                Store.add(ctx, Store.Entry(System.currentTimeMillis(), f.app, r.mode, r.raw, r.text, "copied after trying again", r.engine))
+                Store.clearFailed(ctx)
+                state.toast = "Copied. Paste it where you need it"
+            } else state.toast = "It still didn't go through. Try again in a moment"
+            state.refresh()
+        }
+    }
+
+    BackHandler(enabled = state.talk != Talk.Closed || state.detail != Detail.None || (state.screen == Screen.Main && state.tab != Tab.Home)) {
+        when {
+            state.talk != Talk.Closed -> cancelTalk()
+            state.detail != Detail.None -> state.detail = Detail.None
+            else -> state.tab = Tab.Home
+        }
+    }
+
+    val lightScreen = state.screen == Screen.Main && state.tab != Tab.History && state.talk == Talk.Closed
+    SideEffect { host.lightBars(lightScreen) }
+
+    CompositionLocalProvider(LocalReduceMotion provides reduce) {
+        Box(Modifier.fillMaxSize().background(C.White)) {
+            when (state.screen) {
+                Screen.SignIn -> SignInScreen { token, email ->
+                    Store.setToken(ctx, token, email)
+                    state.refresh(initial = true)
+                    state.setupStep = 0
+                    state.advanceSetup()
+                }
+                Screen.Setup -> SetupScreen(
+                    state,
+                    onMic = { host.requestMic { state.refresh(); state.advanceSetup() } },
+                    onTyping = {
+                        SaydLog.add("setup: agreed to the accessibility disclosure")
+                        host.openAccessibility()
+                    },
+                    onBattery = { host.requestBattery() },
+                    onSkip = { state.setupStep += 1 },
+                    onFirstTalk = { startTalk(first = true) },
+                    onLater = {
+                        Store.setSetupDone(ctx, true)
+                        state.screen = Screen.Main
+                        state.tab = Tab.Home
+                    },
+                )
+                Screen.Main -> MainScreens(state, host, onTalk = { startTalk(first = false) }, onRetry = { retryFailed() })
+            }
+
+            Flood(
+                state,
+                level = { recorder?.level ?: 0f },
+                onCancel = { cancelTalk() },
+                onDone = { finishTalk() },
+                onRestyle = { restyle(it) },
+                onCopyClose = { copyAndClose() },
+                onAgain = { state.talk = Talk.Closed; startTalk(state.firstTalk) },
+            )
+
+            val toast = state.toast
+            if (toast != null) {
+                LaunchedEffect(toast) { delay(1800); state.toast = null }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 104.dp)
+                        .clip(RoundedCornerShape(50)).background(C.Ink).padding(horizontal = 18.dp, vertical = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) { Txt(toast, style = textStyle(14.sp, C.White, FontWeight.Medium)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetry: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val histP = remember { Animatable(if (state.tab == Tab.History) 1f else 0f) }
+    var historyShown by remember { mutableStateOf(state.tab == Tab.History) }
+    var expanded by remember { mutableLongStateOf(0L) }
+    val openSpec = smooth<Float>(560)
+    val closeSpec = smooth<Float>(480)
+
+    LaunchedEffect(state.tab) {
+        if (state.tab == Tab.History) {
+            historyShown = true
+            histP.animateTo(1f, openSpec)
+        } else if (historyShown) {
+            if (state.tab == Tab.Home) histP.animateTo(0f, closeSpec) else histP.snapTo(0f)
+            historyShown = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        if (state.tab == Tab.Home || historyShown) {
+            HomeScreen(
+                state,
+                onOpenHistory = { expanded = 0L; state.tab = Tab.History },
+                onOpenEntry = { expanded = it; state.tab = Tab.History },
+                onPlan = { state.tab = Tab.Settings; state.detail = Detail.Plan },
+            )
+        }
+        if (historyShown) {
+            HistoryLayer(
+                state, progress = { histP.value }, expanded = expanded,
+                onToggle = { expanded = if (expanded == it) 0L else it },
+                onRetry = onRetry,
+                onDeleteFailed = { Store.clearFailed(ctx); state.refresh() },
+            )
+        }
+        AnimatedVisibility(
+            state.tab == Tab.Settings,
+            enter = fadeIn(smooth(300)) + slideInVertically(smooth(420)) { it / 14 },
+            exit = fadeOut(smooth(200)),
+        ) {
+            SettingsScreen(
+                state,
+                onStrip = { host.openAccessibility() },
+                onDuck = { Store.setDuck(ctx, !state.duck); state.duck = !state.duck },
+                onDetail = { state.detail = it },
+                onCheckSetup = { state.setupStep = 0; state.advanceSetup(); state.screen = Screen.Setup },
+                onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },
+                onSignOut = {
+                    val t = Store.token(ctx)
+                    Store.setToken(ctx, null, null)
+                    Account.forget()
+                    if (t != null) scope.launch(Dispatchers.IO) { Api.signOut(t) }
+                    state.refresh()
+                },
+            )
+        }
+
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Dock(state.tab, Modifier.weight(1f)) { state.detail = Detail.None; state.tab = it }
+            Spacer(Modifier.width(12.dp))
+            MicButton(
+                onDark = state.tab == Tab.History,
+                modifier = Modifier.onGloballyPositioned { state.micCenter = it.boundsInRoot().center },
+                onClick = onTalk,
+            )
+        }
+
+        var lastDetail by remember { mutableStateOf(Detail.None) }
+        if (state.detail != Detail.None) lastDetail = state.detail
+        AnimatedVisibility(
+            state.detail != Detail.None,
+            enter = slideInHorizontally(smooth(420)) { it } + fadeIn(smooth(200)),
+            exit = slideOutHorizontally(smooth(320)) { it },
+        ) {
+            DetailScreen(
+                state, lastDetail,
+                onBack = { state.detail = Detail.None },
+                onSaveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
+                onAppStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
+                onUnhide = { Store.setTucked(ctx, it, false); state.refresh() },
+                onGoPro = { host.openUrl("https://getsayd.xyz/pricing") },
+            )
+        }
+    }
+}

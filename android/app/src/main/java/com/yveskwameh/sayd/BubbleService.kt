@@ -374,7 +374,7 @@ class BubbleService : AccessibilityService() {
             }
             recorder = r
             startedAt = System.currentTimeMillis()
-            lowerOtherSounds(true)
+            if (Store.duck(this)) lowerOtherSounds(true)
             moveTo(State.RECORDING)
             tick()
         }, 180)

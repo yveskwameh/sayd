@@ -13,7 +13,7 @@ class ApiError(val status: Int, val code: String, message: String) : Exception(m
 /** Sayd's own server, the same routes the Mac and Windows apps use. Call these off the main thread. */
 object Api {
     private const val BASE = "https://api.getsayd.xyz"
-    private const val VERSION = "android-0.0.3"
+    private const val VERSION = "android-0.0.4"
     private val device = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(60)
 
     fun startEmail(email: String) {
