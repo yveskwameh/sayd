@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity(), Host {
         Updates.changed = { state.updates++ }
         if (BuildConfig.DEBUG) intent?.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
         Updates.start(this)
+        // Debug builds only: shows the welcome and sign-in screens without signing out (the account stays).
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("previewSignIn", false) == true) { state.previewSignIn = true; state.screen = com.yveskwameh.sayd.ui.Screen.SignIn }
         // Debug builds only: adb shell am start -n com.yveskwameh.sayd/.MainActivity --ez sendTestReport true
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("sendTestReport", false) == true) CrashReports.sendTest(this)
     }

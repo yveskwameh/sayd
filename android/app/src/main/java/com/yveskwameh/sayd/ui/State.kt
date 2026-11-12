@@ -96,6 +96,8 @@ class SaydState(private val app: Context) {
     var dockBounds by mutableStateOf(Rect.Zero)
 
     var toast by mutableStateOf<String?>(null)
+    /** Debug builds: shows the sign-in screens over a signed-in account, without signing out. */
+    var previewSignIn = false
 
     /** Re-reads the phone. Only the first call (and signing out) decides which screen shows. */
     fun refresh(initial: Boolean = false) {
@@ -119,7 +121,7 @@ class SaydState(private val app: Context) {
         appearance = Store.appearance(app)
         tucked = Store.tuckedApps(app)
         appStyles = Store.appStyles(app)
-        if (initial || !signedIn || screen == Screen.SignIn) {
+        if (!previewSignIn && (initial || !signedIn || screen == Screen.SignIn)) {
             screen = when {
                 !signedIn -> Screen.SignIn
                 !Store.setupDone(app) -> Screen.Setup

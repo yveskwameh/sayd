@@ -236,7 +236,7 @@ fun SaydApp(state: SaydState, host: Host) {
     CompositionLocalProvider(LocalReduceMotion provides reduce, LocalSaydColors provides if (dark) DarkColors else LightColors, LocalLandscape provides landscape) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             when (state.screen) {
-                Screen.SignIn -> SignInScreen { token, email ->
+                Screen.SignIn -> SignInScreen(onOpenUrl = { host.openUrl(it) }) { token, email ->
                     Store.setToken(ctx, token, email)
                     // Every sign-in, new or returning account, goes through setup and a first dictation.
                     Store.setSetupDone(ctx, false)
