@@ -2,6 +2,19 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 12 Nov 2026 (late morning): Home tightened, landscape layouts, Test log question
+- Yves approved the Home review. Home is now: the logo and plan, This week (the total, then time saved, dictations or words a minute, and apps, with Progress), the history card, the style pill, Recent, the streak card (days, today's goal, and now level and XP, which opens Progress), and Dictionary as one row. The This week card, the Progress card and the History tile are gone. The history card shows today's count and apps ("12 dictations today", "In WhatsApp, Sayd and 2 more. Last at 10:31") instead of repeating the latest text, which Recent already shows. Home went from about 2.5 screens to 1.5.
+- Landscape (Yves: layouts broke, it doesn't need to match portrait, put the important buttons where people tap):
+  - The dock becomes a rail on the left with Home, History, Settings and the mic under them, in reach of the left thumb, and the screen's full height goes to content. On the S10e the camera hole is on the left edge on its side, so the rail and every screen clear that safe area first (the rail was squeezed to "Ho..." before that).
+  - Home: two columns (week and style on the left, Recent, streak and Dictionary on the right), so the style pill is on the first screen.
+  - Talk result: the words on the left, the styles, Copy and close and Again on the right. Listening already kept Cancel and Done on screen.
+  - History grows from the rail's History button. Settings and its pages clear the rail.
+  - Setup: the sentence on the left, the cards and "You're set" on the right, cards a little tighter so one with a button and Not now fits.
+  - Sign-in now scrolls (keyboard up or on its side, Send code stays reachable) and sits side by side on its side. Not checked on the phone, since that needs signing out.
+- Whisper echoes the new spelling hint on silence: room noise came back as "Sayd.". A reply made only of hint words now counts as nothing heard. Also "1 words" is "1 word".
+- Test log: debug builds only. Settings shows it when the app is debuggable, and release builds aren't (checked with aapt on a release APK). The log file itself is written in every build and stays on the phone.
+- Stress test again with the new Home and landscape: everything from the morning run, plus Progress and Dictionary from Home 5 times each, 45 tab switches on the rail, and 12 rotations across all tabs. 0 crashes, 0 ANRs. Memory 112 to 115 MB and flat over repeated rotation rounds (Java heap 14 MB), so no leak. A recording during rotation stops cleanly on cancel.
+
 ## 12 Nov 2026 (morning): crash found and fixed, smooth History, real logo, stress test, desktop features
 - Crash (Yves: "the app keeps crashing"). Cause, from the phone's crash log: Api.refreshAccount caught only server errors. A network failure (on MTN mobile data the TLS handshake was cut: SSLHandshakeException "connection closed", or a 10 s timeout) escaped from the bare background thread in MainActivity.onResume, and from the strip's start in BubbleService, and Android killed the whole process, strip included. Every crash with a stack trace (7 between 03:12 and 03:16, plus 09:24) was this one. The server answered the Mac in 0.7 s, so it was the network plus the missing catch. Fix: network failures keep the last known plan and log "account: couldn't refresh". Checked with data and Wi-Fi off: app and strip stay up, 0 crashes.
 - Logo: the top left is now the real two-tone logo from Branding/sayd-logo-*.svg ("say" in ink, the d and its dot in green), drawn as two layers so it follows light, dark and the deep green setup screens. The one-colour sayd_wordmark.xml is gone.
