@@ -22,6 +22,7 @@ Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first,
   - Setup sentence had spaces before its comma and full stop ("hear you ,"). The green fill is now drawn outside the words, punctuation sits right after them and steps aside as the fill grows.
   - A setup card lost its Next button one frame before flying out. It keeps it now, and a card on its way out takes no taps.
   - "1 apps set", and the Progress chart's pale bars were too faint on white (now full accent).
+  - Opening a row inside History scrolled it up under the status bar (the scroll meant for a Recent card ran on every row). Now only a Recent card scrolls, once, to just below the status bar, and rows pass under a green strip behind the status bar.
 - Checked on the phone: every Settings page, both switches, Clear history's second-tap confirm (not cleared), setup with all cards already on, Skip for now, the strip in Chrome, light and dark, font scale 1.3, Remove animations (everything snaps), skipped frames (two single slow frames on first open of History and Settings).
 
 ## 12 Nov 2026: voice wave in the talk screen (android 9451f32)
