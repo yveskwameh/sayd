@@ -2,6 +2,10 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (night): 0.1.2 installs silently with the real key
+- Published 0.1.2 (build 12, with Updates.opened). Yves checked from Settings › Version and tapped Update: 19:38:08 ready, 19:38:12 installing, 19:38:42 "now 0.1.2" and reopened, strip back at 19:38:44. No "Android asked to confirm": once Sayd is the installer of record, updates go in without a prompt. Phone: versionCode 12.
+- Still to see: opening Sayd bringing up an update by itself (needs the next release, from 0.1.2).
+
 ## 13 Nov 2026 (night): update not offered after reopening Sayd
 - Published 0.1.1 (build 11). Yves swiped Sayd away, reopened it and waited: no update card. Cause: with the strip on, the accessibility service keeps Sayd's process alive, so swiping it away doesn't end it. The updater's single 15-second check had already run (before build 11 existed) and the next was four hours away.
 - Then 0.1.0 to 0.1.1 worked, done by Yves on the phone: 19:06 up to date (0.1.0), 19:32:07 0.1.1 ready, 19:32:27 installing, 19:33:03 "now 0.1.1" (Sayd reopened), strip reconnected straight away. Phone: versionCode 11.
