@@ -2,6 +2,12 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (evening): Play Protect blocks installing from the website
+- Yves lifted the Cloudflare rule. The links load, Sayd.apk matches update.json's SHA-256, and the old debug build found build 10 and refused it as signed with another key (the check working).
+- Installing Sayd.apk from Chrome on the S10e: Google Play Protect "App blocked to protect your device", with only OK. This is enhanced fraud protection: an app from a browser or file manager that asks for an Accessibility service is blocked outright in a list of countries (reported to include Nigeria). Not something an appeal fixes, since Sayd really needs Accessibility.
+- Installed 0.1.0 on the S10e over adb instead (adb installs aren't checked). The update test continues from there.
+- What it means: the website download can't be how people in those countries get Sayd. Testers need Google Play (internal or closed testing), which moves the Play Store work before the tester round.
+
 ## 13 Nov 2026 (evening): first release published, blocked by Cloudflare
 - Upload key in place. Sayd 0.1.0 (build 10) signed with it (SHA-256 01cd924f…) and published with publish-android-update.sh: sayd-0.1.0.apk, Sayd.apk and update.json are in R2 (sayd-downloads/android).
 - Not reachable yet: Cloudflare answers 403 "Sorry, you have been blocked" for everything under download.getsayd.xyz/android/, even files that don't exist, from the Mac and from the phone (update check failed, FileNotFoundException). /mac/ and /windows/ load fine, so it's a rule on the /android/ path. Ray ID a59f84391a4c3581.
