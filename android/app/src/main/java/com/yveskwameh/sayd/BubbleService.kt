@@ -63,7 +63,7 @@ class BubbleService : AccessibilityService() {
     private var fieldBounds: Rect? = null
     /** The mic style the current view was built for, so a change in Settings rebuilds it. */
     private var renderedStyle = ""
-    private val micStyle get() = Store.micStyle(this).let { if (it == "strip" || Store.proMic(this)) it else "strip" }
+    private val micStyle get() = Store.micStyle(this).let { if (Store.freeMic(it) || Store.proMic(this)) it else "bubble" }
     /** The app's own buttons around the text box (send, voice note, attach), so a small mic never covers them. */
     private var controls: List<Rect> = emptyList()
     private val bubbleStyle get() = micStyle == "bubble"
@@ -78,6 +78,9 @@ class BubbleService : AccessibilityService() {
         SaydLog.init(this)
         wm = getSystemService(WindowManager::class.java)
         SaydLog.add("strip: service connected (Android ${android.os.Build.VERSION.SDK_INT})")
+        // A fresh start never holds the microphone. Android can re-bind accessibility services at any moment (Samsung
+        // does it when its Assistant Menu re-registers), and a recording from before can't carry over.
+        stopService(Intent(this, MicService::class.java))
         Store.token(this)?.let { t -> worker.execute { if (!Api.refreshAccount(t)) Store.setToken(this, null, null) else Store.rememberPlan(this) } }
     }
 
@@ -106,7 +109,14 @@ class BubbleService : AccessibilityService() {
 
     override fun onDestroy() {
         remove()
+        if (recorder != null) {
+            SaydLog.add("strip: Android closed the service while listening")
+            toast("Sayd stopped listening. Tap the tab to try again.")
+        }
         recorder?.stop()
+        recorder = null
+        // Also let go of the microphone service, or Android keeps showing the mic as in use (seen 13 Nov 2026).
+        stopService(Intent(this, MicService::class.java))
         lowerOtherSounds(false)
         super.onDestroy()
     }
@@ -243,6 +253,11 @@ class BubbleService : AccessibilityService() {
     private fun position(p: WindowManager.LayoutParams) {
         val kb = keyboardBounds()
         val metrics = resources.displayMetrics
+        p.gravity = Gravity.TOP or Gravity.START
+        if (bubbleStyle && state != State.IDLE) {
+            placeFloating(p, kb)
+            return
+        }
         if (onKeyboard && kb != null && atRowEnd) {
             // Tucked away, or the keyboard is suggesting words: a small mic at the right end of the keyboard's top row,
             // where Samsung Keyboard has its Tips button and Gboard its own mic, so the suggestions stay in view.
@@ -299,6 +314,70 @@ class BubbleService : AccessibilityService() {
         p.y = barTop - size - gap
     }
 
+    /**
+     * The edge tab's panel while you talk, and its pills after (Yves, 13 Nov 2026, option 3: the keyboard stays
+     * untouched). Talking: the whole width, just above the app's message box and its buttons. Writing, then Added
+     * with Undo: a pill beside the tab, on the tab's side.
+     */
+    private fun placeFloating(p: WindowManager.LayoutParams, kb: Rect?) {
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val bottom = kb?.let { inputBarTop(it) } ?: (screenH - dp(96))
+        if (state == State.RECORDING) {
+            p.width = screenW - dp(16)
+            p.height = dp(104)
+            p.x = dp(8)
+            p.y = (bottom - p.height - dp(8)).coerceAtLeast(dp(56))
+        } else {
+            val right = Store.bubbleSpot(this).first
+            p.gravity = Gravity.TOP or (if (right) Gravity.END else Gravity.START)
+            p.width = WindowManager.LayoutParams.WRAP_CONTENT
+            p.height = dp(48)
+            p.x = dp(8)
+            p.y = (bottom - p.height - dp(12)).coerceAtLeast(dp(56))
+        }
+    }
+
+    /** What the edge tab's panel shows: talking with the styles, writing, or done with Undo. */
+    private fun floatingPanel(): View {
+        if (state == State.RECORDING) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(EVERGREEN, 20)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            recordingRow(row)
+            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
+            // The four styles, so the style is picked while talking. It's kept for this app, like the strip's chips.
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val current = Store.styleFor(this, lastPackage)
+            Writer.modes.forEachIndexed { i, m ->
+                val on = m == current
+                chips.addView(label(Writer.shortTitle(m), if (on) Color.parseColor("#0F3D25") else Color.WHITE, 13f, bold = on).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(if (on) MINT else Color.argb(30, 255, 255, 255), 999)
+                    contentDescription = "Write in ${Writer.shortTitle(m)}" + if (on) ", chosen" else ""
+                    setOnClickListener {
+                        lastPackage?.let { Store.setAppStyle(this@BubbleService, it, m) }
+                        SaydLog.add("strip: style for $lastPackage set to $m while talking")
+                        render()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { if (i > 0) marginStart = dp(6) })
+            }
+            card.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { topMargin = dp(8) })
+            return card
+        }
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            background = rounded(if (state == State.WORKING) EVERGREEN else SURFACE, 999)
+        }
+        if (state == State.WORKING) workingRow(pill) else doneRow(pill)
+        return pill
+    }
+
     /** The top of the app's input bar: the text box and any button level with it, or the keyboard when there's none. */
     private fun inputBarTop(kb: Rect): Int {
         val fb = fieldBounds ?: return kb.top
@@ -322,12 +401,19 @@ class BubbleService : AccessibilityService() {
         val screenH = resources.displayMetrics.heightPixels
         val (right, yf) = Store.bubbleSpot(this)
         p.x = if (right) screenW - w else 0
-        val bottom = (kb?.let { inputBarTop(it) } ?: (screenH - dp(96))) - h - dp(8)
-        var y = (yf * screenH).toInt().coerceIn(dp(56), bottom.coerceAtLeast(dp(56)))
-        repeat(4) {
-            val r = Rect(p.x, y, p.x + w, y + h)
-            val hit = controls.firstOrNull { Rect.intersects(it, r) } ?: return@repeat
-            y = (hit.top - h - dp(4)).coerceAtLeast(dp(56))
+        // Never up in the app's top bar (Chrome's tabs and menu, a chat's call buttons).
+        val top = dp(110)
+        val bottom = ((kb?.let { inputBarTop(it) } ?: (screenH - dp(96))) - h - dp(8)).coerceAtLeast(top)
+        val want = (yf * screenH).toInt().coerceIn(top, bottom)
+        fun free(y: Int) = controls.none { Rect.intersects(it, Rect(p.x, y, p.x + w, y + h)) }
+        // The free spot nearest to where it was left, looking up and down. When the whole edge is buttons (Chrome's
+        // list of searches, each with its cross), it waits just above the keyboard, nearest the thumb.
+        var y = bottom
+        var off = 0
+        while (off <= bottom - top) {
+            if (want - off >= top && free(want - off)) { y = want - off; break }
+            if (want + off <= bottom && free(want + off)) { y = want + off; break }
+            off += dp(8)
         }
         p.y = y
     }
@@ -419,6 +505,14 @@ class BubbleService : AccessibilityService() {
         timer = null
         renderedStyle = micStyle
         renderedSuggesting = suggesting
+        if (bubbleStyle && state != State.IDLE) {
+            val full = state == State.RECORDING
+            root.addView(floatingPanel(), FrameLayout.LayoutParams(
+                if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ))
+            return
+        }
         if (!onKeyboard && !(bubbleStyle && state == State.IDLE)) {
             root.addView(dot(), FrameLayout.LayoutParams(dp(52), dp(52)))
             return
@@ -563,14 +657,15 @@ class BubbleService : AccessibilityService() {
             val pad = dp(if (micStyle == "field") 11 else 14)
             setPadding(pad, pad, pad, pad)
             background = if (bubbleStyle) edgeTab(EVERGREEN) else rounded(EVERGREEN, 999)
-            contentDescription = "Talk to Sayd. Press and hold for styles"
+            // The edge tab shows the styles in its panel while you talk, so holding it does nothing extra.
+            contentDescription = if (bubbleStyle) "Talk to Sayd" else "Talk to Sayd. Press and hold for styles"
             // TalkBack: double tap talks, and the long-press action opens the styles.
             setOnClickListener { begin() }
-            setOnLongClickListener { peek = true; render(); place(); true }
+            if (!bubbleStyle) setOnLongClickListener { peek = true; render(); place(); true }
         }
         if (micStyle == "field") return v
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false; var held = false
-        val hold = Runnable { if (!moved) { held = true; peek = true; render(); place() } }
+        val hold = Runnable { if (!moved && !bubbleStyle) { held = true; peek = true; render(); place() } }
         v.setOnTouchListener { _, e ->
             val p = params ?: return@setOnTouchListener true
             when (e.action) {

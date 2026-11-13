@@ -2,6 +2,15 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (late night): the edge tab is the default (option 3)
+- Yves: hiding the strip should be the default, people shouldn't give up autocorrect. Showed three options on a canvas (android/docs/design/mic-options, artifact Fpg6FyCKnx97H6gNA96MSJ): corner mic, strip when empty, edge tab. He picked **option 3, the edge tab**: nothing on the keyboard.
+- Store.micStyle: default "bubble" (shown as "Edge tab"), under a new key micStyle2 so every phone moves to it once. Free has the edge tab and the strip. Corner and Beside stay Pro. Settings picker: Edge tab, Strip, Corner, Beside.
+- Talking with the edge tab: a floating panel across the screen just above the app's message box (cross, word blocks, timer, tick, then the four styles, picked while talking and kept for that app). Writing and "Added" with Undo: a pill beside the tab. Holding the tab no longer opens the strip.
+- The tab's height: the free spot nearest where it was left, looking up and down, never in the app's top bar. Chrome's search list has a cross on every row, so there it waits just above the keyboard (before, it climbed onto Chrome's tab and menu buttons).
+- Copy: "Sayd in other apps" (was "Strip on keyboard"), welcome card 2's picture is now a message box with the tab beside it, setup, Home and History lines say "Sayd's tab".
+- Bug found: Samsung's Assistant Menu re-registering made Android re-bind every accessibility service mid-recording. Sayd lost the recording but kept its microphone service in the foreground (mic icon stuck in the status bar). Now onDestroy and onServiceConnected always stop MicService, and a recording cut short says "Sayd stopped listening. Tap the tab to try again."
+- Checked on the S10e (0.1.4 build 14 over adb): the tab in WhatsApp beside the message box with Samsung's toolbar and suggestions free, the panel in Chrome, and Yves's own dictation in Chrome: 11.9 s, words in 1.4 s, Structure in 0.8 s, typed into the box, "Structure · 6 words · Undo".
+
 ## 13 Nov 2026 (late night): the strip no longer covers autocorrect
 - Yves: the strip covers the keyboard's suggestions. Seen on the S10e: Samsung Keyboard's top row is its toolbar (emoji, clipboard, modes, voice, settings) with an empty box, and turns into suggestions (candidate_view) as soon as you type. The strip sat on that row the whole time.
 - Fix (BubbleService.keyboardSuggesting): Sayd reads the keyboard's own window. When its top row shows suggestions, the strip waits as a small mic at the row's right end (Samsung's Tips button, Gboard's own mic), so the suggestions stay in view. Tap it to talk. When the row goes back to the toolbar, the full strip with the styles comes back. Recording and the result still use the full strip.

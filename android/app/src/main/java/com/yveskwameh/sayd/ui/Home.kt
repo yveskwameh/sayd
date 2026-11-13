@@ -245,7 +245,7 @@ private fun RecentStack(state: SaydState, onOpen: (Long) -> Unit) {
     }
     if (items.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp).card(C.sunken).padding(18.dp)) {
-            Txt("What you say lands here. Tap the mic and talk, or use the strip in any app.", style = textStyle(14.sp, C.muted, lineHeight = 20.sp))
+            Txt("What you say lands here. Tap the mic and talk, or use Sayd's tab in any app.", style = textStyle(14.sp, C.muted, lineHeight = 20.sp))
         }
         return
     }
@@ -444,7 +444,7 @@ private fun HealthCard(state: SaydState) {
     if (missing.isEmpty()) return
     val (title, sub) = when (missing.first()) {
         0 -> "The microphone is off" to "Sayd can't hear you until it's allowed."
-        1 -> "Typing is off" to "The mic on your keyboard is gone until it's back on."
+        1 -> "Typing is off" to "Sayd's tab in other apps is gone until it's back on."
         else -> "Sayd may be stopped in the background" to "Android can close it to save battery."
     }
     Row(

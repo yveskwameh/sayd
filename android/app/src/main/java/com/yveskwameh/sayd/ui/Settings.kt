@@ -111,7 +111,7 @@ fun SettingsScreen(state: SaydState, actions: SettingsActions, onDetail: (Detail
     ) {
         Txt("Settings", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 18.dp).semantics { heading() }, textStyle(40.sp, C.ink, serif = true))
         TileRow {
-            SwitchTile("Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", state.bubbleOn, actions.strip)
+            SwitchTile("Sayd in other apps", if (state.bubbleOn) "Shows whenever you type" else "Off. Opens Android settings", state.bubbleOn, actions.strip)
             SwitchTile("Lower other sounds", "While you talk", state.duck, actions.duck)
         }
         Column(Modifier.fillMaxWidth().surfaceCard(24.dp).padding(vertical = 6.dp)) {
@@ -280,21 +280,21 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                 Detail.General -> {
                     Group("How the mic shows") {
                         Column(Modifier.padding(12.dp)) {
-                            val styles = listOf("strip", "corner", "field", "bubble")
-                            Segmented(listOf("Strip", "Corner", "Beside", "Bubble"), styles.indexOf(state.micStyle).coerceAtLeast(0), labelPrefix = "Mic style ") {
+                            val styles = listOf("bubble", "strip", "corner", "field")
+                            Segmented(listOf("Edge tab", "Strip", "Corner", "Beside"), styles.indexOf(state.micStyle).coerceAtLeast(0), labelPrefix = "Mic style ") {
                                 actions.micStyle(styles[it])
                             }
                             Txt(
                                 when (state.micStyle) {
                                     "corner" -> "A small mic just above the keyboard. Slide it along the keyboard's edge. Your keyboard keeps its own top row."
                                     "field" -> "A small mic at the end of the box you're typing in. It moves above the keyboard when the box is small."
-                                    "bubble" -> "A mic you can drag anywhere. It sticks to the nearest edge of the screen."
-                                    else -> "The full strip over your keyboard's top row, with the mic and the four styles."
+                                    "strip" -> "The full strip over your keyboard's top row, with the mic and the four styles. It shrinks to a small mic while the keyboard suggests words."
+                                    else -> "A small tab on the edge of the screen while you type. Your keyboard stays as it is. Drag the tab up or down, or across to the other side."
                                 },
                                 Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
                             )
                             if (!state.isPro) Txt(
-                                if (state.debuggable) "Corner, Beside and Bubble are Pro. This test build has them all." else "Corner, Beside and Bubble come with Pro.",
+                                if (state.debuggable) "Corner and Beside are Pro. This test build has them all." else "Corner and Beside come with Pro.",
                                 Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.accentText, FontWeight.SemiBold, lineHeight = 18.sp),
                             )
                             if (state.micStyle != "strip") Txt(
@@ -303,8 +303,8 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                             )
                         }
                     }
-                    Group("On your keyboard") {
-                        SettingRow(R.drawable.hi_keyboard, "Strip on keyboard", if (state.bubbleOn) "Shows over any keyboard" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
+                    Group("In other apps") {
+                        SettingRow(R.drawable.hi_keyboard, "Sayd in other apps", if (state.bubbleOn) "Shows whenever you type" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
                         SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else if (state.tucked.size == 1) "1 app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
                     }
                     Group("While you talk") {
@@ -317,7 +317,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     Group("Status") {
                         SettingRow(R.drawable.hi_mic, "Microphone access", if (state.micOn) "Sayd can hear you" else "Needed to hear you",
                             trailing = { StatusPill(if (state.micOn) "On" else "Allow", state.micOn, if (state.micOn) null else actions.mic) })
-                        SettingRow(R.drawable.hi_shield, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed for the strip",
+                        SettingRow(R.drawable.hi_shield, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed to type in other apps",
                             trailing = { StatusPill(if (state.bubbleOn) "On" else "Turn on", state.bubbleOn, if (state.bubbleOn) null else actions.strip) })
                         SettingRow(R.drawable.hi_battery, "Stay ready", if (state.batteryOn) "Android won't stop Sayd in the background" else "Android may stop Sayd in the background",
                             trailing = { StatusPill(if (state.batteryOn) "On" else "Allow", state.batteryOn, if (state.batteryOn) null else actions.battery) })
@@ -336,17 +336,21 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Shortcuts -> {
-                    Group("On your keyboard") {
+                    Group("With the edge tab") {
+                        SettingRow(R.drawable.hi_mic, "Tap the tab", "Talk, then tap the tick. Sayd types where your cursor is. The styles show while you talk.")
+                        SettingRow(R.drawable.hi_arrow, "Drag it", "Up and down its edge, or across to the other side", divider = false)
+                    }
+                    Group("With the strip") {
                         SettingRow(R.drawable.hi_mic, "Tap the mic on the strip", "Talk, then tap the tick. Sayd types where your cursor is.")
                         SettingRow(R.drawable.hi_close, "Cancel", "Tap the cross while Sayd listens. Nothing is sent.")
                         SettingRow(R.drawable.hi_undo, "Undo", "Shows for 4 seconds after Sayd types")
                         SettingRow(R.drawable.hi_view_off, "Hide", "Tucks the strip into a small tab in that app. Tap the tab to bring it back.")
                         SettingRow(R.drawable.hi_mic, "Hold the small tab", "Starts talking straight away", divider = false)
                     }
-                    Group("With the Corner, Beside or Bubble mic") {
+                    Group("With the Corner or Beside mic") {
                         SettingRow(R.drawable.hi_mic, "Tap the small mic", "Talk, then tap the tick. The strip shows while you talk.")
                         SettingRow(R.drawable.hi_styles, "Press and hold it", "Shows the four styles. The arrow folds them away.")
-                        SettingRow(R.drawable.hi_arrow, "Drag it", "The corner mic slides along the keyboard. The bubble goes anywhere and sticks to an edge.", divider = false)
+                        SettingRow(R.drawable.hi_arrow, "Drag it", "The corner mic slides along the keyboard.", divider = false)
                     }
                     Group("Without a keyboard on screen") {
                         SettingRow(R.drawable.hi_keyboard, "The mic dot", "Shows when no keyboard is open. Tap it to talk, or drag it out of the way.", divider = false)
@@ -361,7 +365,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                             trailing = { StatusPill(if (state.micOn) "On" else "Allow", state.micOn, if (state.micOn) null else actions.mic) })
                     }
                     Group("How Sayd listens") {
-                        SettingRow(R.drawable.hi_wave, "Your phone's microphone", "Only while the strip or the talk screen is listening")
+                        SettingRow(R.drawable.hi_wave, "Your phone's microphone", "Only while Sayd is listening, in other apps or on the talk screen")
                         SettingRow(R.drawable.hi_volume, "Silence stays on your phone", "A recording with no sound is never sent", divider = false)
                     }
                 }

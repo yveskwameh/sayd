@@ -121,7 +121,7 @@ fun SetupScreen(
             ),
         ) {
             SetupCard(2, step, C.sunken, R.drawable.hi_battery, "Keep Sayd ready",
-                "Some phones stop apps to save battery. This keeps the strip there when you need it.") {
+                "Some phones stop apps to save battery. This keeps Sayd there when you need it.") {
                 if (state.batteryOn) AlreadyOn(onNext) else {
                     PrimaryButton("Keep Sayd running", Modifier.fillMaxWidth(), R.drawable.hi_battery, onClick = onBattery)
                     TextLink("Not now", Modifier.align(Alignment.CenterHorizontally), onClick = onSkip)
@@ -150,7 +150,7 @@ fun SetupScreen(
                 Spacer(Modifier.height(if (land) 0.dp else 120.dp))
                 Txt("You're set", Modifier.semantics { heading() }, textStyle(36.sp, C.onHero, serif = true))
                 Txt(
-                    "The strip is on your keyboard in every app. Now try your first one here.",
+                    "Sayd's tab waits at the edge of the screen in every app. Now try your first one here.",
                     Modifier.padding(top = 8.dp),
                     textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp, align = TextAlign.Center),
                 )

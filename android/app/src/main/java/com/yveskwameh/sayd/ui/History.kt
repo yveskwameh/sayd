@@ -181,7 +181,7 @@ fun HistoryLayer(
                         Txt("Nothing matches \u201c$query\u201d.", Modifier.padding(top = 20.dp), textStyle(15.sp, C.onHeroMuted))
                     }
                     if (state.history.isEmpty()) {
-                        Txt("Nothing yet. Tap the mic and talk, or use the strip in any app.", Modifier.padding(top = 28.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
+                        Txt("Nothing yet. Tap the mic and talk, or use Sayd's tab in any app.", Modifier.padding(top = 28.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
                     }
                 }
             }

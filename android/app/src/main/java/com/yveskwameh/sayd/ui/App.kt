@@ -399,8 +399,8 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         unhide = { Store.setTucked(ctx, it, false); state.refresh() },
         goal = { Store.setGoal(ctx, it); state.refresh() },
         micStyle = {
-            // Corner, Beside and Bubble are Pro. Free keeps the strip (debug builds have them all, for testing).
-            if (it != "strip" && !Store.proMic(ctx)) state.toast = "Corner, Beside and Bubble come with Pro"
+            // Corner and Beside are Pro. Free has the edge tab and the strip (debug builds have them all, for testing).
+            if (!Store.freeMic(it) && !Store.proMic(ctx)) state.toast = "Corner and Beside come with Pro"
             else { Store.setMicStyle(ctx, it); state.micStyle = it; SaydLog.add("strip: mic style set to $it") }
         },
         shareCrashReports = {

@@ -228,17 +228,19 @@ private fun WelcomeCard(index: Int, page: Int, reduce: Boolean, land: Boolean = 
                 1 -> {
                     CardIcon(R.drawable.hi_mic)
                     Txt("Talk in any app", Modifier.padding(top = 18.dp).semantics { heading() }, textStyle(30.sp, C.ink, serif = true, lineHeight = 36.sp))
-                    Txt("A small mic sits on your keyboard in WhatsApp, Gmail and everywhere else you type. Tap it, talk, and Sayd types where your cursor is.",
+                    Txt("A small tab waits at the edge of your screen in WhatsApp, Gmail and everywhere else you type. Tap it, talk, and Sayd types where your cursor is.",
                         Modifier.padding(top = 8.dp), textStyle(15.sp, C.muted, lineHeight = 22.sp))
                     Spacer(Modifier.height(20.dp))
-                    // A keyboard's top row with Sayd's mic on it.
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.sunken).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(C.hero), contentAlignment = Alignment.Center) { Hi(R.drawable.hi_mic, C.onHero, 18.dp) }
-                        listOf("Polish", "Instant", "Structure").forEachIndexed { i, s ->
-                            Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(if (i == 0) C.accentSoft else C.surface).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                                Txt(s, style = textStyle(12.sp, if (i == 0) C.accentText else C.muted, FontWeight.SemiBold))
-                            }
+                    // A message box with Sayd's tab on the screen's edge beside it, the way it looks in other apps.
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.sunken).padding(start = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(C.surface).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            Txt("Message", style = textStyle(14.sp, C.muted))
                         }
+                        Box(
+                            Modifier.padding(start = 10.dp).size(width = 34.dp, height = 46.dp)
+                                .clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(C.hero),
+                            contentAlignment = Alignment.Center,
+                        ) { Hi(R.drawable.hi_mic, C.onHero, 18.dp) }
                     }
                 }
                 else -> {
