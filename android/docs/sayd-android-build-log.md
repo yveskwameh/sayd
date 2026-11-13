@@ -2,6 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026: final pass before testers
+- Full stress test (stress2.sh, 12 rounds: tabs, History, every Settings page, style pill, talk screen, rotation, light and dark, kill and reopen, landscape rail): 0 crashes, 0 ANRs, 124 MB at the end.
+- Welcome sideways was broken: the card covered the logo row, the card behind poked out above it and the text was cut off. Now sideways has its own layout: the deck on the left at full height (cards scroll when they need to), the logo, Sign in, dots and Next on the right. The sign-in sheet sideways keeps the email field above the keyboard, and the keyboard's Send key submits it.
+- Text at 130%: Home, Settings and welcome all fit. The middle stat on Home cut off as "words a min…", now "words/min".
+- Strip checked again in WhatsApp (your own chat, voice-note button clear), Chrome (Google's search box) and Gmail (new email, the app's own style shows). Note: a force-stop of a debug build can switch the strip off on the S10e. Turned back on with adb.
+- Not checked on the phone yet: the code boxes offering the emailed code. That needs a real sign-in, so it goes into the tester round.
+
 ## 12 Nov 2026 (evening): setup shows only what's off, Home card when something turns off
 - Yves: if a permission is already on, don't walk people through it again. This replaces the morning's "every card is shown" rule. Asking for what's already granted trains people to tap Next without reading, right before the Accessibility card.
 - State.startSetup: setup starts at the first card that's off, and Next or Not now skip any that are on (moveOn), with the sentence's phrases already ticked for those. All on and History not empty (someone who has used Sayd on this phone): straight to Home with "Welcome back. Everything is already on". All on and new: "You're set" and the first dictation stay, since that part teaches. A returning person who fixes their last missing card goes back to Home ("All set"). Settings › General › Run setup again still shows every card.

@@ -130,7 +130,7 @@ private fun WeekBlock(state: SaydState, onProgress: () -> Unit) {
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat(Stats.duration(w.savedMinutes), "saved")
             // Words a minute only once real speaking times exist. Before that it would only be the estimate.
-            if (w.measured) MiniStat("${w.pace}", "words a minute")
+            if (w.measured) MiniStat("${w.pace}", "words/min")
             else MiniStat("${w.count}", if (w.count == 1) "dictation" else "dictations")
             MiniStat("${w.apps}", if (w.apps == 1) "app" else "apps")
         }

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,7 +93,7 @@ fun SignInScreen(onOpenUrl: (String) -> Unit = {}, onSignedIn: (token: String, e
     androidx.activity.compose.BackHandler(enabled = sheet || page > 0) { if (sheet) sheet = false else page-- }
 
     Box(Modifier.fillMaxSize().background(C.hero).brandPattern(R.drawable.pattern_rings, 470.dp, 0.9f)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
+        val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Wordmark(C.onHero, 22.dp, accent = C.heroAccent)
                 Spacer(Modifier.weight(1f))
@@ -105,24 +107,25 @@ fun SignInScreen(onOpenUrl: (String) -> Unit = {}, onSignedIn: (token: String, e
                     ) { Txt("Sign in", style = textStyle(14.sp, C.onHero, FontWeight.SemiBold)) }
                 }
             }
-            Spacer(Modifier.height(if (land) 12.dp else 24.dp))
-            // The deck. Swipe or tap Next. Cards fly out to the left, like setup's.
+        }
+        // The deck. Swipe or tap Next. Cards fly out to the left, like setup's.
+        val deck: @Composable (Modifier) -> Unit = { m ->
             Box(
-                Modifier.weight(1f).fillMaxWidth().widthIn(max = 520.dp).align(Alignment.CenterHorizontally)
-                    .pointerInput(Unit) {
-                        var dx = 0f
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (dx < -60 && page < 2) page++ else if (dx > 60 && page > 0) page--
-                                dx = 0f
-                            },
-                        ) { _, d -> dx += d }
-                    },
+                m.pointerInput(Unit) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (dx < -60 && page < 2) page++ else if (dx > 60 && page > 0) page--
+                            dx = 0f
+                        },
+                    ) { _, d -> dx += d }
+                },
                 contentAlignment = Alignment.Center,
             ) {
-                for (i in 2 downTo 0) WelcomeCard(i, page, reduce)
+                for (i in 2 downTo 0) WelcomeCard(i, page, reduce, land)
             }
-            Spacer(Modifier.height(18.dp))
+        }
+        val dots: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().semantics { contentDescription = "Card ${page + 1} of 3" }, horizontalArrangement = Arrangement.Center) {
                 repeat(3) { i ->
                     val w by animateFloatAsState(if (i == page) 20f else 7f, springy(0.8f, 500f), label = "dot")
@@ -130,13 +133,39 @@ fun SignInScreen(onOpenUrl: (String) -> Unit = {}, onSignedIn: (token: String, e
                         .background(if (i == page) C.heroAccent else Color(0x4DFFFFFF)))
                 }
             }
-            Spacer(Modifier.height(16.dp))
+        }
+        val next: @Composable () -> Unit = {
             PrimaryButton(
                 if (page < 2) "Next" else "Get started", Modifier.fillMaxWidth(),
                 icon = if (page < 2) R.drawable.hi_arrow_right else null,
                 fill = C.heroAccent, ink = C.onHeroAccent,
             ) { if (page < 2) page++ else sheet = true }
-            Spacer(Modifier.height(20.dp))
+        }
+        if (land) {
+            // Sideways: the deck on the left at full height, the logo, Sign in, dots and Next on the right.
+            Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 24.dp)) {
+                deck(Modifier.weight(1f).fillMaxHeight().padding(top = 44.dp, bottom = 16.dp))
+                Spacer(Modifier.width(24.dp))
+                Column(Modifier.width(280.dp).fillMaxHeight()) {
+                    header()
+                    Spacer(Modifier.weight(1f))
+                    dots()
+                    Spacer(Modifier.height(16.dp))
+                    next()
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
+                header()
+                Spacer(Modifier.height(24.dp))
+                deck(Modifier.weight(1f).fillMaxWidth().widthIn(max = 520.dp).align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(18.dp))
+                dots()
+                Spacer(Modifier.height(16.dp))
+                next()
+                Spacer(Modifier.height(20.dp))
+            }
         }
 
         // The sign-in sheet, over a dimmed welcome. Tapping the dim area closes it.
@@ -155,7 +184,7 @@ fun SignInScreen(onOpenUrl: (String) -> Unit = {}, onSignedIn: (token: String, e
 
 /** One welcome card. On top, behind (fanned), or flown out to the left. Transforms only. */
 @Composable
-private fun WelcomeCard(index: Int, page: Int, reduce: Boolean) {
+private fun WelcomeCard(index: Int, page: Int, reduce: Boolean, land: Boolean = false) {
     val pos = index - page
     val tx by animateFloatAsState(if (pos < 0) -1.25f else 0f, springy(0.85f, 260f), label = "tx")
     val ty by animateFloatAsState(when (pos) { 1 -> -16f; 2 -> -30f; else -> 0f }, springy(0.8f, 320f), label = "ty")
@@ -167,7 +196,7 @@ private fun WelcomeCard(index: Int, page: Int, reduce: Boolean) {
     val fill = when (pos) { 0 -> C.surface; 1 -> C.accentSoft; else -> C.sunken }
     // As tall as the tallest card needs (the same for all three, so the deck lines up), never taller than the room.
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 440.dp)
+        (if (land) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = 440.dp))
             .graphicsLayer {
                 translationX = tx * size.width; translationY = ty * density
                 scaleX = sc; scaleY = sc; rotationZ = rot; this.alpha = alpha
