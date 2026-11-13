@@ -2,6 +2,10 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (night): update not offered after reopening Sayd
+- Published 0.1.1 (build 11). Yves swiped Sayd away, reopened it and waited: no update card. Cause: with the strip on, the accessibility service keeps Sayd's process alive, so swiping it away doesn't end it. The updater's single 15-second check had already run (before build 11 existed) and the next was four hours away.
+- Fix (in the next release, 0.1.2): Updates.opened, called whenever Sayd comes to the front, checks 15 seconds later if the last check is over 30 minutes old. For 0.1.1, Settings › Plan and account › Version ("Tap to check for updates") checks by hand.
+
 ## 13 Nov 2026 (evening): Play Protect blocks installing from the website
 - Yves lifted the Cloudflare rule. The links load, Sayd.apk matches update.json's SHA-256, and the old debug build found build 10 and refused it as signed with another key (the check working).
 - Installing Sayd.apk from Chrome on the S10e: Google Play Protect "App blocked to protect your device", with only OK. This is enhanced fraud protection: an app from a browser or file manager that asks for an Accessibility service is blocked outright in a list of countries (reported to include Nigeria). Not something an appeal fixes, since Sayd really needs Accessibility.

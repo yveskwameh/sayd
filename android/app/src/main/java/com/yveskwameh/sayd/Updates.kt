@@ -72,9 +72,27 @@ object Updates {
         main.postDelayed(again, 15_000)
     }
 
+    @Volatile private var lastCheck = 0L
+    private var appCtx: Context? = null
+    private val soon = Runnable { appCtx?.let { check(it) } }
+
+    /**
+     * From MainActivity each time Sayd comes to the front. Swiping Sayd away doesn't end it while the strip is on (the
+     * accessibility service keeps it running), so start() alone could leave someone a release behind for four hours.
+     * Checks 15 seconds after opening when the last check is over 30 minutes old.
+     */
+    fun opened(c: Context) {
+        if (!BuildConfig.SELF_UPDATE || BuildConfig.DEBUG || !started) return
+        if (System.currentTimeMillis() - lastCheck < 30 * 60_000L) return
+        appCtx = c.applicationContext
+        main.removeCallbacks(soon)
+        main.postDelayed(soon, 15_000)
+    }
+
     fun check(c: Context) {
         if (!BuildConfig.SELF_UPDATE || state == State.Checking || state == State.Downloading || state == State.Installing) return
         set(State.Checking)
+        lastCheck = System.currentTimeMillis()
         Thread {
             try {
                 val info = JSONObject(get("$FEED/update.json"))

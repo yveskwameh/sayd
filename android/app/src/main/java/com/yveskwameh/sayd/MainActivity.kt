@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun onResume() {
         super.onResume()
         DevAccess.reEnableBubble(this)
+        Updates.opened(this)
         state.refresh()
         // Coming back from Android's settings: move past the card whose switch is now on.
         state.recheckSetup()
