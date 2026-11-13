@@ -2,6 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (night): ready for Google Play internal testing
+- Yves made the Play Console account (verification pending). Play bundle built: app-play-release.aab, 0.1.3 build 13, signed with the upload key.
+- Play build differences, as build switches: WEB_CHECKOUT (no Go Pro button, since Play doesn't allow a web checkout; Pro bought on the website still works) and BATTERY_PROMPT (no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Play limits; the battery button opens App info with an Android notice "Tap the battery row, then choose Unrestricted"). Checked on a new emulator (sayd_test, Android 17): App info opens, the notice shows over it, and after Unrestricted, Stay ready reads On.
+- Delete account (both builds): Settings › Plan and account › Delete account, a page with the Mac's text and optional reasons, calling DELETE /v1/me like the Mac. Play requires in-app deletion for apps with accounts. Signed out, it says there's no account to delete. Not yet run against a real account.
+- Debug builds: `--ez previewMain true` shows Home, History and Settings without an account (for the emulator).
+- android/docs/play-console-draft.md: every Play Console answer (content rating, target audience, Data safety table, Accessibility and microphone declarations, internal testing steps). Open points for Yves: a review sign-in for Google's reviewers (backend), a delete-account link on the website, the privacy page's Android lines, and the declaration video (needs his voice).
+
 ## 13 Nov 2026 (night): 0.1.2 installs silently with the real key
 - Published 0.1.2 (build 12, with Updates.opened). Yves checked from Settings › Version and tapped Update: 19:38:08 ready, 19:38:12 installing, 19:38:42 "now 0.1.2" and reopened, strip back at 19:38:44. No "Android asked to confirm": once Sayd is the installer of record, updates go in without a prompt. Phone: versionCode 12.
 - Still to see: opening Sayd bringing up an update by itself (needs the next release, from 0.1.2).
