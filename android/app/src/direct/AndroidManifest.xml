@@ -7,6 +7,10 @@
     <!-- Android 12 and up: after that, Sayd's own updates install without asking again. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- The battery card's one-tap "Allow" box. Google Play allows this only for a few kinds of app, so the Play build
+         sends people to App info › Battery › Unrestricted instead (MainActivity.requestBattery). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application>
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <!-- After Sayd updates itself, it opens again where the person was (Updates.kt). -->

@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,8 @@ class SettingsActions(
     val shareCrashReports: () -> Unit,
     val sendTestReport: () -> Unit,
     val update: () -> Unit,
+    /** reason, note, then done(null) on success or done(message) when it couldn't. */
+    val deleteAccount: (String?, String, (String?) -> Unit) -> Unit,
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -86,7 +90,7 @@ fun detailTitle(d: Detail) = when (d) {
     Detail.General -> "General"; Detail.Appearance -> "Appearance"; Detail.Shortcuts -> "Shortcuts"
     Detail.Microphone -> "Microphone"; Detail.Styles -> "Writing styles"; Detail.Privacy -> "AI and privacy"
     Detail.Account -> "Plan and account"; Detail.Dictionary -> "Dictionary"; Detail.AppStyles -> "Each app's style"
-    Detail.Hidden -> "Hidden in"; Detail.Progress -> "Progress"; Detail.Log -> "Test log"; Detail.None -> ""
+    Detail.Hidden -> "Hidden in"; Detail.Progress -> "Progress"; Detail.Log -> "Test log"; Detail.DeleteAccount -> "Delete account"; Detail.None -> ""
 }
 
 private fun detailSubtitle(d: Detail) = panes.firstOrNull { it.first == d }?.third ?: when (d) {
@@ -94,6 +98,7 @@ private fun detailSubtitle(d: Detail) = panes.firstOrNull { it.first == d }?.thi
     Detail.AppStyles -> "Tap an app to switch its style"
     Detail.Hidden -> "Apps where you tucked the strip into its small tab"
     Detail.Progress -> "Your level, your week and your badges"
+    Detail.DeleteAccount -> "Your account and what Sayd's server keeps"
     else -> ""
 }
 
@@ -410,7 +415,9 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                                 Modifier.padding(top = 2.dp), textStyle(13.sp, C.onHeroMuted),
                             )
                         }
-                        if (!state.isPro) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.heroAccent, ink = C.onHeroAccent, onClick = actions.goPro)
+                        // The Play version can't send people to a web checkout (Google Play's payments policy). Pro bought
+                        // on getsayd.xyz still works there, since it comes with the account.
+                        if (!state.isPro && BuildConfig.WEB_CHECKOUT) PrimaryButton("Go Pro", icon = R.drawable.hi_crown, fill = C.heroAccent, ink = C.onHeroAccent, onClick = actions.goPro)
                     }
                     if (!state.isPro) {
                         val taste = Account.tasteLeft ?: Account.WEEKLY_PRO_TASTE
@@ -423,7 +430,8 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                     Group("Account") {
                         SettingRow(R.drawable.hi_user, state.email ?: "Signed in", "Your Sayd account")
-                        SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone", divider = false, onClick = actions.signOut)
+                        SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone", onClick = actions.signOut)
+                        SettingRow(R.drawable.hi_trash, "Delete account", "Deletes it from Sayd's server", divider = false, chevron = true) { onOpen(Detail.DeleteAccount) }
                     }
                     Group("About") {
                         state.updates // redraws when the updater changes
@@ -446,6 +454,57 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Progress -> ProgressPage(state.stats)
+                Detail.DeleteAccount -> {
+                    // The Mac's "Delete your account?" dialog, as a page. Why is optional. One tap on the button deletes,
+                    // since getting here already took Plan and account, then Delete account.
+                    var reason by remember { mutableStateOf<String?>(null) }
+                    var note by remember { mutableStateOf("") }
+                    var busy by remember { mutableStateOf(false) }
+                    var problem by remember { mutableStateOf<String?>(null) }
+                    Txt(
+                        "This deletes your Sayd account and signs you out on every device." +
+                            (if (state.isPro) " Your Pro plan stops today and you won't be charged again." else "") +
+                            " Your History, Dictionary and settings stay on this phone. Changed your mind? Write to hello@getsayd.xyz within 30 days and we can bring it back on the free plan. After that it's erased for good.",
+                        Modifier.padding(start = 4.dp, top = 16.dp), textStyle(15.sp, C.ink, lineHeight = 22.sp),
+                    )
+                    Group("Why are you leaving? (optional)") {
+                        val reasons = listOf(
+                            "too_expensive" to "Too expensive", "not_accurate" to "Not accurate enough", "not_using" to "I don't use it enough",
+                            "switching" to "Switching to another app", "privacy" to "Privacy worries", "other" to "Something else",
+                        )
+                        reasons.forEachIndexed { i, (key, label) ->
+                            val picked = reason == key
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .semantics { selected = picked }
+                                    .tap(label = label, role = Role.RadioButton, scale = 0.985f) { reason = if (picked) null else key }
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Txt(label, Modifier.weight(1f), textStyle(15.sp, C.ink, if (picked) FontWeight.SemiBold else FontWeight.Normal))
+                                if (picked) Hi(R.drawable.hi_tick, C.accentText, 18.dp)
+                            }
+                            if (i < reasons.lastIndex) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
+                        }
+                    }
+                    if (reason == "other") {
+                        Txt("Tell us what happened. We read every one.", Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), textStyle(14.sp, C.muted))
+                        BasicTextField(
+                            note, { note = it.take(500) },
+                            textStyle = textStyle(15.sp, C.ink, lineHeight = 22.sp),
+                            cursorBrush = SolidColor(C.accent),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).surfaceCard(18.dp).padding(14.dp).semantics { contentDescription = "What happened" },
+                        )
+                    }
+                    problem?.let {
+                        Txt(it, Modifier.padding(start = 4.dp, top = 14.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, textStyle(14.sp, C.ink, FontWeight.SemiBold))
+                    }
+                    PrimaryButton(if (busy) "Deleting…" else "Delete account", Modifier.padding(top = 18.dp, bottom = 24.dp).fillMaxWidth(), icon = R.drawable.hi_trash) {
+                        if (busy) return@PrimaryButton
+                        busy = true; problem = null
+                        actions.deleteAccount(reason, note) { err -> busy = false; problem = err }
+                    }
+                }
                 Detail.Dictionary -> {
                     var text by remember { mutableStateOf(state.dictionary.joinToString("\n")) }
                     Txt("One per line.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))

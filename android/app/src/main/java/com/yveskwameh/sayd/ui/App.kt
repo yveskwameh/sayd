@@ -370,6 +370,29 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             if (t != null) scope.launch(Dispatchers.IO) { Api.signOut(t) }
             state.refresh()
         },
+        deleteAccount = { reason, note, done ->
+            val t = Store.token(ctx)
+            scope.launch(Dispatchers.IO) {
+                val err = if (t == null) "You're not signed in, so there's no account to delete here." else try {
+                    Api.deleteAccount(t, reason, note)
+                    null
+                } catch (e: ApiError) {
+                    if (e.status == 401) null else e.message
+                } catch (_: Exception) {
+                    "Couldn't reach Sayd. Check your connection and try again."
+                }
+                launch(Dispatchers.Main) {
+                    if (err != null) { done(err); return@launch }
+                    // The server has already ended every session. History, Dictionary and settings stay on the phone.
+                    Store.setToken(ctx, null, null)
+                    Account.forget()
+                    state.closeDetails()
+                    state.refresh()
+                    state.toast = "Your account is deleted"
+                    done(null)
+                }
+            }
+        },
         clearHistory = { Store.clearHistory(ctx); state.refresh(); state.toast = "History cleared" },
         saveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
         appStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },

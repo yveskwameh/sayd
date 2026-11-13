@@ -47,10 +47,14 @@ android {
         create("direct") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "WEB_CHECKOUT", "true")
+            buildConfigField("boolean", "BATTERY_PROMPT", "true")
         }
         create("play") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "WEB_CHECKOUT", "false")
+            buildConfigField("boolean", "BATTERY_PROMPT", "false")
         }
     }
 

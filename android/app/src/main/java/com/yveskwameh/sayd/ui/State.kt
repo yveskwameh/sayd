@@ -24,7 +24,7 @@ import java.util.Calendar
 enum class Screen { SignIn, Setup, Main }
 enum class Tab { Home, History, Settings }
 /** Pages that slide in over the tabs. The first seven are the desktop's Settings panes, in the same order. */
-enum class Detail { None, General, Appearance, Shortcuts, Microphone, Styles, Privacy, Account, Dictionary, AppStyles, Hidden, Progress, Log }
+enum class Detail { None, General, Appearance, Shortcuts, Microphone, Styles, Privacy, Account, Dictionary, AppStyles, Hidden, Progress, Log, DeleteAccount }
 
 /** What the talk screen is doing. */
 sealed class Talk {

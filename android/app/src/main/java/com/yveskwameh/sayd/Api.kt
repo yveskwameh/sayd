@@ -42,6 +42,18 @@ object Api {
         true
     }
 
+    /**
+     * Deletes the account and everything the server keeps about it (a Pro subscription is cancelled first), like the
+     * Mac's Settings › Plan and account › Delete account. The server ends every session. `reason` is one of
+     * too_expensive, not_accurate, not_using, switching, privacy, other (optional), `note` up to 500 characters.
+     */
+    fun deleteAccount(token: String, reason: String?, note: String?) {
+        val body = JSONObject()
+        if (reason != null) body.put("reason", reason)
+        if (!note.isNullOrBlank()) body.put("note", note.take(500))
+        send("DELETE", "/v1/me", body, token)
+    }
+
     fun signOut(token: String) {
         try {
             send("POST", "/v1/auth/signout", null, token)

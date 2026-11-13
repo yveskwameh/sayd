@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity(), Host {
         Updates.start(this)
         // Debug builds only: shows the welcome and sign-in screens without signing out (the account stays).
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("previewSignIn", false) == true) { state.previewSignIn = true; state.screen = com.yveskwameh.sayd.ui.Screen.SignIn }
+        // Debug builds only: Home, History and Settings without an account (an emulator with no sign-in). Nothing is sent.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("previewMain", false) == true) { state.previewSignIn = true; state.screen = com.yveskwameh.sayd.ui.Screen.Main }
         // Debug builds only: adb shell am start -n com.yveskwameh.sayd/.MainActivity --ez sendTestReport true
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("sendTestReport", false) == true) CrashReports.sendTest(this)
     }
@@ -102,6 +104,15 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun requestBattery() {
+        if (!BuildConfig.BATTERY_PROMPT) {
+            // Play build: no one-tap box (see src/direct/AndroidManifest.xml), so Sayd's App info page, where Battery
+            // has Unrestricted. Coming back, setup sees it's on and moves on.
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            // Android's own notice, so it shows over App info (Sayd's notes only show inside Sayd). The row is
+            // "Battery" on Samsung and "App battery usage" on Pixel.
+            android.widget.Toast.makeText(this, "Tap the battery row, then choose Unrestricted", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         try {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         } catch (_: Exception) {
