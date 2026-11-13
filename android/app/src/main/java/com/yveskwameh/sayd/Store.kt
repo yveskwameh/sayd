@@ -87,7 +87,7 @@ object Store {
     fun cornerSpot(c: Context): Float = prefs(c).getFloat("cornerSpot", 1f)
     fun setCornerSpot(c: Context, f: Float) = prefs(c).edit().putFloat("cornerSpot", f).apply()
     /** Where the bubble was left: which edge, and how far down the screen (0 top to 1 bottom). */
-    fun bubbleSpot(c: Context): Pair<Boolean, Float> = prefs(c).getBoolean("bubbleRight", true) to prefs(c).getFloat("bubbleY", 0.55f)
+    fun bubbleSpot(c: Context): Pair<Boolean, Float> = prefs(c).getBoolean("bubbleRight", true) to prefs(c).getFloat("bubbleY", 1f)
     fun setBubbleSpot(c: Context, right: Boolean, y: Float) = prefs(c).edit().putBoolean("bubbleRight", right).putFloat("bubbleY", y).apply()
 
     /** Settings › AI and privacy › Share crash reports. On by default, like the Mac's "Share anonymous usage data". */

@@ -2,6 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (late night): smaller edge tab, opening animation, voice-only wave
+- Yves: the tab is too big, keep it top right above the keyboard, make opening feel effortless, and the talking blocks should move like the canvas, but only while someone speaks.
+- The tab: drawn 26 by 40 dp (was 44 by 56) against the edge, with a 48 by 52 dp touch area around it, so it looks small but a thumb finds it. Corners 14 dp. Its default height is now just above the message box and keyboard (bubbleY default 1, nearest free spot from there).
+- Opening: the panel's first frame is the tab (same green, size and place), then it stretches into the full panel in 0.3 s (ease-out) while its buttons fade in from 0.12 s. A non-touchable copy of the tab stays 0.11 s in its own window, because Android resized the window a frame before drawing and left one empty frame. Checked frame by frame at 30 fps: tab, tab widening, panel growing, panel settled, no blank frame.
+- Writing and Added pills ease in beside the tab (0.22 s).
+- Word blocks: mint, pulsing one after another like the canvas (0.9 s, 0.12 s apart, opacity 0.35 to 1, height 0.7 to 1.15), driven by the voice level (Mac's RMS scale). Room noise below about -40 dB counts as silence: the blocks rest dim and flat. They rise fast when speech starts and settle over about half a second. Same blocks in the strip style.
+
 ## 13 Nov 2026 (late night): the edge tab is the default (option 3)
 - Yves: hiding the strip should be the default, people shouldn't give up autocorrect. Showed three options on a canvas (android/docs/design/mic-options, artifact Fpg6FyCKnx97H6gNA96MSJ): corner mic, strip when empty, edge tab. He picked **option 3, the edge tab**: nothing on the keyboard.
 - Store.micStyle: default "bubble" (shown as "Edge tab"), under a new key micStyle2 so every phone moves to it once. Free has the edge tab and the strip. Corner and Beside stay Pro. Settings picker: Edge tab, Strip, Corner, Beside.

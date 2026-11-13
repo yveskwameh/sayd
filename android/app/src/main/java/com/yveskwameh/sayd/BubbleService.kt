@@ -366,6 +366,7 @@ class BubbleService : AccessibilityService() {
                 }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { if (i > 0) marginStart = dp(6) })
             }
             card.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { topMargin = dp(8) })
+            if (openFromTab) { openFromTab = false; morphFromTab(card) }
             return card
         }
         val pill = LinearLayout(this).apply {
@@ -375,6 +376,7 @@ class BubbleService : AccessibilityService() {
             background = rounded(if (state == State.WORKING) EVERGREEN else SURFACE, 999)
         }
         if (state == State.WORKING) workingRow(pill) else doneRow(pill)
+        growFromTab(pill, 0.85f, 220)
         return pill
     }
 
@@ -393,8 +395,9 @@ class BubbleService : AccessibilityService() {
      * moved up off any of the app's buttons it would cover.
      */
     private fun placeBubble(p: WindowManager.LayoutParams, kb: Rect?) {
-        val w = dp(44)
-        val h = dp(56)
+        // The touch area. The tab drawn inside it is 26 by 40 (compactMic).
+        val w = dp(48)
+        val h = dp(52)
         p.width = w
         p.height = h
         val screenW = resources.displayMetrics.widthPixels
@@ -493,6 +496,7 @@ class BubbleService : AccessibilityService() {
             }
         }
         view = null
+        stopWave()
         blocks = emptyList()
         timer = null
     }
@@ -573,9 +577,10 @@ class BubbleService : AccessibilityService() {
         row.addView(circle(R.drawable.hi_close, Color.argb(30, 255, 255, 255), Color.WHITE, 34) { cancel() })
         val words = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val widths = listOf(14, 22, 9, 30, 16, 11, 26, 18, 8, 20)
+        // Mint word blocks that pulse in turn while Sayd listens, like the design canvas (startWave).
         blocks = widths.map { w ->
-            View(this).apply { background = rounded(Color.argb(90, 255, 255, 255), 3) }.also {
-                words.addView(it, LinearLayout.LayoutParams(dp(w), dp(9)).apply { marginEnd = dp(4) })
+            View(this).apply { background = rounded(MINT, 3); alpha = 0.35f; scaleY = 0.7f }.also {
+                words.addView(it, LinearLayout.LayoutParams(dp(w), dp(8)).apply { marginEnd = dp(4) })
             }
         }
         row.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
@@ -651,18 +656,26 @@ class BubbleService : AccessibilityService() {
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun compactMic(): View {
-        val v = ImageView(this).apply {
+        val icon = ImageView(this).apply {
             setImageResource(R.drawable.hi_mic)
             setColorFilter(Color.WHITE)
-            val pad = dp(if (micStyle == "field") 11 else 14)
-            setPadding(pad, pad, pad, pad)
+            if (bubbleStyle) setPadding(dp(6), dp(12), dp(6), dp(12)) else {
+                val pad = dp(if (micStyle == "field") 11 else 14)
+                setPadding(pad, pad, pad, pad)
+            }
             background = if (bubbleStyle) edgeTab(EVERGREEN) else rounded(EVERGREEN, 999)
-            // The edge tab shows the styles in its panel while you talk, so holding it does nothing extra.
-            contentDescription = if (bubbleStyle) "Talk to Sayd" else "Talk to Sayd. Press and hold for styles"
-            // TalkBack: double tap talks, and the long-press action opens the styles.
-            setOnClickListener { begin() }
-            if (!bubbleStyle) setOnLongClickListener { peek = true; render(); place(); true }
         }
+        // The edge tab looks small, 26 by 40 dp against the edge (Yves, 13 Nov 2026: the first one was too big), but
+        // takes taps anywhere in the 48 by 52 dp around it, so a thumb finds it without aiming.
+        val v: View = if (bubbleStyle) FrameLayout(this).apply {
+            val right = Store.bubbleSpot(this@BubbleService).first
+            addView(icon, FrameLayout.LayoutParams(dp(26), dp(40), Gravity.CENTER_VERTICAL or (if (right) Gravity.END else Gravity.START)))
+        } else icon
+        // The edge tab shows the styles in its panel while you talk, so holding it does nothing extra.
+        v.contentDescription = if (bubbleStyle) "Talk to Sayd" else "Talk to Sayd. Press and hold for styles"
+        // TalkBack: double tap talks, and the long-press action opens the styles.
+        v.setOnClickListener { begin() }
+        if (!bubbleStyle) v.setOnLongClickListener { peek = true; render(); place(); true }
         if (micStyle == "field") return v
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false; var held = false
         val hold = Runnable { if (!moved && !bubbleStyle) { held = true; peek = true; render(); place() } }
@@ -744,10 +757,116 @@ class BubbleService : AccessibilityService() {
     // MARK: Talking
 
     private fun moveTo(s: State) {
+        val from = state
         state = s
         if (s == State.IDLE) peek = false
+        // The edge tab's panel grows out of the tab when talking starts (not on a re-render, such as a style tap).
+        openFromTab = bubbleStyle && s == State.RECORDING && from != State.RECORDING
+        if (openFromTab) holdTabFor(110)
         render()
         place()
+        if (s == State.RECORDING) startWave() else stopWave()
+    }
+
+    /** True for the one render where the talking panel should grow out of the edge tab. */
+    private var openFromTab = false
+    private var wave: android.animation.ValueAnimator? = null
+
+    /**
+     * The word blocks pulse one after another while you speak, as on the design canvas: each 0.9 s, 0.12 s after
+     * the one before, opacity 0.35 to 1 and height 0.7 to 1.15. Only your voice moves them (Yves, 13 Nov 2026):
+     * in silence or room noise they rest, dim and flat. They rise quickly when you start and settle gently when you
+     * stop. Off when the phone's "Remove animations" is on (Android stops animators then).
+     */
+    private fun startWave() {
+        stopWave()
+        var amp = 0f
+        wave = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 900
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val now = System.currentTimeMillis()
+                // Loudness like the Mac's wave (-50 dB is 0, -10 dB is 1). Below about -40 dB is room noise, not speech.
+                val target = (((recorder?.voice ?: 0f) - 0.25f) / 0.45f).coerceIn(0f, 1f)
+                amp += (target - amp) * (if (target > amp) 0.35f else 0.08f)
+                blocks.forEachIndexed { i, b ->
+                    val phase = ((now - i * 120L).mod(900L)) / 900f
+                    val pulse = (0.5f - 0.5f * kotlin.math.cos(phase * 2f * Math.PI.toFloat())) * amp
+                    b.alpha = 0.35f + 0.65f * pulse
+                    b.scaleY = 0.7f + 0.45f * pulse
+                }
+            }
+            start()
+        }
+    }
+
+    private fun stopWave() {
+        wave?.cancel()
+        wave = null
+    }
+
+    /**
+     * A copy of the edge tab in its own window, left in place for a moment while the real window grows into the
+     * panel. Android resizes a window a frame before the new content is drawn, which showed one empty frame where the
+     * tab had been. Not touchable, and gone after [ms].
+     */
+    private fun holdTabFor(ms: Long) {
+        val old = params ?: return
+        if (view == null) return
+        val gp = WindowManager.LayoutParams().apply {
+            copyFrom(old)
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        val right = Store.bubbleSpot(this).first
+        val ghost = FrameLayout(this).apply {
+            addView(ImageView(this@BubbleService).apply {
+                setImageResource(R.drawable.hi_mic)
+                setColorFilter(Color.WHITE)
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                background = edgeTab(EVERGREEN)
+            }, FrameLayout.LayoutParams(dp(26), dp(40), Gravity.CENTER_VERTICAL or (if (right) Gravity.END else Gravity.START)))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        try {
+            wm.addView(ghost, gp)
+            main.postDelayed({ try { wm.removeView(ghost) } catch (_: Exception) {} }, ms)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * The tab opens into the talking panel: the panel's first frame is the tab itself (same green, same size, same
+     * place at the edge), then it stretches to its full size in 0.3 s while its buttons fade in. No blank frame between
+     * the tab going and the panel coming (seen frame by frame, 13 Nov 2026). Snaps when animations are off.
+     */
+    private fun morphFromTab(card: View) {
+        val right = Store.bubbleSpot(this).first
+        val w = (resources.displayMetrics.widthPixels - dp(16)).toFloat()
+        val h = dp(104).toFloat()
+        card.pivotX = if (right) w else 0f
+        card.pivotY = h - dp(26)
+        card.scaleX = dp(26) / w
+        card.scaleY = dp(40) / h
+        val kids = (card as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) } } ?: emptyList()
+        kids.forEach { it.alpha = 0f }
+        card.animate().scaleX(1f).scaleY(1f).setDuration(300)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        kids.forEach { it.animate().alpha(1f).setStartDelay(120).setDuration(180).start() }
+    }
+
+    /** Grows a view out of the edge tab's side (or eases a pill in). Snaps when animations are off. */
+    private fun growFromTab(v: View, from: Float, ms: Long) {
+        val right = Store.bubbleSpot(this).first
+        v.alpha = 0f
+        v.scaleX = from
+        v.scaleY = if (from < 0.5f) 0.5f else from
+        v.post {
+            v.pivotX = if (right) v.width.toFloat() else 0f
+            v.pivotY = v.height.toFloat()
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ms)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2.2f)).start()
+        }
     }
 
     private fun begin() {
@@ -781,13 +900,6 @@ class BubbleService : AccessibilityService() {
     /** Lights the word blocks with your voice and runs the timer. */
     private fun tick() {
         if (state != State.RECORDING) return
-        val level = (recorder?.level ?: 0f).coerceIn(0f, 0.6f) / 0.6f
-        val lit = (level * blocks.size).toInt()
-        val phase = ((System.currentTimeMillis() / 120) % blocks.size.coerceAtLeast(1)).toInt()
-        blocks.forEachIndexed { i, b ->
-            val on = ((i - phase + blocks.size) % blocks.size) < lit
-            b.background = rounded(if (on) MINT else Color.argb(90, 255, 255, 255), 3)
-        }
         val s = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
         timer?.text = "%d:%02d".format(s / 60, s % 60)
         main.postDelayed({ tick() }, 80)
@@ -934,7 +1046,7 @@ class BubbleService : AccessibilityService() {
     /** The bubble's shape: round on the side facing the screen, flat against the edge it's docked to. */
     private fun edgeTab(color: Int) = GradientDrawable().apply {
         setColor(color)
-        val r = dp(28).toFloat()
+        val r = dp(14).toFloat()
         val right = Store.bubbleSpot(this@BubbleService).first
         cornerRadii = if (right) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
     }
