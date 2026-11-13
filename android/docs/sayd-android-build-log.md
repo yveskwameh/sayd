@@ -4,6 +4,7 @@ Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first,
 
 ## 13 Nov 2026 (night): update not offered after reopening Sayd
 - Published 0.1.1 (build 11). Yves swiped Sayd away, reopened it and waited: no update card. Cause: with the strip on, the accessibility service keeps Sayd's process alive, so swiping it away doesn't end it. The updater's single 15-second check had already run (before build 11 existed) and the next was four hours away.
+- Then 0.1.0 to 0.1.1 worked, done by Yves on the phone: 19:06 up to date (0.1.0), 19:32:07 0.1.1 ready, 19:32:27 installing, 19:33:03 "now 0.1.1" (Sayd reopened), strip reconnected straight away. Phone: versionCode 11.
 - Fix (in the next release, 0.1.2): Updates.opened, called whenever Sayd comes to the front, checks 15 seconds later if the last check is over 30 minutes old. For 0.1.1, Settings › Plan and account › Version ("Tap to check for updates") checks by hand.
 
 ## 13 Nov 2026 (evening): Play Protect blocks installing from the website
