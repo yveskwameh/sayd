@@ -2,6 +2,12 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (evening): first release published, blocked by Cloudflare
+- Upload key in place. Sayd 0.1.0 (build 10) signed with it (SHA-256 01cd924f…) and published with publish-android-update.sh: sayd-0.1.0.apk, Sayd.apk and update.json are in R2 (sayd-downloads/android).
+- Not reachable yet: Cloudflare answers 403 "Sorry, you have been blocked" for everything under download.getsayd.xyz/android/, even files that don't exist, from the Mac and from the phone (update check failed, FileNotFoundException). /mac/ and /windows/ load fine, so it's a rule on the /android/ path. Ray ID a59f84391a4c3581.
+- The S10e holds a debug build (debug key). Android and Updates.kt both refuse an update signed with a different key, so the phone has to move to the release build once (uninstall, install Sayd.apk, sign in again; History on the phone is lost). The update test then needs build 11.
+- Sentry checked: the test report at 17:26 arrived with no IP address stored.
+
 ## 13 Nov 2026: final pass before testers
 - Full stress test (stress2.sh, 12 rounds: tabs, History, every Settings page, style pill, talk screen, rotation, light and dark, kill and reopen, landscape rail): 0 crashes, 0 ANRs, 124 MB at the end.
 - Welcome sideways was broken: the card covered the logo row, the card behind poked out above it and the text was cut off. Now sideways has its own layout: the deck on the left at full height (cards scroll when they need to), the logo, Sign in, dots and Next on the right. The sign-in sheet sideways keeps the email field above the keyboard, and the keyboard's Send key submits it.
