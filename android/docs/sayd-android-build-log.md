@@ -2,6 +2,14 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 13 Nov 2026 (late night): the strip no longer covers autocorrect
+- Yves: the strip covers the keyboard's suggestions. Seen on the S10e: Samsung Keyboard's top row is its toolbar (emoji, clipboard, modes, voice, settings) with an empty box, and turns into suggestions (candidate_view) as soon as you type. The strip sat on that row the whole time.
+- Fix (BubbleService.keyboardSuggesting): Sayd reads the keyboard's own window. When its top row shows suggestions, the strip waits as a small mic at the row's right end (Samsung's Tips button, Gboard's own mic), so the suggestions stay in view. Tap it to talk. When the row goes back to the toolbar, the full strip with the styles comes back. Recording and the result still use the full strip.
+- How it tells them apart: suggestions are visible words in the top row. Samsung shows them as text, Gboard as descriptions inside softkey_holder_fixed_candidates (read from Gboard on the emulator). Samsung keeps its last suggestions in the tree, hidden, while the toolbar shows, so only visible items count. The keyboard's own content changes now wake the check (typeWindowContentChanged, keyboard packages only, everything else ignored straight away).
+- Checked on the S10e in WhatsApp: empty box shows the full strip, typing shows He, Hey, Here with the small mic at the end, clearing the box brings the strip back. Gboard on the emulator: full strip on its toolbar. The live Gboard typing check didn't finish (the Android 17 emulator kept freezing and then crashed).
+- Found along the way: WhatsApp was in "Hidden in" (the strip's Hide button, remembered per app), which shows the small tab all the time. Turned it back on for the test, then it was hidden again later (not by my test steps).
+- Installed on the S10e over adb as 0.1.3 (build 13, upload key). The next website release has to be build 14 or higher.
+
 ## 13 Nov 2026 (night): ready for Google Play internal testing
 - Yves made the Play Console account (verification pending). Play bundle built: app-play-release.aab, 0.1.3 build 13, signed with the upload key.
 - Play build differences, as build switches: WEB_CHECKOUT (no Go Pro button, since Play doesn't allow a web checkout; Pro bought on the website still works) and BATTERY_PROMPT (no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Play limits; the battery button opens App info with an Android notice "Tap the battery row, then choose Unrestricted"). Checked on a new emulator (sayd_test, Android 17): App info opens, the notice shows over it, and after Unrestricted, Stay ready reads On.

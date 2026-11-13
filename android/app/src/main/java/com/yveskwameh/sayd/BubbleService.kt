@@ -83,6 +83,16 @@ class BubbleService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Keyboards (Gboard, Samsung Keyboard) send events too; remember the app being typed in, not the keyboard.
+        // Content changes come only for the keyboard: its top row switching between toolbar and suggestions. Other apps
+        // send them constantly (timers, videos), so those are ignored straight away.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            val pkg = event.packageName?.toString() ?: return
+            if (!(pkg.contains("inputmethod") || pkg.contains("honeyboard") || pkg.contains("keyboard"))) return
+            if (state != State.IDLE || micStyle != "strip") return
+            main.removeCallbacks(check)
+            main.postDelayed(check, 120)
+            return
+        }
         event?.packageName?.toString()?.let {
             val keyboard = it.contains("inputmethod") || it.contains("honeyboard") || it.contains("keyboard")
             // System UI (clock, notifications) sends events all the time. It only counts when its own field has focus, below.
@@ -112,6 +122,45 @@ class BubbleService : AccessibilityService() {
         null
     }
 
+    /**
+     * Whether the keyboard's top row is showing word suggestions (autocorrect) rather than its toolbar. Suggestions
+     * are words, the toolbar is icons: Samsung Keyboard's candidate_view and Gboard's suggestion strip both expose
+     * their words as text, and their toolbar buttons only as descriptions (checked on the S10e, 13 Nov 2026).
+     */
+    private fun keyboardSuggesting(kb: Rect): Boolean = try {
+        val root = getWindows().firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.root
+        if (root == null) false else {
+            val band = kb.top + dp(60)
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            var n = 0
+            var found = false
+            while (queue.isNotEmpty() && n < 300 && !found) {
+                val node = queue.removeFirst()
+                n++
+                // Only what's on screen: Samsung keeps its last suggestions in the tree, hidden, while the toolbar shows.
+                // Samsung shows suggestions as text (candidate_view). Gboard shows them as descriptions inside
+                // softkey_holder_fixed_candidates, which isn't there while its toolbar shows (emulator, 13 Nov 2026).
+                val id = node.viewIdResourceName ?: ""
+                if (node.isVisibleToUser && (!node.text.isNullOrBlank() || id.contains("candidate", ignoreCase = true))) {
+                    val r = Rect().also { node.getBoundsInScreen(it) }
+                    if (r.top < band && r.bottom > kb.top && r.width() > dp(8)) {
+                        found = true
+                        if (!suggesting) SaydLog.add("strip: keyboard suggesting (\"${node.text.toString().take(12)}\" ${node.viewIdResourceName?.substringAfterLast('/')})")
+                    }
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+            }
+            found
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** True while the keyboard shows suggestions, so the strip waits as a small mic at the row's end. */
+    private var suggesting = false
+    /** Whether the current view was built for that, so a change rebuilds it. */
+    private var renderedSuggesting = false
+
     private val check = Runnable {
         if (state == State.RECORDING || state == State.WORKING) {
             place() // keep it over the keyboard if the keyboard moves
@@ -132,7 +181,13 @@ class BubbleService : AccessibilityService() {
         field?.packageName?.toString()?.let { lastPackage = it }
         fieldBounds = try { Rect().also { field?.getBoundsInScreen(it) } } catch (_: Exception) { null }
         controls = if (micStyle != "strip") appControls() else emptyList()
-        val kb = keyboardBounds() != null
+        val kbRect = keyboardBounds()
+        val kb = kbRect != null
+        // The strip sits on the keyboard's top row. When that row shows suggestions, it steps aside (Yves, 13 Nov 2026:
+        // the strip was covering autocorrect).
+        val nowSuggesting = kbRect != null && state == State.IDLE && micStyle == "strip" && !peek && keyboardSuggesting(kbRect)
+        if (suggesting && !nowSuggesting) SaydLog.add("strip: keyboard toolbar back")
+        suggesting = nowSuggesting
         // The bubble looks the same with or without a keyboard: it only moves, it isn't rebuilt (a rebuild replayed
         // its slide-in, a flicker each time the keyboard opened or closed).
         if (view != null && bubbleStyle && state == State.IDLE && !peek && renderedStyle == micStyle) {
@@ -151,7 +206,7 @@ class BubbleService : AccessibilityService() {
             place()
             return@Runnable
         }
-        if (view == null || kb != onKeyboard || renderedStyle != micStyle) {
+        if (view == null || kb != onKeyboard || renderedStyle != micStyle || suggesting != renderedSuggesting) {
             remove()
             onKeyboard = kb
             render()
@@ -188,8 +243,9 @@ class BubbleService : AccessibilityService() {
     private fun position(p: WindowManager.LayoutParams) {
         val kb = keyboardBounds()
         val metrics = resources.displayMetrics
-        if (onKeyboard && kb != null && tucked) {
-            // Tucked away: a small mic tab at the right end of the keyboard's top row.
+        if (onKeyboard && kb != null && atRowEnd) {
+            // Tucked away, or the keyboard is suggesting words: a small mic at the right end of the keyboard's top row,
+            // where Samsung Keyboard has its Tips button and Gboard its own mic, so the suggestions stay in view.
             p.width = dp(48)
             p.height = dp(46)
             p.x = kb.right - dp(48)
@@ -362,11 +418,12 @@ class BubbleService : AccessibilityService() {
         blocks = emptyList()
         timer = null
         renderedStyle = micStyle
+        renderedSuggesting = suggesting
         if (!onKeyboard && !(bubbleStyle && state == State.IDLE)) {
             root.addView(dot(), FrameLayout.LayoutParams(dp(52), dp(52)))
             return
         }
-        if (tucked) {
+        if (atRowEnd) {
             root.addView(tab(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             return
         }
@@ -459,6 +516,8 @@ class BubbleService : AccessibilityService() {
 
     /** Whether the strip is tucked away in the app being typed in (remembered per app). */
     private val tucked get() = state == State.IDLE && micStyle == "strip" && Store.tucked(this, lastPackage)
+    /** The small mic at the end of the keyboard's top row: tucked away, or making room for the keyboard's suggestions. */
+    private val atRowEnd get() = tucked || (state == State.IDLE && micStyle == "strip" && suggesting)
 
     private fun setTucked(on: Boolean) {
         Store.setTucked(this, lastPackage, on)
@@ -467,18 +526,27 @@ class BubbleService : AccessibilityService() {
         place()
     }
 
-    /** The tucked tab: tap brings the strip back; press and hold starts talking straight away. */
+    /**
+     * The mic at the end of the keyboard's top row. Tucked: tap brings the strip back, press and hold talks.
+     * Making room for suggestions: tap talks straight away (the strip comes back when the suggestions go).
+     */
     private fun tab(): View = FrameLayout(this).apply {
         setBackgroundColor(Color.TRANSPARENT)
+        val isTucked = tucked
         val pill = ImageView(this@BubbleService).apply {
             setImageResource(R.drawable.hi_mic)
             setColorFilter(Color.WHITE)
             val pad = dp(8)
             setPadding(pad, pad, pad, pad)
             background = rounded(EVERGREEN, 999)
-            setOnClickListener { setTucked(false) }
-            setOnLongClickListener { begin(); true }
-            contentDescription = "Show Sayd"
+            if (isTucked) {
+                setOnClickListener { setTucked(false) }
+                setOnLongClickListener { begin(); true }
+                contentDescription = "Show Sayd"
+            } else {
+                setOnClickListener { begin() }
+                contentDescription = "Talk to Sayd"
+            }
         }
         addView(pill, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
     }
