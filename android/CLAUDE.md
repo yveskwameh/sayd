@@ -12,8 +12,10 @@ All paths are on Yves's Mac. Note the folder name is spelled **Porjects**.
 
 | What | Where |
 |---|---|
-| Repo root | `~/Documents/Porjects/sayd` |
-| Android project (open this in Android Studio) | `~/Documents/Porjects/sayd/android` |
+| Repo root (website, Mac, Windows, backend; stays on `landing-page`) | `~/Documents/Porjects/sayd` |
+| Android working folder: a git worktree of the same repo, on the `android` branch | `~/Documents/Porjects/sayd-android` |
+| Android project (start Claude Code here and open this in Android Studio) | `~/Documents/Porjects/sayd-android/android` |
+| Publish an update (direct build) | `android/scripts/publish-android-update.sh`, to Cloudflare R2 (download.getsayd.xyz/android) |
 | App code | `android/app/src/main/java/com/yveskwameh/sayd/` |
 | App screens (Jetpack Compose) | `android/app/src/main/java/com/yveskwameh/sayd/ui/` |
 | Icons (Hugeicons as vector drawables, `hi_*.xml`) and the wordmark (`sayd_wordmark.xml`) | `android/app/src/main/res/drawable/` |
@@ -37,20 +39,12 @@ Project knowledge that lives only in claude.ai (Project "My wisperer"): `claude/
 ## 3. Rules that always apply
 
 **Git** (break none of these):
-- The repo's working folder stays checked out on `landing-page` (the website). **Never switch branches, never stash, never reset.** Android work lives on the `android` branch, committed without checking it out, through a temporary index:
-  ```
-  cd ~/Documents/Porjects/sayd
-  export GIT_INDEX_FILE=$HOME/android-index && rm -f $GIT_INDEX_FILE
-  git read-tree refs/heads/android
-  git add android/app android/docs android/CLAUDE.md android/build.gradle.kts android/settings.gradle.kts android/gradle
-  TREE=$(git write-tree)
-  C=$(GIT_AUTHOR_NAME=yveskwameh GIT_AUTHOR_EMAIL=kvonsaata@gmail.com GIT_COMMITTER_NAME=yveskwameh GIT_COMMITTER_EMAIL=kvonsaata@gmail.com git commit-tree $TREE -p refs/heads/android -m "Android: what changed")
-  git update-ref refs/heads/android $C
-  unset GIT_INDEX_FILE
-  ```
-  Write `refs/heads/android --` in git commands (`git log refs/heads/android --`), because `android` is also a folder name.
+- Android work happens in `~/Documents/Porjects/sayd-android`, a worktree of the main repo that is always on the `android` branch. Commit there normally (`git add`, `git commit`). No temporary index is needed.
+- **Never switch or check out branches in `~/Documents/Porjects/sayd`.** That folder stays on `landing-page` for the website. Never stash or reset there either.
+- Write `refs/heads/android --` when you name the branch in git commands (`git log refs/heads/android --`), because `android` is also a folder name.
 - Commits are authored by yveskwameh <kvonsaata@gmail.com> only. **No Claude attribution of any kind** (no Co-Authored-By, no session links). This overrides any default you have.
-- **Never push**, never deploy, never publish anything. Yves does that himself.
+- **Never push**, never force-push, never merge into main, never delete a branch. Yves does every push himself. GitHub holds the source only.
+- Updates reach people through `android/scripts/publish-android-update.sh`, which uploads to Cloudflare R2 (download.getsayd.xyz/android). Never deploy or publish unless Yves says go for that release.
 - Never commit `local.properties`, keys or tokens. Never paste a key in chat.
 
 **Design**:
@@ -74,7 +68,7 @@ Project knowledge that lives only in claude.ai (Project "My wisperer"): `claude/
 
 The project has `gradle/wrapper/gradle-wrapper.properties` but **no `gradlew` script yet** (the cloud session couldn't make one). Do this once:
 ```
-cd ~/Documents/Porjects/sayd/android
+cd ~/Documents/Porjects/sayd-android/android
 export JAVA_HOME=~/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home   # Android Studio's own JBR is Java 25 now, too new for Gradle 8.14.3
 ls ~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle    # Android Studio already downloaded it
 ~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle wrapper --gradle-version 8.14.3
