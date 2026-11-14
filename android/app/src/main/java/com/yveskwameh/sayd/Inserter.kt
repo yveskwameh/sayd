@@ -46,10 +46,7 @@ class Inserter(private val service: AccessibilityService) {
         return How.CLIPBOARD
     }
 
-    private fun focusedField(): AccessibilityNodeInfo? {
-        val node = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        return node?.takeIf { it.isEditable }
-    }
+    private fun focusedField(): AccessibilityNodeInfo? = typingField(service)
 
     // 1. Type at the cursor (Android 13+, needs flagInputMethodEditor in sayd_bubble.xml).
     private fun typeAtCursor(raw: String, field: AccessibilityNodeInfo?): Boolean {

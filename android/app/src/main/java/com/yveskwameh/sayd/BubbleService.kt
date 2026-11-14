@@ -166,6 +166,9 @@ class BubbleService : AccessibilityService() {
         false
     }
 
+    /** Apps already noted in the log as to how their text box was found (once per app per run). */
+    private val reported = HashSet<String>()
+
     /** True while the keyboard shows suggestions, so the strip waits as a small mic at the row's end. */
     private var suggesting = false
     /** Whether the current view was built for that, so a change rebuilds it. */
@@ -176,12 +179,26 @@ class BubbleService : AccessibilityService() {
             place() // keep it over the keyboard if the keyboard moves
             return@Runnable
         }
-        val field = try {
-            findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        } catch (_: Exception) {
-            null
+        // Android's focused box first, then a search of the app's windows (X, Instagram comments: TypingField.kt).
+        val field = typingField(this)
+        val kbUp = keyboardBounds() != null
+        val activePkg = try { rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
+        // The keyboard is up in an app but no box can be found at all: still show, since the person is typing.
+        // Android 13+ types at the cursor without the box; older phones get the words on the clipboard to paste.
+        val blind = field == null && kbUp && activePkg != null && activePkg != packageName &&
+            activePkg != "com.android.systemui" && !activePkg.contains("launcher")
+        val visible = blind || (field != null && !field.isPassword && field.packageName?.toString() != packageName)
+        val pkgNow = field?.packageName?.toString() ?: activePkg
+        if (kbUp && pkgNow != null && pkgNow !in reported) {
+            reported += pkgNow
+            val direct = try { findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable == true } catch (_: Exception) { false }
+            SaydLog.add("strip: typing in $pkgNow: " + when {
+                field != null && direct -> "Android reports the box"
+                field != null -> "box found by searching (${field.className?.toString()?.substringAfterLast('.')})"
+                else -> "no box found, showing anyway"
+            })
         }
-        val visible = field != null && field.isEditable && !field.isPassword && field.packageName?.toString() != packageName
+        if (blind) lastPackage = activePkg
         if (!visible) {
             // The bubble slides off the edge when you leave the text box. Everything else just goes.
             if (state == State.IDLE) { if (bubbleStyle && view != null) slideAway() else remove() }
