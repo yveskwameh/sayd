@@ -1054,7 +1054,10 @@ class BubbleService : AccessibilityService() {
                 // Keep the recording on the phone so it can be tried again without saying it again.
                 SaydLog.add("server: failed ${e.javaClass.simpleName}: ${e.message}")
                 Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "No internet", System.currentTimeMillis()))
-                main.post { toast("Didn't go through. Open Sayd to try again."); moveTo(State.IDLE) }
+                // No connection (Api.Offline, 14 Nov 2026): say so, and where the recording is.
+                val text = if (e is Offline) "Couldn't reach Sayd. Your recording is kept in Sayd to try again."
+                    else "Didn't go through. Open Sayd to try again."
+                main.post { toast(text); moveTo(State.IDLE) }
             }
         }
     }

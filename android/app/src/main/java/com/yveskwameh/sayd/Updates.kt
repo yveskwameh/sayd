@@ -153,9 +153,21 @@ object Updates {
                 SaydLog.add("update: installing $newVersion")
             } catch (e: Exception) {
                 SaydLog.add("update: install failed (${e.javaClass.simpleName})")
-                set(State.Failed)
+                installFailed(c, cancelled = false)
             }
         }.start()
+    }
+
+    /**
+     * Android didn't install the update (refused, or the person cancelled its confirm). Before 15 Nov 2026 this only
+     * reached the log, and the card stayed on "Updating", which looked like it had worked. Now the card offers Update
+     * again (the download is still there) and Sayd says what happened.
+     */
+    fun installFailed(c: Context, cancelled: Boolean) {
+        set(if (apk?.exists() == true) State.Ready else State.Failed)
+        val text = if (cancelled) "The update was cancelled. Tap Update when you're ready."
+            else "Sayd couldn't install the update. Tap Update to try again."
+        main.post { android.widget.Toast.makeText(c.applicationContext, text, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     private fun fail(file: File, why: String) {
@@ -214,7 +226,10 @@ class UpdateReceiver : BroadcastReceiver() {
                 SaydLog.add("update: Android asked to confirm")
             }
             PackageInstaller.STATUS_SUCCESS -> SaydLog.add("update: installed")
-            else -> SaydLog.add("update: install failed ($status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)})")
+            else -> {
+                SaydLog.add("update: install failed ($status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)})")
+                Updates.installFailed(c, cancelled = status == PackageInstaller.STATUS_FAILURE_ABORTED)
+            }
         }
     }
 }
