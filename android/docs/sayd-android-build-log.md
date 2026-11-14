@@ -2,6 +2,11 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 14 Nov 2026 (later): never on the keyboard, checks before publishing
+- Yves: the tab must not sit on the keyboard (on the corner it covered the keyboard's "more" button). Now: just above the keyboard on the right when that's clear, otherwise the nearest clear space above the text box. No keyboard-corner fallback. Checked on the S10e: Chrome just above the keyboard, X reply beside the post's date above the reply box (X's Reply button is just above the keyboard), Instagram comments just above the emoji row. Keyboard toolbar clear in all three.
+- Checks before 0.1.6: dark mode (tab and talking panel, dark-theme green, readable), the tab on the left edge (mirrored, opens and cancels, dragged back), welcome card 2's new picture (emulator, debug preview). No crashes in the crash log.
+- Updates: the phone (0.1.5, build 15, over adb) checks 15 s after Sayd opens and again on every open after 30 minutes (Updates.opened, since 0.1.2), and every 4 hours while open. The card shows on Home once the download is ready. Installed over adb, so Android has no installer on record and its "Install unknown apps" switch for Sayd reads as not set: the first Update may show that switch and one Android confirm. The next release must be build 16 or higher.
+
 ## 14 Nov 2026: the tab in X and Instagram comments, a drag crash, the Back gesture
 - Yves: the tab shows in Instagram chat and TikTok, not in Instagram comments or anywhere in X. Checked on the S10e myself (animations off for the session so uiautomator could read X, put back after; X's composer and reply bar opened by address, tweet 20; nothing typed or posted).
 - Cause: not detection. Android reports the box in X's composer, X's reply bar and Instagram's comments. The tab was showing, but pushed far up the edge, because just above those boxes the edge is full of the app's buttons (X's expand and Reply, Instagram's emoji row). People don't look there.

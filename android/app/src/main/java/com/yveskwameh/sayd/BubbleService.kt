@@ -432,18 +432,17 @@ class BubbleService : AccessibilityService() {
         // Dragged up the screen on purpose: kept there. Dragged back down near the message box: home again.
         val dragged = yf < 0.999f && want < bottom - dp(56)
         if (!dragged) {
-            // Its home: just above the message box, nearest the thumb. A busy edge there (X's reply bar with its
-            // expand and Reply buttons, Instagram's comment emojis) used to push it far up the screen, where nobody
-            // looked for it (Yves, 14 Nov 2026). Now it only looks close by, then sits on the keyboard's top-right
-            // corner, over the keyboard's last toolbar icon, never over the app's own buttons.
-            var off = 0
-            while (off <= dp(24)) {
-                if (bottom - off >= top && free(bottom - off)) { p.y = bottom - off; return }
-                off += dp(8)
-            }
+            // Its home (Yves, 14 Nov 2026): just above the keyboard, never on it (on the keyboard it covered the
+            // keyboard's "more" button). Where the app has buttons there (X's Reply), the nearest clear space above
+            // the text box, as high as it takes.
             if (kb != null) {
-                p.y = kb.top + dp(23) - h / 2
-                return
+                val aboveKeyboard = kb.top - h - dp(4)
+                if (aboveKeyboard >= top && free(aboveKeyboard)) { p.y = aboveKeyboard; return }
+            }
+            var y = bottom
+            while (y >= top) {
+                if (free(y)) { p.y = y; return }
+                y -= dp(8)
             }
             p.y = bottom
             return
