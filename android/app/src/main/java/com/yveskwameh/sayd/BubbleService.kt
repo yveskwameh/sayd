@@ -166,6 +166,11 @@ class BubbleService : AccessibilityService() {
         false
     }
 
+    /** The last keyboard and text box positions seen, so the tab is placed only once they stop moving. */
+    private var settleKb: Rect? = null
+    private var settleField: Rect? = null
+    private var settleTries = 0
+
     /** Apps already noted in the log as to how their text box was found (once per app per run). */
     private val reported = HashSet<String>()
 
@@ -174,14 +179,32 @@ class BubbleService : AccessibilityService() {
     /** Whether the current view was built for that, so a change rebuilds it. */
     private var renderedSuggesting = false
 
-    private val check = Runnable {
+    private val check: Runnable = Runnable {
         if (state == State.RECORDING || state == State.WORKING) {
             place() // keep it over the keyboard if the keyboard moves
             return@Runnable
         }
         // Android's focused box first, then a search of the app's windows (X, Instagram comments: TypingField.kt).
         val field = typingField(this)
-        val kbUp = keyboardBounds() != null
+        val kbNow = keyboardBounds()
+        val kbUp = kbNow != null
+        // The edge tab waits until the keyboard and the text box have stopped moving, then shows once in its place.
+        // Placed while the keyboard was still sliding up, it showed over the keyboard and then jumped (Yves, 14 Nov
+        // 2026). Same reading twice in a row, 80 ms apart, on any phone and keyboard; at most about two thirds of a second.
+        if (bubbleStyle && state == State.IDLE && field != null) {
+            val fieldNow = try { Rect().also { field.getBoundsInScreen(it) } } catch (_: Exception) { null }
+            // No keyboard yet right after the tap: wait for it (a hardware keyboard never brings one, so not forever).
+            val settled = kbNow == settleKb && fieldNow == settleField && (kbNow != null || settleTries >= 6)
+            settleKb = kbNow?.let { Rect(it) }
+            settleField = fieldNow
+            if (!settled && settleTries < 8) {
+                settleTries++
+                main.removeCallbacks(check)
+                main.postDelayed(check, 80)
+                return@Runnable
+            }
+            settleTries = 0
+        }
         val activePkg = try { rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
         // The keyboard is up in an app but no box can be found at all: still show, since the person is typing.
         // Android 13+ types at the cursor without the box; older phones get the words on the clipboard to paste.
@@ -427,18 +450,41 @@ class BubbleService : AccessibilityService() {
         val want = (yf * screenH).toInt().coerceIn(top, bottom)
         // Only what you see counts against the app's buttons: the 26 by 40 tab plus a small margin, not the whole
         // touch area around it, so it doesn't dodge buttons it isn't touching.
-        val tabX = if (right) screenW - dp(26) - dp(4) else 0
-        fun free(y: Int) = controls.none { Rect.intersects(it, Rect(tabX, y + dp(6) - dp(4), tabX + dp(30), y + dp(46) + dp(4))) }
+        val tabX = if (right) screenW - dp(26) else 0
+        // Free unless the tab you see (26 by 40 dp) would hide a quarter or more of one of the app's buttons, or sit
+        // mostly on one. The end of a long link (X's "View quotes ›" above its reply box) leaves the link easy to tap,
+        // so it doesn't count; Instagram's emoji buttons and WhatsApp's voice-note button do.
+        // Strict everywhere (nothing more than a sliver of a button under it), except right above the text box, the
+        // spot Yves wants, where the end of a long link may sit under it (lenient). X's Reply button stays clear.
+        fun free(y: Int, lenient: Boolean = false): Boolean {
+            val tab = Rect(tabX, y + dp(6), tabX + dp(26), y + dp(46))
+            val tabArea = tab.width() * tab.height()
+            for (c in controls) {
+                val i = Rect(tab)
+                if (!i.intersect(c)) continue
+                val hidden = i.width() * i.height()
+                if (!lenient && hidden * 16 >= tabArea) return false
+                if (hidden * 4 >= c.width() * c.height() || hidden * 10 >= tabArea * 6) return false
+            }
+            return true
+        }
         // Dragged up the screen on purpose: kept there. Dragged back down near the message box: home again.
         val dragged = yf < 0.999f && want < bottom - dp(56)
         if (!dragged) {
             // Its home (Yves, 14 Nov 2026): just above the keyboard, never on it (on the keyboard it covered the
             // keyboard's "more" button). Where the app has buttons there (X's Reply), the nearest clear space above
             // the text box, as high as it takes.
-            if (kb != null) {
-                val aboveKeyboard = kb.top - h - dp(4)
-                if (aboveKeyboard >= top && free(aboveKeyboard)) { p.y = aboveKeyboard; return }
-            }
+            // In order, each must be clear: just above the keyboard (Chrome), just above the text box (chats), beside
+            // the top of the text box on the edge (X's reply box, whose top edge has a "View quotes" link above it),
+            // then the nearest clear space higher up (Instagram, above its emoji row). The tab you see spans
+            // y + 6 dp to y + 46 dp of its window.
+            val barTop = kb?.let { inputBarTop(it) } ?: (screenH - dp(96))
+            val spots = listOfNotNull(
+                kb?.let { it.top - h - dp(4) to false },
+                (barTop - dp(50)) to true,
+                if (kb != null && barTop < kb.top - dp(30)) (barTop - dp(6)) to false else null,
+            )
+            for ((s, lenient) in spots) if (s >= top && s + h <= (kb?.top ?: screenH) + dp(6) && free(s, lenient)) { p.y = s; return }
             var y = bottom
             while (y >= top) {
                 if (free(y)) { p.y = y; return }

@@ -2,6 +2,11 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 14 Nov 2026 (afternoon): the tab shows once, in its place
+- Yves: the tab first showed over the keyboard, then jumped up. And X's should sit just above the reply box (it was far above), Instagram's just above the emoji row.
+- The jump: Sayd placed the tab as soon as the box had focus, while the keyboard and the app's layout were still sliding into place, then moved it once they settled. Now it waits until the keyboard and the text box read the same twice in a row, 80 ms apart (and, right after a tap, for the keyboard to appear at all; a hardware keyboard gives up after about half a second). Works on any phone or keyboard, whatever their animation. Checked frame by frame (15 fps) in X and Instagram: keyboard slides up, settles, then the tab slides in once at its final spot and stays.
+- Where: spots in order, each must be clear: just above the keyboard (Chrome), just above the text box (chats, X), beside the top of the text box, then the nearest clear space higher up (Instagram, above its emoji row). "Clear" is strict (barely anything of a button under the tab) everywhere except right above the text box, where the end of a long link may sit under it: a button counts as blocked only if the tab hides a quarter of it or sits mostly on it. So X's Reply button (just above the keyboard) stays clear, and the tab sits just above X's reply box, over the "›" of "View quotes" only. Instagram's emoji and WhatsApp's voice-note button stay clear.
+
 ## 14 Nov 2026 (later): never on the keyboard, checks before publishing
 - Yves: the tab must not sit on the keyboard (on the corner it covered the keyboard's "more" button). Now: just above the keyboard on the right when that's clear, otherwise the nearest clear space above the text box. No keyboard-corner fallback. Checked on the S10e: Chrome just above the keyboard, X reply beside the post's date above the reply box (X's Reply button is just above the keyboard), Instagram comments just above the emoji row. Keyboard toolbar clear in all three.
 - Checks before 0.1.6: dark mode (tab and talking panel, dark-theme green, readable), the tab on the left edge (mirrored, opens and cancels, dragged back), welcome card 2's new picture (emulator, debug preview). No crashes in the crash log.
