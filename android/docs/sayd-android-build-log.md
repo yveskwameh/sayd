@@ -2,6 +2,14 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 14 Nov 2026 (night): one Android folder, ready for GitHub
+- The Android working folder is now `~/Documents/Porjects/sayd-android` (Android Studio and Claude Code open `sayd-android/android`). It is a git worktree of the main repo on the `android` branch, moved there with `git worktree move` from the hidden `sayd/.claude/worktrees/android`. The main folder `~/Documents/Porjects/sayd` stays on `landing-page` for the website.
+- Commits are now normal `git commit` inside sayd-android. The temporary-index method in CLAUDE.md is gone. CLAUDE.md also says updates go out with publish-android-update.sh to Cloudflare R2 (download.getsayd.xyz/android) and GitHub holds the source only.
+- The old untracked `sayd/android` folder from before the worktree: every file in it that differed was an older version already committed on `android`. Only Android Studio's `.idea` and a `.DS_Store` were extra.
+- Signing keys: `*.jks` and `*.keystore` added to the root .gitignore. The upload key stays at ~/Keys/sayd-upload.jks, outside the repo, now readable by Yves's account only (chmod 600). No key file has ever been in git.
+- `./gradlew :app:assembleDebug` builds from the new path (direct and play debug APKs). Nothing installed or published.
+- `android` has never been pushed. Yves pushes it himself: `git push -u origin android` from sayd-android.
+
 ## 15 Nov 2026: network change on the phone, an update that didn't install, Delete account confirmed
 - Delete account: Yves tried it with a spare account on the phone and it worked (Settings, Plan and account, Delete account). Google sign-in (OAuth) isn't built for Android yet: email code only.
 - 0.1.6 didn't actually install on Yves's phone. He tapped Update and it looked done, but just before my next install the phone still reported 0.1.5 (build 15). The log was gone by then (my install replaced it), so the exact cause is unknown; most likely Android's first-time "Install unknown apps" switch or its "Install?" confirm was cancelled or refused. What made it look done: when Android refused or cancelled an install, Sayd only wrote it to the log, and the Home card stayed on "Updating. Sayd opens again in a moment." Now Updates.installFailed puts the card back to "ready" with Update (the download is kept) and says "Sayd couldn't install the update. Tap Update to try again." or "The update was cancelled. Tap Update when you're ready." The same for a session error before the install starts.
