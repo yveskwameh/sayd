@@ -33,3 +33,7 @@ Backups/
 web/node_modules/
 web/dist/
 web/.astro/
+
+# Signing keys (the upload keystore lives outside the repo)
+*.jks
+*.keystore
