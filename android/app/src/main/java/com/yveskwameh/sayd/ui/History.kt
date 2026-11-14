@@ -212,7 +212,9 @@ private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, o
         Hi(R.drawable.hi_alert, C.heroAccent, 20.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Txt("One didn't go through", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
-            Txt("${state.appName(f.app)} at ${time(f.time)}. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
+            // "Chrome, just now" rather than "Chrome at Now" when it happened in the last minute.
+            val whenText = time(f.time).let { if (it == "Now") "just now" else "at $it" }
+            Txt("${state.appName(f.app)}, $whenText. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
             TextLink("Delete", color = C.onHeroMuted, onClick = onDelete)
         }
         PrimaryButton("Try again", fill = C.heroAccent, ink = C.onHeroAccent, onClick = onRetry)
