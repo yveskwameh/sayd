@@ -425,9 +425,30 @@ class BubbleService : AccessibilityService() {
         val top = dp(110)
         val bottom = ((kb?.let { inputBarTop(it) } ?: (screenH - dp(96))) - h - dp(8)).coerceAtLeast(top)
         val want = (yf * screenH).toInt().coerceIn(top, bottom)
-        fun free(y: Int) = controls.none { Rect.intersects(it, Rect(p.x, y, p.x + w, y + h)) }
-        // The free spot nearest to where it was left, looking up and down. When the whole edge is buttons (Chrome's
-        // list of searches, each with its cross), it waits just above the keyboard, nearest the thumb.
+        // Only what you see counts against the app's buttons: the 26 by 40 tab plus a small margin, not the whole
+        // touch area around it, so it doesn't dodge buttons it isn't touching.
+        val tabX = if (right) screenW - dp(26) - dp(4) else 0
+        fun free(y: Int) = controls.none { Rect.intersects(it, Rect(tabX, y + dp(6) - dp(4), tabX + dp(30), y + dp(46) + dp(4))) }
+        // Dragged up the screen on purpose: kept there. Dragged back down near the message box: home again.
+        val dragged = yf < 0.999f && want < bottom - dp(56)
+        if (!dragged) {
+            // Its home: just above the message box, nearest the thumb. A busy edge there (X's reply bar with its
+            // expand and Reply buttons, Instagram's comment emojis) used to push it far up the screen, where nobody
+            // looked for it (Yves, 14 Nov 2026). Now it only looks close by, then sits on the keyboard's top-right
+            // corner, over the keyboard's last toolbar icon, never over the app's own buttons.
+            var off = 0
+            while (off <= dp(24)) {
+                if (bottom - off >= top && free(bottom - off)) { p.y = bottom - off; return }
+                off += dp(8)
+            }
+            if (kb != null) {
+                p.y = kb.top + dp(23) - h / 2
+                return
+            }
+            p.y = bottom
+            return
+        }
+        // Dragged somewhere by the person: the free spot nearest to where they left it, looking up and down.
         var y = bottom
         var off = 0
         while (off <= bottom - top) {
@@ -687,6 +708,11 @@ class BubbleService : AccessibilityService() {
         val v: View = if (bubbleStyle) FrameLayout(this).apply {
             val right = Store.bubbleSpot(this@BubbleService).first
             addView(icon, FrameLayout.LayoutParams(dp(26), dp(40), Gravity.CENTER_VERTICAL or (if (right) Gravity.END else Gravity.START)))
+            // The tab sits where Android's Back gesture starts (a sideways swipe from the edge). Its own small area is
+            // left out of that gesture, so dragging the tab moves the tab instead of going back (14 Nov 2026).
+            addOnLayoutChangeListener { view, l, t, r, b, _, _, _, _ ->
+                view.systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, r - l, b - t))
+            }
         } else icon
         // The edge tab shows the styles in its panel while you talk, so holding it does nothing extra.
         v.contentDescription = if (bubbleStyle) "Talk to Sayd" else "Talk to Sayd. Press and hold for styles"
@@ -713,13 +739,18 @@ class BubbleService : AccessibilityService() {
                     val kb = keyboardBounds()
                     if (moved && bubbleStyle) {
                         // Up and down its edge. A drag across the middle of the screen moves it to the other edge.
+                        moved = false // the cancel that can follow an up doesn't count as a second drag
                         val screenW = resources.displayMetrics.widthPixels
+                        // Across to the other side once the finger has travelled a third of the screen.
+                        val travel = e.rawX - downX
                         val wasRight = Store.bubbleSpot(this).first
-                        val right = if (wasRight) e.rawX > screenW / 2f else e.rawX > screenW / 2f
+                        val right = if (wasRight) travel > -screenW / 3f else travel > screenW / 3f
+                        SaydLog.add("strip: drag ended at x %.0f, travelled %.0f".format(e.rawX, travel))
                         Store.setBubbleSpot(this, right, p.y / resources.displayMetrics.heightPixels.toFloat())
-                        render()
-                        SaydLog.add("strip: bubble mic moved")
-                        place()
+                        SaydLog.add("strip: bubble mic moved to the ${if (right) "right" else "left"}, %.2f down".format(p.y / resources.displayMetrics.heightPixels.toFloat()))
+                        // Rebuilt on the next frame, never inside its own touch: removing the view while it handles
+                        // the touch crashed Sayd (14 Nov 2026, NullPointerException in FrameLayout.onMeasure).
+                        main.post { if (state == State.IDLE && bubbleStyle) { render(); place() } }
                     } else if (moved && kb != null) {
                         run {
                             val gap = dp(8)

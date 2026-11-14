@@ -2,6 +2,14 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 14 Nov 2026: the tab in X and Instagram comments, a drag crash, the Back gesture
+- Yves: the tab shows in Instagram chat and TikTok, not in Instagram comments or anywhere in X. Checked on the S10e myself (animations off for the session so uiautomator could read X, put back after; X's composer and reply bar opened by address, tweet 20; nothing typed or posted).
+- Cause: not detection. Android reports the box in X's composer, X's reply bar and Instagram's comments. The tab was showing, but pushed far up the edge, because just above those boxes the edge is full of the app's buttons (X's expand and Reply, Instagram's emoji row). People don't look there.
+- Placement now: the tab looks only within 24 dp above the app's input area. If that's busy it sits on the keyboard's top-right corner (over the keyboard's last toolbar icon, never over the app's buttons). Collisions count the tab you see plus 4 dp, not its touch area. A spot the person dragged up the screen is kept; dragged back down near the box it goes home again. Result: X reply, keyboard corner. Instagram comments, just above the emoji row. Chrome, just above the keyboard.
+- Also in: TypingField.kt. When Android doesn't report a focused box, Sayd searches the app's windows (bottom sheets too) for the focused or nearest editable box, and if none at all while the keyboard is up in an app, shows the tab anyway (words go on the clipboard on Android 12). Used by the tab and by typing in. The log says once per app how the box was found.
+- Crash found and fixed: finishing a drag rebuilt the tab inside its own touch event (NullPointerException in FrameLayout.onMeasure, process killed and restarted). Now rebuilt on the next frame, and the up and the cancel that follows count as one drag.
+- Back gesture: dragging the tab sideways from the edge was taken by Android's Back gesture (gesture navigation). The tab's own small area is now left out of the edge gesture (systemGestureExclusionRects). Side switching: across once the finger has travelled a third of the screen. Checked: "travelled 1005, moved to the right", no crash.
+
 ## 13 Nov 2026 (late night): smaller edge tab, opening animation, voice-only wave
 - Yves: the tab is too big, keep it top right above the keyboard, make opening feel effortless, and the talking blocks should move like the canvas, but only while someone speaks.
 - The tab: drawn 26 by 40 dp (was 44 by 56) against the edge, with a 48 by 52 dp touch area around it, so it looks small but a thumb finds it. Corners 14 dp. Its default height is now just above the message box and keyboard (bubbleY default 1, nearest free spot from there).
