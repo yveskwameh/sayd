@@ -3,6 +3,7 @@ package com.yveskwameh.sayd
 import android.os.Build
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -10,11 +11,23 @@ import java.util.UUID
 /** `code` is the server's error name ("weekly_limit", "taste_used", "signed_out"...). */
 class ApiError(val status: Int, val code: String, message: String) : Exception(message)
 
+/**
+ * Sayd's server couldn't be reached, or the connection dropped (no signal, a network that blocks the address, a timeout).
+ * The message is written for people, never the raw Java error. It stays an IOException, so a dictation that hits it is
+ * still kept on the phone for Try again, as before.
+ */
+class Offline(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /** Sayd's own server, the same routes the Mac and Windows apps use. Call these off the main thread. */
 object Api {
     private const val BASE = "https://api.getsayd.xyz"
     private const val VERSION = "android-0.0.4"
     private val device = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(60)
+
+    /** How long to wait for a connection. Was 10 s, which slow mobile networks ran past (14 Nov 2026). */
+    private const val CONNECT_TIMEOUT = 20_000
+    private const val UNREACHABLE = "Couldn't reach Sayd. Check your connection or try Wi-Fi, then try again."
+    private const val CUT_OFF = "The connection to Sayd dropped. Check your connection, then try again."
 
     fun startEmail(email: String) {
         send("POST", "/v1/auth/email/start", JSONObject().put("email", email), null)
@@ -71,11 +84,12 @@ object Api {
         body.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".toByteArray())
         body.write(wav)
         body.write("\r\n--$boundary--\r\n".toByteArray())
-        val conn = open("POST", "/v1/transcribe", token, 25_000)
-        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        conn.setRequestProperty("X-Sayd-Dictation", dictationId)
-        conn.outputStream.use { it.write(body.toByteArray()) }
-        val reply = read(conn)
+        val headers = mapOf("Content-Type" to "multipart/form-data; boundary=$boundary", "X-Sayd-Dictation" to dictationId)
+        val reply = talk {
+            val conn = connect("POST", "/v1/transcribe", token, 25_000, headers)
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            read(conn)
+        }
         Account.applyUsage(reply.optJSONObject("usage"))
         return reply.optString("text", "")
     }
@@ -83,34 +97,66 @@ object Api {
     /** The writing styles through the Worker (kind rewrite counts toward the week's words, and the taste of Pro on Free). */
     fun chat(token: String, instructions: String, prompt: String, maxTokens: Int, timeoutMs: Int, dictationId: String): String {
         val body = JSONObject().put("instructions", instructions).put("prompt", prompt).put("maxTokens", maxTokens).put("kind", "rewrite")
-        val conn = open("POST", "/v1/chat", token, timeoutMs)
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("X-Sayd-Dictation", dictationId)
-        conn.outputStream.use { it.write(body.toString().toByteArray()) }
-        val reply = read(conn)
+        // One try with the old 10 s wait: the words are already turned into text here, and a failed polish falls back to
+        // Instant, so it shouldn't keep the person waiting for a second attempt.
+        val headers = mapOf("Content-Type" to "application/json", "X-Sayd-Dictation" to dictationId)
+        val reply = talk {
+            val conn = connect("POST", "/v1/chat", token, timeoutMs, headers, tries = 1, connectTimeoutMs = 10_000)
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            read(conn)
+        }
         Account.applyUsage(reply.optJSONObject("usage"))
         return reply.optString("text", "")
     }
 
-    private fun send(method: String, path: String, json: JSONObject?, token: String?): JSONObject {
-        val conn = open(method, path, token, 20_000)
-        if (json != null) {
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(json.toString().toByteArray()) }
-        }
-        return read(conn)
+    private fun send(method: String, path: String, json: JSONObject?, token: String?): JSONObject = talk {
+        val headers = if (json != null) mapOf("Content-Type" to "application/json") else emptyMap()
+        val conn = connect(method, path, token, 20_000, headers)
+        if (json != null) conn.outputStream.use { it.write(json.toString().toByteArray()) }
+        read(conn)
     }
 
-    private fun open(method: String, path: String, token: String?, readTimeoutMs: Int): HttpURLConnection {
-        val conn = URL(BASE + path).openConnection() as HttpURLConnection
-        conn.requestMethod = method
-        conn.doOutput = method != "GET"
-        conn.connectTimeout = 10_000
-        conn.readTimeout = readTimeoutMs
-        conn.setRequestProperty("X-Sayd-Version", VERSION)
-        conn.setRequestProperty("X-Sayd-Device", device)
-        if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-        return conn
+    /**
+     * Opens the connection, and if it can't connect, waits a second and tries once more. Nothing has been sent when
+     * connecting fails, so the second try can't send an email code twice or count words twice. Headers go in before
+     * connecting, because HttpURLConnection refuses them after.
+     */
+    private fun connect(
+        method: String, path: String, token: String?, readTimeoutMs: Int, headers: Map<String, String> = emptyMap(),
+        tries: Int = 2, connectTimeoutMs: Int = CONNECT_TIMEOUT,
+    ): HttpURLConnection {
+        var last: IOException? = null
+        for (attempt in 1..tries) {
+            val conn = URL(BASE + path).openConnection() as HttpURLConnection
+            conn.requestMethod = method
+            conn.doOutput = method != "GET"
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.setRequestProperty("X-Sayd-Version", VERSION)
+            conn.setRequestProperty("X-Sayd-Device", device)
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
+            try {
+                conn.connect()
+                return conn
+            } catch (e: IOException) {
+                conn.disconnect()
+                last = e
+                SaydLog.add("api: couldn't connect for $path (${e.javaClass.simpleName}), try $attempt of $tries")
+                if (attempt < tries) Thread.sleep(1_000)
+            }
+        }
+        throw Offline(UNREACHABLE, last)
+    }
+
+    /** Runs one request and turns any network error into Offline with a plain message. Server refusals stay ApiError. */
+    private inline fun <T> talk(block: () -> T): T = try {
+        block()
+    } catch (e: Offline) {
+        throw e
+    } catch (e: IOException) {
+        SaydLog.add("api: connection dropped (${e.javaClass.simpleName})")
+        throw Offline(CUT_OFF, e)
     }
 
     private fun read(conn: HttpURLConnection): JSONObject {

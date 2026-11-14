@@ -2,6 +2,12 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 14 Nov 2026 (evening): sign-in on slow mobile networks
+- A user on mobile data couldn't sign up: "Send me a code" showed the raw Java error "failed to connect to api.getsayd.xyz/188.114.97.0 (port 443) ... after 10000ms". The backend was up (/health and /v1/prices answered, no Cloudflare incident for Lagos); the phone's network never reached Cloudflare's address within the 10 s connect timeout.
+- Api.kt: connect timeout 20 s (was 10 s). If connecting fails, Sayd waits 1 s and tries once more. Nothing is sent before the connection opens, so the second try can't send two email codes or count words twice. Used by sign-in, account, delete, sign out and speech to text. The writing step (/v1/chat) keeps one try with 10 s, because a failed polish falls back to Instant and shouldn't make people wait.
+- Plain messages instead of the raw error: "Couldn't reach Sayd. Check your connection or try Wi-Fi, then try again." when it can't connect, "The connection to Sayd dropped. Check your connection, then try again." when it drops mid-request. New Offline error, still an IOException, so a dictation that hits it is kept for Try again as before. Server refusals (ApiError) keep the server's own message. The log notes each failed try.
+- Checked: compiled with Kotlin 2.2.20 against stand-ins, and run against a local server: refused connection tries twice then shows the message (about 1 s), chat fails at once, 400 keeps the server's message, a dropped reply shows the second message, transcribe sends its headers. Not yet built in Android Studio or tried on the phone. Old file: Backups/pre-offline-retry/Api.kt.
+
 ## 14 Nov 2026 (afternoon): the tab shows once, in its place
 - Published 0.1.6 (build 16) at Yves's go-ahead: update.json live with code 16, signed with the upload key. Yves to update his phone (0.1.5) from the Home update card.
 - Yves: the tab first showed over the keyboard, then jumped up. And X's should sit just above the reply box (it was far above), Instagram's just above the emoji row.
