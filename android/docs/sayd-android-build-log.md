@@ -2,13 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
-## 15 Nov 2026: one Android folder, ready for GitHub
+## 15 Nov 2026: one Android folder, on GitHub
 - The Android working folder is now `~/Documents/Porjects/sayd-android` (Android Studio and Claude Code open `sayd-android/android`). It is a git worktree of the main repo on the `android` branch, moved there with `git worktree move` from the hidden `sayd/.claude/worktrees/android`. The main folder `~/Documents/Porjects/sayd` stays on `landing-page` for the website.
 - Commits are now normal `git commit` inside sayd-android. The temporary-index method in CLAUDE.md is gone. CLAUDE.md also says updates go out with publish-android-update.sh to Cloudflare R2 (download.getsayd.xyz/android) and GitHub holds the source only.
 - The old untracked `sayd/android` folder from before the worktree: every file in it that differed was an older version already committed on `android`. Only Android Studio's `.idea` and a `.DS_Store` were extra. Deleted at Yves's go-ahead.
 - Signing keys: `*.jks` and `*.keystore` added to the root .gitignore. The upload key stays at ~/Keys/sayd-upload.jks, outside the repo, now readable by Yves's account only (chmod 600). No key file has ever been in git.
 - `./gradlew :app:assembleDebug` builds from the new path (direct and play debug APKs). Nothing installed or published.
-- `android` has never been pushed. Yves pushes it himself: `git push -u origin android` from sayd-android.
+- Yves pushed `android` to GitHub for the first time on 15 Nov (`git push -u origin android` from sayd-android). Before that, every Android commit existed only on his Mac. From now on he pushes with `git push` from sayd-android.
 
 ## 15 Nov 2026: network change on the phone, an update that didn't install, Delete account confirmed
 - Delete account: Yves tried it with a spare account on the phone and it worked (Settings, Plan and account, Delete account). Google sign-in (OAuth) isn't built for Android yet: email code only.
