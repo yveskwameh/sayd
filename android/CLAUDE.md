@@ -66,20 +66,13 @@ Project knowledge that lives only in claude.ai (Project "My wisperer"): `claude/
 
 ## 4. Build, install, run
 
-The project has `gradle/wrapper/gradle-wrapper.properties` but **no `gradlew` script yet** (the cloud session couldn't make one). Do this once:
+The Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`) is committed. Build from the Android project folder:
 ```
 cd ~/Documents/Porjects/sayd-android/android
 export JAVA_HOME=~/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home   # Android Studio's own JBR is Java 25 now, too new for Gradle 8.14.3
-ls ~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle    # Android Studio already downloaded it
-~/.gradle/wrapper/dists/gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle wrapper --gradle-version 8.14.3
-```
-Then commit `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar` to the android branch.
-
-Every build after that:
-```
-export JAVA_HOME=~/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home   # Android Studio's own JBR is Java 25 now, too new for Gradle 8.14.3
 export ADB=~/Library/Android/sdk/platform-tools/adb
 ./gradlew :app:installDirectDebug                # build and install on the connected phone (the direct build; :app:installPlayDebug for the Play build)
+# ./gradlew :app:assembleDebug                    # build both debug APKs without installing
 $ADB shell am start -n com.yveskwameh.sayd/.MainActivity
 ```
 Versions: AGP 8.13.0, Kotlin 2.2.20 (with the Compose compiler plugin), Gradle 8.14.3 on JVM 21 (Gradle 8.14.3 can't run on JVM 25), compileSdk and targetSdk 36, minSdk 29, Compose BOM 2026.04.01 (Compose 1.11; 1.12 needs compileSdk 37 and AGP 9.1). If Gradle fails on Android Studio's JVM, check `java -version` and point JAVA_HOME at a JDK 21.
