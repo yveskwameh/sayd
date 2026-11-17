@@ -2,6 +2,12 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: Sayd on Google Play internal testing (0.1.7, build 17)
+- Claude set up Play Console in Yves's Chrome, Yves approved each step: created the app Sayd (com.yveskwameh.sayd, App, Free) in the "Yves Kwameh" developer account (kvonsaata@gmail.com, personal, ID 7492370898720952253; app ID 4972757675227220182), ticked the declarations himself, tester list "Sayd testers" (kvonsaata@gmail.com) on internal testing, release 0.1.7 with notes "First Play Store test. Continue with Google to sign in, and clearer messages when there's no connection." Yves uploaded app-play-release.aab (0.1.7, build 17, Google sign-in on) and approved Save and publish. Status: Available to internal testers, not reviewed. Join link: https://play.google.com/apps/internaltest/4700583435898386230.
+- Play App Signing: app signing key SHA-1 0A:52:EF:C3:25:2C:4E:84:5D:2C:99:A0:F8:F8:24:1A:8E:C3:A1:F9 (upload key B5:7A:…, matches).
+- Play's two warnings, left for later and listed in CLAUDE.md section 10: no deobfuscation file (nothing to deobfuscate until R8 is on), and native code without debug symbols (fix with ndk.debugSymbolLevel).
+- Next: the "Sayd Android Play" Google client with the app signing SHA-1, then Yves uninstalls the website build and installs from the join link.
+
 ## 18 Nov 2026: Google sign-in switched on
 - Yves created the Google Cloud clients (project 6285970191, next to Sayd Windows and iOS client 1): Sayd Android (Web), Web application, 6285970191-2l6j96cms0gehn6dm64quurdipu26vo5.apps.googleusercontent.com; Sayd Android debug, Android, SHA-1 B0:D2:56:4E:5C:58:0B:E9:63:84:10:63:77:9E:05:FA:1A:1B:F0:A5 (~/.android/debug.keystore); Sayd Android direct, Android, SHA-1 B5:7A:17:E3:9B:2D:A0:7D:E5:71:B9:E0:15:F5:A8:C2:10:F1:E6:4C (upload key). Still to add: Sayd Android Play, with Play's app signing SHA-1 once the first bundle is uploaded.
 - GOOGLE_WEB_CLIENT_ID set in app/build.gradle.kts, so the Google button shows. The backend's GOOGLE_CLIENT_IDS gets the same ID on the app branch; Google sign-in on Android works once Yves pushes app and the backend deploys.
