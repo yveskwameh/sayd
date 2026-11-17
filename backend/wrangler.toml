@@ -70,7 +70,8 @@ EMAIL_FROM = "Sayd <signin@noreply.getsayd.xyz>"
 # Your Google OAuth client id for the Mac app (SETUP.md, step 4). Comma-separate if there are several.
 # The Windows app's Desktop app client. Its secret is the GitHub secret GOOGLE_DESKTOP_SECRET.
 GOOGLE_DESKTOP_CLIENT_ID = "6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
-GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com,6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com"
+# The Android app's Web client (Sayd Android (Web)): Android's Credential Manager asks Google for ID tokens with this audience.
+GOOGLE_CLIENT_IDS = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com,6285970191-2k8e5iumt8qj0o90b1ngltcuqj06mghh.apps.googleusercontent.com,6285970191-2l6j96cms0gehn6dm64quurdipu26vo5.apps.googleusercontent.com"
 # Sign in with Apple (web flow for the Mac and Windows apps, 10 Nov 2026). None of these are secret.
 # The Services ID's domain is api.getsayd.xyz with return URL https://api.getsayd.xyz/v1/auth/apple/callback;
 # Apple's account notifications go to https://api.getsayd.xyz/v1/auth/apple/notifications.
