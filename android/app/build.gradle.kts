@@ -18,7 +18,7 @@ android {
         versionName = providers.gradleProperty("saydVersionName").orNull ?: "0.0.4"
         // Google sign-in (GoogleSignIn.kt): the Web OAuth client ID from Google Cloud, the same project as the Mac and
         // Windows sign-in. Not a secret. Empty hides the Google button. The backend's GOOGLE_CLIENT_IDS must list it.
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"6285970191-2l6j96cms0gehn6dm64quurdipu26vo5.apps.googleusercontent.com\"")
     }
 
     // Release signing: the upload key stays on Yves's Mac, never in the repo. ~/.gradle/gradle.properties holds

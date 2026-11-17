@@ -2,6 +2,10 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: Google sign-in switched on
+- Yves created the Google Cloud clients (project 6285970191, next to Sayd Windows and iOS client 1): Sayd Android (Web), Web application, 6285970191-2l6j96cms0gehn6dm64quurdipu26vo5.apps.googleusercontent.com; Sayd Android debug, Android, SHA-1 B0:D2:56:4E:5C:58:0B:E9:63:84:10:63:77:9E:05:FA:1A:1B:F0:A5 (~/.android/debug.keystore); Sayd Android direct, Android, SHA-1 B5:7A:17:E3:9B:2D:A0:7D:E5:71:B9:E0:15:F5:A8:C2:10:F1:E6:4C (upload key). Still to add: Sayd Android Play, with Play's app signing SHA-1 once the first bundle is uploaded.
+- GOOGLE_WEB_CLIENT_ID set in app/build.gradle.kts, so the Google button shows. The backend's GOOGLE_CLIENT_IDS gets the same ID on the app branch; Google sign-in on Android works once Yves pushes app and the backend deploys.
+
 ## 17 Nov 2026: Google sign-in on Android, code ready (switched off until the client ID exists)
 - Yves's Play Console account is verified. Yves now works with Claude in the claude.ai project instead of Claude Code: Claude writes the code into sayd-android, Yves builds in Android Studio and tests on the phone.
 - Google sign-in: GoogleSignIn.kt uses Android's Credential Manager ("Sign in with Google", androidx.credentials 1.5.0 and googleid 1.1.1). Android shows Google's account picker and returns an ID token for Sayd's Web OAuth client, which goes to the same /v1/auth/google route as the Mac (Api.signInWithGoogle). The backend needs no code change, only the Web client ID added to GOOGLE_CLIENT_IDS in backend/wrangler.toml on the app branch.
