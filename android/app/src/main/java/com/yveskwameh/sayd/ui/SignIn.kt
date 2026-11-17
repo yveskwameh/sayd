@@ -69,7 +69,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import com.yveskwameh.sayd.Api
+import com.yveskwameh.sayd.GoogleSignIn
 import com.yveskwameh.sayd.R
 import com.yveskwameh.sayd.SaydLog
 import kotlinx.coroutines.Dispatchers
@@ -275,6 +279,25 @@ private fun SignInSheet(onOpenUrl: (String) -> Unit, onSignedIn: (String, String
     var message by remember { mutableStateOf<String?>(null) }
     var wait by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var googleBusy by remember { mutableStateOf(false) }
+
+    fun google() {
+        if (busy) return
+        busy = true; googleBusy = true; message = null
+        scope.launch {
+            try { when (val picked = GoogleSignIn.pick(context)) {
+                is GoogleSignIn.Result.Cancelled -> busy = false
+                is GoogleSignIn.Result.Failed -> { busy = false; message = picked.message }
+                is GoogleSignIn.Result.Picked -> {
+                    val r: Any = withContext(Dispatchers.IO) { try { Api.signInWithGoogle(picked.idToken) } catch (e: Exception) { e } }
+                    busy = false
+                    if (r is String) { SaydLog.add("setup: signed in with Google"); onSignedIn(r, picked.email) }
+                    else message = (r as? Exception)?.message ?: "Google sign-in didn't work. Try again, or use your email."
+                }
+            } } finally { busy = false; googleBusy = false }
+        }
+    }
 
     fun send() {
         if (busy) return
@@ -312,6 +335,14 @@ private fun SignInSheet(onOpenUrl: (String) -> Unit, onSignedIn: (String, String
                     Txt("Sign in or create your account", Modifier.semantics { heading() }, textStyle(26.sp, C.ink, serif = true, lineHeight = 32.sp))
                     Txt("Use the same email as on your computer and your plan comes with you.", Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
                     Spacer(Modifier.height(16.dp))
+                    if (GoogleSignIn.available) {
+                        GoogleButton(googleBusy) { google() }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f).height(1.dp).background(C.line))
+                            Txt("or use your email", Modifier.padding(horizontal = 12.dp), textStyle(13.sp, C.muted))
+                            Box(Modifier.weight(1f).height(1.dp).background(C.line))
+                        }
+                    }
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { delay(350); try { focus.requestFocus() } catch (_: Exception) {} }
                     BasicTextField(
@@ -355,6 +386,22 @@ private fun SignInSheet(onOpenUrl: (String) -> Unit, onSignedIn: (String, String
                 TextStyle(fontFamily = Geist, fontSize = 12.sp, color = C.accentText, textDecoration = TextDecoration.Underline))
             Txt(".", style = textStyle(12.sp, C.muted))
         }
+    }
+}
+
+/** The desktop's white sign-in button: Google's own "G" in its real colours, a hairline border, Sayd's type. */
+@Composable
+private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(C.surface)
+            .border(1.dp, C.line, RoundedCornerShape(14.dp))
+            .tap(label = "Continue with Google", onClick = onClick).padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(R.drawable.logo_google), contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Txt(if (busy) "Signing in" else "Continue with Google", style = textStyle(15.sp, C.ink, FontWeight.SemiBold))
     }
 }
 

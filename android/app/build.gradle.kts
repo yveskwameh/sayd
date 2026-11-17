@@ -16,6 +16,9 @@ android {
         // A release passes its own numbers (scripts/publish-android-update.sh): -PsaydVersionCode=5 -PsaydVersionName=0.0.5
         versionCode = providers.gradleProperty("saydVersionCode").orNull?.toInt() ?: 4
         versionName = providers.gradleProperty("saydVersionName").orNull ?: "0.0.4"
+        // Google sign-in (GoogleSignIn.kt): the Web OAuth client ID from Google Cloud, the same project as the Mac and
+        // Windows sign-in. Not a secret. Empty hides the Google button. The backend's GOOGLE_CLIENT_IDS must list it.
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
     }
 
     // Release signing: the upload key stays on Yves's Mac, never in the repo. ~/.gradle/gradle.properties holds
@@ -87,4 +90,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     // Crash reports (CrashReports.kt): Sentry's core Android SDK only, no native crash handler, no Gradle plugin.
     implementation("io.sentry:sentry-android-core:8.13.2")
+    // Google sign-in through Android's Credential Manager (GoogleSignIn.kt).
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

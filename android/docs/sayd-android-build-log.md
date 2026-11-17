@@ -2,6 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 17 Nov 2026: Google sign-in on Android, code ready (switched off until the client ID exists)
+- Yves's Play Console account is verified. Yves now works with Claude in the claude.ai project instead of Claude Code: Claude writes the code into sayd-android, Yves builds in Android Studio and tests on the phone.
+- Google sign-in: GoogleSignIn.kt uses Android's Credential Manager ("Sign in with Google", androidx.credentials 1.5.0 and googleid 1.1.1). Android shows Google's account picker and returns an ID token for Sayd's Web OAuth client, which goes to the same /v1/auth/google route as the Mac (Api.signInWithGoogle). The backend needs no code change, only the Web client ID added to GOOGLE_CLIENT_IDS in backend/wrangler.toml on the app branch.
+- Sign-in sheet: "Continue with Google" on top (white button with Google's real "G" from the Mac's logo-google.svg, as res/drawable/logo_google.xml), then "or use your email" and the email field. Backing out of Google's picker shows nothing. No Google account on the phone: "There's no Google account on this phone. Add one in Android's Settings, or use your email."
+- Off until set: BuildConfig.GOOGLE_WEB_CLIENT_ID in app/build.gradle.kts is empty, which hides the button. Google also needs an Android OAuth client for com.yveskwameh.sayd per signing key: debug, upload (direct build) and Play's app signing key.
+- Not built yet: Claude can't run Gradle from its side. Yves builds it next.
+
 ## 15 Nov 2026: one Android folder, on GitHub
 - The Android working folder is now `~/Documents/Porjects/sayd-android` (Android Studio and Claude Code open `sayd-android/android`). It is a git worktree of the main repo on the `android` branch, moved there with `git worktree move` from the hidden `sayd/.claude/worktrees/android`. The main folder `~/Documents/Porjects/sayd` stays on `landing-page` for the website.
 - Commits are now normal `git commit` inside sayd-android. The temporary-index method in CLAUDE.md is gone. CLAUDE.md also says updates go out with publish-android-update.sh to Cloudflare R2 (download.getsayd.xyz/android) and GitHub holds the source only.

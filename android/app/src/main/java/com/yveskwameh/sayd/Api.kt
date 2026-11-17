@@ -40,6 +40,13 @@ object Api {
         return reply.getString("token")
     }
 
+    /** Signs in with a Google ID token (GoogleSignIn.kt), the same route as the Mac. Returns the session token. */
+    fun signInWithGoogle(idToken: String): String {
+        val reply = send("POST", "/v1/auth/google", JSONObject().put("idToken", idToken), null)
+        Account.apply(reply)
+        return reply.getString("token")
+    }
+
     /**
      * The plan and this week's words. Returns false only when the server says the session ended.
      * A network failure (no signal, a timeout, a TLS handshake cut off on mobile data) keeps the last known plan:
