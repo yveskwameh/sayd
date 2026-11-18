@@ -20,6 +20,6 @@ export const FOOTER = [
     { label: 'Contact', href: 'mailto:hello@getsayd.xyz' },
   ] },
   { title: 'Legal', links: [
-    { label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }, { label: 'Refunds', href: '/refunds' },
+    { label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }, { label: 'Refunds', href: '/refunds' }, { label: 'Delete account', href: '/delete-account' },
   ] },
 ];

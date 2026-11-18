@@ -20,7 +20,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>your billing (monthly or yearly) and your renewal date;</li>
     <li>your subscription reference from our reseller;</li>
     <li>how many cloud words you used each week (the count, never the words);</li>
-    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the computer model and Mac or Windows version it uses. An account works on one computer at a time, so signing in on another computer ends the earlier session;</li>
+    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the computer or phone model and Mac, Windows or Android version it uses. An account works on one computer at a time, so signing in on another computer ends the earlier session;</li>
     <li>how many cloud requests you make each day and how much they hold (seconds of audio, amount of text), counted per AI model: the counts, never the audio or the words;</li>
     <li>if we act on your account (for example to give you Pro for free, reset your weekly words or pause cloud features), what we did, when and why.</li>
   </ul>
@@ -36,6 +36,9 @@ const mail = `mailto:${LEGAL.email}`;
     <li><b>Learn how I write (Pro, Mac):</b> Sayd reads your history on your computer to learn how you write in each app, such as how long your messages usually are, whether you open with a greeting, and British or American spelling. What it learns stays on your computer. When you use Fast, a few lines describing these habits go with your text to our AI providers, never quoting what you said, and are not kept. Turn it off, or make Sayd forget what it learned, in Settings, Writing styles.</li>
     <li><b>A dictation that didn't go through</b> (for example, the internet dropped): its recording stays on your computer, never on our servers, so you can try it again without saying it again. It is deleted as soon as the retry works, when you delete it, or after 24 hours, whichever comes first.</li>
     <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your computer.</li>
+    <li><b>On Android:</b> Sayd records only while you're talking to it (from Sayd's tab beside your keyboard or in the Sayd app), sends the recording through Sayd's server to our AI speech and language providers to turn it into words and write it in your style, the same way as Fast on a computer, and keeps none of it on the server. A recording with no sound is never sent. Your history (your last 200 dictations), Dictionary and settings stay on your phone and aren't included in your phone's backups. A recording that couldn't be sent stays on your phone for 24 hours so you can try again, then it's deleted.</li>
+    <li><b>Typing for you on Android (Accessibility):</b> to put your words where your cursor is, Sayd uses Android's Accessibility service. It sees which text box you're in and which app it belongs to (so your history can say "WhatsApp" and each app can have its own style), that box's text only at the moment Sayd types into it, and where the buttons around the box are, so Sayd's tab never covers them. It doesn't read the rest of your screen, doesn't keep what you type, and sends none of this to us. Sayd asks before this is turned on, and you can turn it off in Android's Accessibility settings.</li>
+    <li><b>Updates on Android:</b> Sayd for Android comes from Google Play, which updates it.</li>
     <li><b>Updates on Windows:</b> Sayd for Windows checks download.getsayd.xyz for a new version a few times a day and downloads it from there. Those requests go through our cloud hosting provider and carry no account details.</li>
   </ul>
 
@@ -70,7 +73,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>No account, email, name, device id or IP address is kept with them, so they can't be linked to you. They never include audio or what you said or wrote.</li>
     <li>It's on when you install Sayd. Turn it off any time in Sayd's Settings, AI and privacy, "Share anonymous usage data"; counts not yet sent are deleted from your Mac.</li>
     <li>The daily totals are kept for up to 400 days.</li>
-    <li>If Sayd crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened, your Sayd version and your macOS or Windows version. No IP address, account, device id, computer name or file paths with your name are sent with it. They're kept for 30 days. On the Mac the same switch turns crash reports off; on Windows, turn off "Share anonymous crash reports" in Settings, AI and privacy.</li>
+    <li>If Sayd crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened, your Sayd version, your macOS, Windows or Android version, and on Android your phone model. No IP address, account, device id, computer or phone name, file paths with your name, or anything you said or typed is sent with it. They're kept for 30 days. On the Mac the same switch turns crash reports off; on Windows, turn off "Share anonymous crash reports" in Settings, AI and privacy; on Android, turn off "Share crash reports" in Settings, AI and privacy.</li>
   </ul>
   <p>The legal basis is our legitimate interest in making Sayd better.</p>
 
@@ -85,7 +88,7 @@ const mail = `mailto:${LEGAL.email}`;
 
   <h2>How long we keep it</h2>
   <ul>
-    <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account), or email <a href={mail}>{LEGAL.email}</a> from your account's email address. Deleting signs you out everywhere and cancels any Pro subscription first, so you aren't charged again.</li>
+    <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account, on a computer or on Android; see <a href="/delete-account">how to delete your account</a>), or email <a href={mail}>{LEGAL.email}</a> from your account's email address. Deleting signs you out everywhere and cancels any Pro subscription first, so you aren't charged again.</li>
     <li>A deleted account: kept for 30 days, so we can bring it back on the free plan if you change your mind and ask us, then erased. During those 30 days only Sayd's team can see it, with the reason you picked when deleting, if you picked one. If you want it erased straight away, email us and we will.</li>
     <li>After those 30 days we keep only an anonymous record: when the account was made and deleted, its plan, its total cloud word count and the reason picked. It has no email, name or anything else that identifies you, and helps us understand why people leave.</li>
     <li>Daily counts of your cloud requests: up to 400 days, and deleted when you delete your account.</li>

@@ -1,0 +1,25 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { LEGAL } from '../data/legal';
+const mail = `mailto:${LEGAL.email}`;
+---
+<Legal title="Delete your Sayd account" description="How to delete your Sayd account and what's deleted, in the app or by email." heading="Delete your Sayd account">
+  <div class="box">
+    <p><b>In Sayd:</b> open Settings, then Plan and account, then Delete account. Pick a reason if you want to, tap Delete account, then confirm. It works the same in Sayd for Android, Mac and Windows.</p>
+  </div>
+
+  <h2>Without the app</h2>
+  <p>Email <a href={mail}>{LEGAL.email}</a> from the email address you use for Sayd and ask us to delete your account. We do it within 2 business days and reply when it's done.</p>
+
+  <h2>What's deleted</h2>
+  <ul>
+    <li>Your account straight away: you're signed out on every device, and a Pro subscription is cancelled first so you aren't charged again.</li>
+    <li>Everything Sayd's server keeps about you: your email address and name, how you signed in, your plan and billing details, your sign-in sessions, and your counts of cloud words and requests. This is kept for 30 days, so we can bring the account back on the free plan if you ask, then erased for good. Ask us and we erase it straight away.</li>
+    <li>After those 30 days we keep only an anonymous record with no email, name or anything that identifies you: when the account was made and deleted, its plan, its total cloud word count and the reason you picked.</li>
+  </ul>
+
+  <h2>What stays on your device</h2>
+  <p>Your history of dictations, Dictionary and settings live on your phone or computer, never on our servers. They stay there until you clear them (Settings, AI and privacy, Clear history) or uninstall Sayd.</p>
+
+  <p>More detail is in the <a href="/privacy">privacy policy</a>.</p>
+</Legal>
