@@ -2,6 +2,12 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: ask before anything that can't be taken back (part of 0.1.8, build 18)
+- Yves: Sign out signed out at once, and Delete account deleted with one tap, with no warning. Both are breaking actions and must ask first. He wants every change of the day in one build, 0.1.8 (build 18).
+- New ui/Confirm.kt: Sayd's own dialog, the desktop's ConfirmDialog (Components.swift): a tinted icon circle, a serif question, what happens in plain words, Cancel (the desktop's SoftButton, sunken fill) and the action. Destructive actions use the desktop's record red (new SaydColors.record, E5484D light, FF6369 dark) with white text. Tap outside or Back cancels; nothing happens until the action button is tapped. Spring in, quick fade out, snaps with Remove animations. state.confirm, shown over everything in SaydApp.
+- Now asks first: Sign out ("Sign out of Sayd?"), Delete account (the page's button opens "Delete your account?"; the button itself is now red), Clear history (was two taps), deleting a dictation in History (was two taps), deleting a recording that didn't go through (was one tap).
+- Not built yet.
+
 ## 18 Nov 2026: Play build works on Yves's phone; Settings cleanup and the clipboard after a paste
 - Yves installed 0.1.7 from Play internal testing, signed in and dictated: works.
 - Settings cleanup for release (Yves: Run setup is redundant, remove it and anything else redundant):

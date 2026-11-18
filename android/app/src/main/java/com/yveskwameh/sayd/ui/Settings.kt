@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -403,13 +404,17 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     Group("History") {
                         SettingRow(R.drawable.hi_history, "Kept on this phone", "Your last 200 dictations. Never in a phone backup.")
                         SettingRow(R.drawable.hi_alert, "One that didn't go through", "Kept on this phone for 24 hours so you can try again")
-                        var confirm by remember { mutableStateOf(false) }
-                        LaunchedEffect(confirm) { if (confirm) { kotlinx.coroutines.delay(4000); confirm = false } }
                         SettingRow(
-                            R.drawable.hi_trash, if (confirm) "Tap again to clear" else "Clear history",
-                            if (confirm) "This removes all ${state.history.size} from this phone" else "${state.history.size} dictations on this phone",
+                            R.drawable.hi_trash, "Clear history", "${state.history.size} dictations on this phone",
                             divider = false,
-                            onClick = if (state.history.isEmpty()) null else ({ if (confirm) { confirm = false; actions.clearHistory() } else confirm = true }),
+                            onClick = if (state.history.isEmpty()) null else ({
+                                val n = state.history.size
+                                state.confirm = ConfirmRequest(
+                                    R.drawable.hi_trash, "Clear your history?",
+                                    "All $n ${if (n == 1) "dictation" else "dictations"} on this phone are deleted, with what you said and what Sayd wrote. Your streak and stats start again. This can't be undone.",
+                                    "Clear history", onConfirm = actions.clearHistory,
+                                )
+                            }),
                         )
                     }
                 }
@@ -440,7 +445,13 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                     Group("Account") {
                         SettingRow(R.drawable.hi_user, state.email ?: "Signed in", "Your Sayd account")
-                        SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone", onClick = actions.signOut)
+                        SettingRow(R.drawable.hi_logout, "Sign out", "Your History stays on this phone") {
+                            state.confirm = ConfirmRequest(
+                                R.drawable.hi_logout, "Sign out of Sayd?",
+                                "Sayd stops typing in your other apps until you sign in again with your email code or Google. Your History, Dictionary and settings stay on this phone.",
+                                "Sign out", onConfirm = actions.signOut,
+                            )
+                        }
                         SettingRow(R.drawable.hi_trash, "Delete account", "Deletes it from Sayd's server", divider = false, chevron = true) { onOpen(Detail.DeleteAccount) }
                     }
                     Group("About") {
@@ -509,10 +520,20 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     problem?.let {
                         Txt(it, Modifier.padding(start = 4.dp, top = 14.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, textStyle(14.sp, C.ink, FontWeight.SemiBold))
                     }
-                    PrimaryButton(if (busy) "Deleting…" else "Delete account", Modifier.padding(top = 18.dp, bottom = 24.dp).fillMaxWidth(), icon = R.drawable.hi_trash) {
+                    PrimaryButton(if (busy) "Deleting…" else "Delete account", Modifier.padding(top = 18.dp, bottom = 24.dp).fillMaxWidth(), icon = R.drawable.hi_trash, fill = C.record, ink = Color.White) {
                         if (busy) return@PrimaryButton
-                        busy = true; problem = null
-                        actions.deleteAccount(reason, note) { err -> busy = false; problem = err }
+                        // Asks once more (18 Nov 2026, Yves): nothing is deleted until the dialog's own button is tapped.
+                        state.confirm = ConfirmRequest(
+                            R.drawable.hi_trash, "Delete your account?",
+                            "You're signed out on every device and Sayd stops working until you make a new account." +
+                                (if (state.isPro) " Pro stops today." else "") +
+                                " Your account can only come back if you write to hello@getsayd.xyz within 30 days.",
+                            "Delete account",
+                            onConfirm = {
+                                busy = true; problem = null
+                                actions.deleteAccount(reason, note) { err -> busy = false; problem = err }
+                            },
+                        )
                     }
                 }
                 Detail.Dictionary -> {

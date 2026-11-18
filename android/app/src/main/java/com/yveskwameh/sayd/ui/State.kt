@@ -96,6 +96,8 @@ class SaydState(private val app: Context) {
     var dockBounds by mutableStateOf(Rect.Zero)
 
     var toast by mutableStateOf<String?>(null)
+    /** A question before anything that can't be taken back (Confirm.kt). Shown over everything. */
+    var confirm by mutableStateOf<ConfirmRequest?>(null)
     /** Debug builds: shows the sign-in screens over a signed-in account, without signing out. */
     var previewSignIn = false
 

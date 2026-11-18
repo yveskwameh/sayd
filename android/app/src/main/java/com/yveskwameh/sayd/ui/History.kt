@@ -215,7 +215,13 @@ private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, o
             // "Chrome, just now" rather than "Chrome at Now" when it happened in the last minute.
             val whenText = time(f.time).let { if (it == "Now") "just now" else "at $it" }
             Txt("${state.appName(f.app)}, $whenText. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
-            TextLink("Delete", color = C.onHeroMuted, onClick = onDelete)
+            TextLink("Delete", color = C.onHeroMuted) {
+                state.confirm = ConfirmRequest(
+                    R.drawable.hi_trash, "Delete this recording?",
+                    "It didn't go through, so this is the only copy of what you said. Once it's deleted, you can't try it again.",
+                    "Delete", onConfirm = onDelete,
+                )
+            }
         }
         PrimaryButton("Try again", fill = C.heroAccent, ink = C.onHeroAccent, onClick = onRetry)
     }
@@ -255,11 +261,13 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete
                         state.toast = "Copied"
                     }
                     Spacer(Modifier.width(12.dp))
-                    // Two taps, like Clear history, so one stray tap never loses a dictation.
-                    var sure by remember { mutableStateOf(false) }
-                    LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(4000); sure = false } }
-                    TextLink(if (sure) "Tap again to delete" else "Delete", color = C.onHeroMuted, icon = R.drawable.hi_trash) {
-                        if (sure) onDelete() else sure = true
+                    // Asks first (18 Nov 2026), so one stray tap never loses a dictation.
+                    TextLink("Delete", color = C.onHeroMuted, icon = R.drawable.hi_trash) {
+                        state.confirm = ConfirmRequest(
+                            R.drawable.hi_trash, "Delete this dictation?",
+                            "It's removed from History on this phone. This can't be undone.",
+                            "Delete", onConfirm = onDelete,
+                        )
                     }
                 }
             }

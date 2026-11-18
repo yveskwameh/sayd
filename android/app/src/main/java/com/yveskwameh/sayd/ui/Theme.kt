@@ -67,6 +67,8 @@ class SaydColors(
     val heroFaint: Color,
     /** The streak flame, the desktop's Palette.fire. Icons only. */
     val fire: Color,
+    /** The desktop's Palette.record: destructive buttons and their icon (Sign out, Delete). */
+    val record: Color,
     val isDark: Boolean,
 )
 
@@ -77,6 +79,7 @@ val LightColors = SaydColors(
     hero = Color(0xFF0F3D25), onHero = Color(0xFFFFFFFF), onHeroMuted = Color(0xFFA7BDB0),
     heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF7F9A8B), heroFaint = Color(0x47FFFFFF),
     fire = Color(0xFFEA580C),
+    record = Color(0xFFE5484D),
     isDark = false,
 )
 
@@ -87,6 +90,7 @@ val DarkColors = SaydColors(
     hero = Color(0xFF14532D), onHero = Color(0xFFEEF6F0), onHeroMuted = Color(0xFFB9CDC0),
     heroAccent = Color(0xFF4ADE80), onHeroAccent = Color(0xFF08130C), heroWaiting = Color(0xFF8FAA9B), heroFaint = Color(0x47FFFFFF),
     fire = Color(0xFFFB923C),
+    record = Color(0xFFFF6369),
     isDark = true,
 )
 

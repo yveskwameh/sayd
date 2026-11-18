@@ -286,6 +286,8 @@ fun SaydApp(state: SaydState, host: Host) {
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) { Txt(toast, style = textStyle(14.sp, C.bg, FontWeight.Medium)) }
             }
+
+            state.confirm?.let { req -> ConfirmDialog(req) { if (state.confirm == req) state.confirm = null } }
         }
     }
 }
