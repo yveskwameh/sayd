@@ -5,7 +5,8 @@ package com.yveskwameh.sayd
  * so the cloud model writes the same on Android as on the Mac and Windows.
  */
 object Writer {
-    val modes = listOf("instant", "polish", "structure", "pidgin")
+    /** The order every style picker shows them in, the app's and the edge tab's alike (18 Nov 2026). */
+    val modes = listOf("polish", "instant", "structure", "pidgin")
 
     fun usesAI(mode: String) = mode != "instant"
 

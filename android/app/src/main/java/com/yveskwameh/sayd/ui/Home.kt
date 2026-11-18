@@ -311,7 +311,7 @@ private fun StreakCard(stats: Stats, onProgress: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Hi(R.drawable.hi_fire, C.fire, 20.dp)
             Txt(if (streak > 0) "$streak-day streak" else "Start your streak", Modifier.padding(start = 8.dp).weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
-            if (stats.bestStreak > 0) Txt("Best ${stats.bestStreak}", style = textStyle(13.sp, C.muted))
+            if (stats.bestStreak > 0) Txt("Best ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", style = textStyle(13.sp, C.muted))
         }
         Row(Modifier.padding(top = 14.dp)) {
             stats.week().forEachIndexed { i, day ->

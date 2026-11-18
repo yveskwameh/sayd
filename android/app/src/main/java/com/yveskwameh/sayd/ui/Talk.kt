@@ -155,7 +155,8 @@ private fun Listening(state: SaydState, wave: (Int) -> FloatArray, onCancel: () 
         if (!short) Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(state.mode, dark = true) { state.pickMode(it) }
         Row(Modifier.fillMaxWidth().padding(top = if (short) 10.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x1FFFFFFF), C.onHero, onCancel)
+            // A brighter ring so Cancel is easy to find on the pattern (18 Nov 2026 review).
+            RoundButton(R.drawable.hi_cancel, "Cancel", Color(0x40FFFFFF), C.onHero, onCancel)
             Spacer(Modifier.weight(1f))
             RoundButton(R.drawable.hi_tick, "Done", C.heroAccent, C.onHeroAccent, onDone)
         }

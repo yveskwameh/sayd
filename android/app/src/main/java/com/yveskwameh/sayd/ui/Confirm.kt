@@ -82,7 +82,8 @@ fun ConfirmDialog(request: ConfirmRequest, onClose: () -> Unit) {
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }
-            .background(Color.Black.copy(alpha = 0.38f))
+            // Darker behind the card in dark mode, so the card stands apart from the page (18 Nov 2026 review).
+            .background(Color.Black.copy(alpha = if (C.isDark) 0.62f else 0.38f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }
             .statusBarsPadding().navigationBarsPadding().padding(20.dp),
         contentAlignment = Alignment.Center,
@@ -94,7 +95,7 @@ fun ConfirmDialog(request: ConfirmRequest, onClose: () -> Unit) {
                     scaleX = 0.88f + 0.12f * v; scaleY = 0.88f + 0.12f * v
                     translationY = (1f - v) * 24.dp.toPx()
                 }
-                .clip(RoundedCornerShape(24.dp)).background(C.surface).border(1.dp, C.line, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)).background(if (C.isDark) C.sunken else C.surface).border(1.dp, C.line, RoundedCornerShape(24.dp))
                 // Taps inside the card never close it.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .semantics { paneTitle = request.title }
@@ -118,7 +119,7 @@ fun ConfirmDialog(request: ConfirmRequest, onClose: () -> Unit) {
             Row(Modifier.padding(top = 22.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // The desktop's SoftButton: Sayd's sunken fill, no outline.
                 Box(
-                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(C.sunken)
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (C.isDark) C.line else C.sunken)
                         .tap(label = "Cancel") { close() },
                     contentAlignment = Alignment.Center,
                 ) { Txt("Cancel", style = textStyle(15.sp, C.ink, FontWeight.SemiBold)) }
@@ -129,7 +130,7 @@ fun ConfirmDialog(request: ConfirmRequest, onClose: () -> Unit) {
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val ink = if (request.destructive) Color.White else C.onAccent
+                    val ink = if (request.destructive) C.onRecord else C.onAccent
                     if (request.destructive) { Hi(request.icon, ink, 16.dp); Spacer(Modifier.width(7.dp)) }
                     Txt(request.confirmTitle, style = textStyle(15.sp, ink, FontWeight.SemiBold))
                 }

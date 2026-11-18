@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -235,6 +236,8 @@ fun SaydApp(state: SaydState, host: Host) {
     val landscape = conf.screenWidthDp > conf.screenHeightDp && conf.screenHeightDp < 520
     CompositionLocalProvider(LocalReduceMotion provides reduce, LocalSaydColors provides if (dark) DarkColors else LightColors, LocalLandscape provides landscape) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
+          // While the talk screen or a dialog is up, TalkBack only finds that, not the screen under it (18 Nov 2026 review).
+          Box(Modifier.fillMaxSize().then(if (state.talk != Talk.Closed || state.confirm != null) Modifier.clearAndSetSemantics { } else Modifier)) {
             when (state.screen) {
                 Screen.SignIn -> SignInScreen(onOpenUrl = { host.openUrl(it) }) { token, email ->
                     state.previewSignIn = false
@@ -266,6 +269,7 @@ fun SaydApp(state: SaydState, host: Host) {
                 )
                 Screen.Main -> MainScreens(state, host, onTalk = { startTalk(first = false) }, onRetry = { retryFailed() })
             }
+          }
 
             Flood(
                 state,
@@ -416,6 +420,8 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
 
     // Decided in the same frame as the tab change, so Home and the history window never vanish for a frame.
     val historyOn = state.tab == Tab.History || historyShown
+    // A page slid over the tabs hides them from TalkBack, so swiping never lands on a screen you can't see (18 Nov 2026 review).
+    val under = if (state.detail != Detail.None) Modifier.clearAndSetSemantics { } else Modifier
     Box(Modifier.fillMaxSize()) {
         if (state.tab == Tab.Home || historyOn) {
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -429,7 +435,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                     val p = homeIn.value
                     translationY = (1f - p) * with(density) { -32.dp.toPx() }
                     alpha = 0.4f + 0.6f * p
-                },
+                }.then(under),
             )
         }
         if (historyOn || historyBuilt) {
@@ -439,7 +445,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 visible = historyOn,
                 openCount = histOpens[0],
                 // Above Settings while it opens or shows, under Settings while Settings rises over it.
-                modifier = Modifier.zIndex(if (leavingToSettings || state.tab == Tab.Settings) 0.5f else 2f),
+                modifier = Modifier.zIndex(if (leavingToSettings || state.tab == Tab.Settings) 0.5f else 2f).then(under),
                 onToggle = { expanded = if (expanded == it) 0L else it },
                 onRetry = onRetry,
                 onDeleteFailed = { Store.clearFailed(ctx); state.refresh() },
@@ -451,7 +457,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             else slideOutVertically(smooth(480)) { it }
         AnimatedVisibility(
             state.tab == Tab.Settings,
-            modifier = Modifier.zIndex(1f),
+            modifier = Modifier.zIndex(1f).then(under),
             enter = fadeIn(smooth(300)) + slideInVertically(smooth(420)) { it / 14 },
             exit = settingsExit,
         ) {
@@ -468,7 +474,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             // and biggest so it's the easiest thing to reach. The screen's full height stays for content.
             androidx.compose.foundation.layout.Column(
                 // The camera hole's safe area comes first, then the rail's own width, so the rail is never squeezed.
-                Modifier.zIndex(3f).align(Alignment.CenterStart).fillMaxHeight()
+                Modifier.zIndex(3f).align(Alignment.CenterStart).fillMaxHeight().then(under)
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
                         androidx.compose.foundation.layout.WindowInsetsSides.Start + androidx.compose.foundation.layout.WindowInsetsSides.Vertical))
                     .width(RailWidth)
@@ -486,7 +492,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             }
         } else {
             Row(
-                Modifier.zIndex(3f).align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Modifier.zIndex(3f).align(Alignment.BottomCenter).fillMaxWidth().then(under).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Dock(state.tab, Modifier.weight(1f).onGloballyPositioned { state.dockBounds = it.boundsInRoot() }, pickTab)

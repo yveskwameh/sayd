@@ -2,6 +2,19 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: fixes from the 0.1.8 review (for 0.1.9, build 19)
+- Review: Claude Code captured 50 screens over adb (build/review-screens, not committed), Claude reviewed them. Yves said go ahead with every fix, History rows showing words.
+- History: each row shows the app, time and style, then the first two lines of what Sayd wrote (no more word blocks), so rows can be told apart and search results show the words. TalkBack reads the row as one item.
+- Red buttons readable: light record CD2B31 with white (5.3:1, was E5484D at 3.9:1), dark FF6369 now with dark ink (6.5:1, was white at 2.9:1). New SaydColors.onRecord.
+- TalkBack: the Settings switch tiles and switch rows are real switches (toggleableState); the goal stepper is − and + icons named "Lower the goal" and "Raise the goal"; the History search clear button is named; pages under a detail page, and everything under the talk screen or a dialog, are hidden from TalkBack; Delete account reasons have radio circles.
+- One style order everywhere: Polish, Instant, Structure, Pidgin (Writer.modes, used by the edge tab panel and the strip).
+- Dark mode: History and the other deep green panels use 12301F (was the bright 14532D); dialogs sit on a darker scrim with a raised card and a lighter Cancel.
+- Talk screen: Cancel has a brighter ring.
+- Dictionary: a list with an "Add a word" field and Add (the keyboard's Done adds too), each word with a remove button, and an example line.
+- Each app's style: tapping an app opens its choices (Same as default and the four styles, with radio circles) instead of switching blind.
+- Small: "Best 1 day"; badges say how to earn them; "Typing for you" uses the keyboard icon; Status "On" is a tick and text, not a pill; General's edge tab line no longer mentions press and hold (the tab has none).
+- Not built yet: Claude can't run Gradle. Yves builds 0.1.9 (build 19).
+
 ## 18 Nov 2026: 0.1.8 (build 18) published to internal testing
 - Yves built the bundle (`bundlePlayRelease -PsaydVersionCode=18 -PsaydVersionName=0.1.8`) and uploaded it. Claude checked it in Play Console: 18 (0.1.8) in, 17 (0.1.7) replaced, no errors, the same two warnings as 0.1.7 (no deobfuscation file, native code without debug symbols; both in the open items). Release notes: "Sign out, Delete account, Clear history and deletes now ask before they happen. Tidier Settings. Sayd no longer leaves what you said on the clipboard." Yves approved Save and publish.
 - In it: Google sign-in, the confirm dialogs, the Settings cleanup and the clipboard put back after a paste. Next: Yves updates from Play on the S10e and tests those four, then a full screen-by-screen usability review from his screenshots. The next build is 19.

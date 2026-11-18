@@ -96,19 +96,20 @@ class Stats(private val history: List<Store.Entry>, val goal: Int = DAILY_GOAL) 
     val xpToNext get() = xpFor(level + 1) - xp
     val levelTitle get() = TITLES[minOf(level - 1, TITLES.size - 1)]
 
-    class Badge(val title: String, val icon: Int, val earned: Boolean)
+    /** `how` says how to earn it, shown until it is (18 Nov 2026 review). */
+    class Badge(val title: String, val icon: Int, val earned: Boolean, val how: String = "")
 
     val badges: List<Badge>
         get() {
             val cleanRun = history.any { words(it.text) >= 60 && words(it.raw) == words(it.text) }
             val best = bestStreak
             return listOf(
-                Badge("First words", com.yveskwameh.sayd.R.drawable.hi_mic, history.isNotEmpty()),
-                Badge("7-day streak", com.yveskwameh.sayd.R.drawable.hi_fire, best >= 7),
-                Badge("10k words", com.yveskwameh.sayd.R.drawable.hi_medal, totalWords >= 10_000),
-                Badge("Zero fillers", com.yveskwameh.sayd.R.drawable.hi_star, cleanRun),
-                Badge("30-day streak", com.yveskwameh.sayd.R.drawable.hi_trophy, best >= 30),
-                Badge("100k words", com.yveskwameh.sayd.R.drawable.hi_crown, totalWords >= 100_000),
+                Badge("First words", com.yveskwameh.sayd.R.drawable.hi_mic, history.isNotEmpty(), "Your first dictation"),
+                Badge("7-day streak", com.yveskwameh.sayd.R.drawable.hi_fire, best >= 7, "Talk 7 days in a row"),
+                Badge("10k words", com.yveskwameh.sayd.R.drawable.hi_medal, totalWords >= 10_000, "Say 10,000 words"),
+                Badge("Zero fillers", com.yveskwameh.sayd.R.drawable.hi_star, cleanRun, "60 words with no ums"),
+                Badge("30-day streak", com.yveskwameh.sayd.R.drawable.hi_trophy, best >= 30, "Talk 30 days in a row"),
+                Badge("100k words", com.yveskwameh.sayd.R.drawable.hi_crown, totalWords >= 100_000, "Say 100,000 words"),
             )
         }
 

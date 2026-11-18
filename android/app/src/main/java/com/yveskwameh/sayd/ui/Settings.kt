@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,7 @@ fun detailTitle(d: Detail) = when (d) {
 
 private fun detailSubtitle(d: Detail) = panes.firstOrNull { it.first == d }?.third ?: when (d) {
     Detail.Dictionary -> "Names and words Sayd should spell your way"
-    Detail.AppStyles -> "Tap an app to switch its style"
+    Detail.AppStyles -> "Tap an app to choose its style"
     Detail.Hidden -> "Apps where you tucked the strip into its small tab"
     Detail.Progress -> "Your level, your week and your badges"
     Detail.DeleteAccount -> "Your account and what Sayd's server keeps"
@@ -148,7 +150,8 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
             .weight(1f)
             .heightIn(min = 112.dp)
             .card(fill, 24.dp)
-            .semantics { stateDescription = if (on) "On" else "Off" }
+            // A real switch for TalkBack: "Sayd in other apps, switch, on" (18 Nov 2026 review).
+            .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) }
             .tap(label = title, role = Role.Switch, scale = 0.97f, onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -203,7 +206,7 @@ private fun SettingRow(
 ) {
     Column {
         var m = Modifier.fillMaxWidth().heightIn(min = 64.dp)
-        if (switch != null) m = m.semantics { stateDescription = if (switch) "On" else "Off" }
+        if (switch != null) m = m.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(switch) }
         if (onClick != null) m = m.tap(label = title, role = if (switch != null) Role.Switch else Role.Button, scale = 0.985f, onClick = onClick)
         Row(m.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) {
@@ -234,27 +237,38 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun GoalStepper(goal: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StepButton("-", "Lower the goal", goal > 250) { onChange((goal - 250).coerceAtLeast(250)) }
+        StepButton(R.drawable.hi_minus, "Lower the goal", goal > 250) { onChange((goal - 250).coerceAtLeast(250)) }
         Txt("%,d".format(goal), Modifier.width(56.dp).semantics { contentDescription = "$goal words a day" },
             textStyle(15.sp, C.ink, FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center))
-        StepButton("+", "Raise the goal", goal < 10_000) { onChange((goal + 250).coerceAtMost(10_000)) }
+        StepButton(R.drawable.hi_plus, "Raise the goal", goal < 10_000) { onChange((goal + 250).coerceAtMost(10_000)) }
     }
 }
 
 @Composable
-private fun StepButton(sign: String, label: String, enabled: Boolean, onClick: () -> Unit) {
-    var m = Modifier.size(48.dp).clip(CircleShape)
+private fun StepButton(icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+    // Named for TalkBack ("Lower the goal"), not read out as "dash" (18 Nov 2026 review).
+    var m = Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription = label }
     if (enabled) m = m.tap(label = label, onClick = onClick)
     Box(m, contentAlignment = Alignment.Center) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(if (enabled) C.accentSoft else C.sunken), contentAlignment = Alignment.Center) {
-            Txt(sign, style = textStyle(20.sp, if (enabled) C.accentText else C.muted, FontWeight.SemiBold))
+            Hi(icon, if (enabled) C.accentText else C.muted, 18.dp)
         }
     }
 }
 
-/** A small pill on the right of a row: "On" in green, or a button such as "Allow". */
+/**
+ * On the right of a Status row: a tick and "On" as plain text when it's on (it isn't a button, so it doesn't look
+ * like one, 18 Nov 2026 review), or a green button such as "Allow" when it's off.
+ */
 @Composable
 private fun StatusPill(text: String, on: Boolean, onClick: (() -> Unit)? = null) {
+    if (on && onClick == null) {
+        Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Hi(R.drawable.hi_tick, C.accentText, 16.dp)
+            Txt(text, Modifier.padding(start = 4.dp), textStyle(13.sp, C.accentText, FontWeight.SemiBold))
+        }
+        return
+    }
     var m = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.accentSoft else C.accent)
     if (onClick != null) m = m.tap(label = text, onClick = onClick)
     Box(m.heightIn(min = 32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
@@ -299,7 +313,8 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                                 Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.accentText, FontWeight.SemiBold, lineHeight = 18.sp),
                             )
                             if (state.micStyle != "strip") Txt(
-                                "Tap the mic to talk. Press and hold it to pick a style.",
+                                // The edge tab shows the styles while you talk, it has no press and hold (18 Nov 2026 review).
+                                if (state.micStyle == "bubble") "Tap the tab to talk. The styles show while you talk." else "Tap the mic to talk. Press and hold it to pick a style.",
                                 Modifier.padding(start = 4.dp, top = 4.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
                             )
                         }
@@ -316,7 +331,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     Group("Status") {
                         SettingRow(R.drawable.hi_mic, "Microphone access", if (state.micOn) "Sayd can hear you" else "Needed to hear you",
                             trailing = { StatusPill(if (state.micOn) "On" else "Allow", state.micOn, if (state.micOn) null else actions.mic) })
-                        SettingRow(R.drawable.hi_shield, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed to type in other apps",
+                        SettingRow(R.drawable.hi_keyboard, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed to type in other apps",
                             trailing = { StatusPill(if (state.bubbleOn) "On" else "Turn on", state.bubbleOn, if (state.bubbleOn) null else actions.strip) })
                         SettingRow(R.drawable.hi_battery, "Stay ready", if (state.batteryOn) "Android won't stop Sayd in the background" else "Android may stop Sayd in the background",
                             trailing = { StatusPill(if (state.batteryOn) "On" else "Allow", state.batteryOn, if (state.batteryOn) null else actions.battery) },
@@ -502,8 +517,11 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                                     .padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Txt(label, Modifier.weight(1f), textStyle(15.sp, C.ink, if (picked) FontWeight.SemiBold else FontWeight.Normal))
-                                if (picked) Hi(R.drawable.hi_tick, C.accentText, 18.dp)
+                                // A radio circle, so the pick is visible and can be undone (18 Nov 2026 review).
+                                Box(
+                                    Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (picked) C.accent else C.muted, CircleShape).padding(5.dp),
+                                ) { if (picked) Box(Modifier.fillMaxSize().clip(CircleShape).background(C.accent)) }
+                                Txt(label, Modifier.weight(1f).padding(start = 14.dp), textStyle(15.sp, C.ink, if (picked) FontWeight.SemiBold else FontWeight.Normal))
                             }
                             if (i < reasons.lastIndex) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
                         }
@@ -520,7 +538,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     problem?.let {
                         Txt(it, Modifier.padding(start = 4.dp, top = 14.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, textStyle(14.sp, C.ink, FontWeight.SemiBold))
                     }
-                    PrimaryButton(if (busy) "Deleting…" else "Delete account", Modifier.padding(top = 18.dp, bottom = 24.dp).fillMaxWidth(), icon = R.drawable.hi_trash, fill = C.record, ink = Color.White) {
+                    PrimaryButton(if (busy) "Deleting…" else "Delete account", Modifier.padding(top = 18.dp, bottom = 24.dp).fillMaxWidth(), icon = R.drawable.hi_trash, fill = C.record, ink = C.onRecord) {
                         if (busy) return@PrimaryButton
                         // Asks once more (18 Nov 2026, Yves): nothing is deleted until the dialog's own button is tapped.
                         state.confirm = ConfirmRequest(
@@ -537,36 +555,91 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Dictionary -> {
-                    var text by remember { mutableStateOf(state.dictionary.joinToString("\n")) }
-                    Txt("One per line.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
-                    BasicTextField(
-                        text, { text = it },
-                        textStyle = textStyle(17.sp, C.ink, lineHeight = 26.sp),
-                        cursorBrush = SolidColor(C.accent),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).surfaceCard(20.dp).padding(16.dp).semantics { contentDescription = "Dictionary words, one per line" },
-                    )
-                    PrimaryButton("Save", Modifier.padding(top = 14.dp).fillMaxWidth()) {
-                        actions.saveDictionary(text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+                    // A list with an add field, like the desktop's Dictionary (18 Nov 2026 review: one blank box gave no idea what to put in).
+                    var word by remember { mutableStateOf("") }
+                    fun add() {
+                        val w = word.trim()
+                        if (w.isEmpty()) return
+                        if (state.dictionary.none { it.equals(w, true) }) actions.saveDictionary(state.dictionary + w)
+                        word = ""
+                    }
+                    Txt("For example Sajib, Dribbble or Pennivault. Sayd writes them this way from then on.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).heightIn(min = 52.dp).surfaceCard(14.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            if (word.isEmpty()) Txt("Add a word", style = textStyle(16.sp, C.muted))
+                            BasicTextField(
+                                word, { word = it.replace("\n", "").take(60) }, singleLine = true,
+                                textStyle = textStyle(16.sp, C.ink),
+                                cursorBrush = SolidColor(C.accent),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a word" },
+                            )
+                        }
+                        PrimaryButton("Add", Modifier.padding(start = 10.dp)) { add() }
+                    }
+                    if (state.dictionary.isEmpty()) {
+                        Txt("No words yet.", Modifier.padding(start = 4.dp, top = 18.dp), textStyle(15.sp, C.muted))
+                    } else {
+                        Group(if (state.dictionary.size == 1) "1 word" else "${state.dictionary.size} words") {
+                            state.dictionary.forEachIndexed { i, w ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Txt(w, Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold), maxLines = 1)
+                                    Box(
+                                        Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Remove $w" }
+                                            .tap(label = "Remove $w") { actions.saveDictionary(state.dictionary.filterIndexed { j, _ -> j != i }) },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Hi(R.drawable.hi_close, C.muted, 18.dp) }
+                                }
+                                if (i < state.dictionary.lastIndex) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
+                            }
+                        }
                     }
                 }
                 Detail.AppStyles -> {
                     val apps = (state.history.mapNotNull { it.app } + state.appStyles.keys).distinct().filter { it != "com.yveskwameh.sayd" }.take(20)
-                    Txt("Same as default follows your default style.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
-                    if (apps.isEmpty()) Txt("Apps you dictate in show up here.", style = textStyle(15.sp, C.muted))
+                    // Tap an app to see the choices, then pick one (18 Nov 2026 review: a tap used to switch it blind).
+                    var openApp by remember { mutableStateOf<String?>(null) }
+                    Txt("Apps show up here once you've dictated in them.", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 10.dp), textStyle(14.sp, C.muted))
+                    if (apps.isEmpty()) Txt("None yet. Use Sayd's tab in any app and it shows up here.", style = textStyle(15.sp, C.muted))
                     apps.forEach { pkg ->
                         val own = state.appStyles[pkg]
-                        Row(
-                            Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 56.dp).surfaceCard(18.dp)
-                                .tap(label = "Change style for ${state.appName(pkg)}", scale = 0.98f) {
-                                    val order = listOf<String?>(null) + pillModes
-                                    actions.appStyle(pkg, order[(order.indexOf(own) + 1) % order.size])
+                        val isOpen = openApp == pkg
+                        Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().surfaceCard(18.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                    .semantics { stateDescription = own?.let { pillTitle(it) } ?: "Same as default" }
+                                    .tap(label = if (isOpen) "Close" else "Choose a style for ${state.appName(pkg)}", scale = 0.98f) { openApp = if (isOpen) null else pkg }
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(C.accentSoft).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                    Txt(own?.let { pillTitle(it) } ?: "Same as default", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold))
                                 }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Txt(state.appName(pkg), Modifier.weight(1f), textStyle(15.sp, C.ink, FontWeight.SemiBold))
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(C.accentSoft).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                Txt(own?.let { pillTitle(it) } ?: "Same as default", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold))
+                            }
+                            androidx.compose.animation.AnimatedVisibility(isOpen) {
+                                val order = listOf<String?>(null) + pillModes
+                                Column(Modifier.padding(bottom = 6.dp)) {
+                                    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
+                                    order.forEach { m ->
+                                        val picked = m == own
+                                        Row(
+                                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                .semantics { selected = picked }
+                                                .tap(label = m?.let { pillTitle(it) } ?: "Same as default", role = Role.RadioButton, scale = 0.985f) {
+                                                    actions.appStyle(pkg, m); openApp = null
+                                                }
+                                                .padding(horizontal = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (picked) C.accent else C.muted, CircleShape).padding(4.dp),
+                                            ) { if (picked) Box(Modifier.fillMaxSize().clip(CircleShape).background(C.accent)) }
+                                            Txt(m?.let { pillTitle(it) } ?: "Same as default", Modifier.padding(start = 12.dp), textStyle(15.sp, C.ink, if (picked) FontWeight.SemiBold else FontWeight.Normal))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -653,7 +726,7 @@ private fun ProgressPage(stats: Stats) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                 row.forEach { b ->
                     Column(
-                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = b.title + if (b.earned) ", earned" else ", not yet" },
+                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = b.title + if (b.earned) ", earned" else ", not yet. ${b.how}" },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
@@ -661,7 +734,7 @@ private fun ProgressPage(stats: Stats) {
                             contentAlignment = Alignment.Center,
                         ) { Hi(b.icon, if (b.earned) C.accentText else C.muted, 24.dp) }
                         Txt(b.title, Modifier.padding(top = 6.dp), textStyle(12.5.sp, if (b.earned) C.ink else C.muted, FontWeight.Medium, align = androidx.compose.ui.text.style.TextAlign.Center))
-                        Txt(if (b.earned) "Earned" else "Not yet", style = textStyle(11.5.sp, C.muted))
+                        Txt(if (b.earned) "Earned" else b.how, style = textStyle(11.5.sp, C.muted, lineHeight = 15.sp, align = androidx.compose.ui.text.style.TextAlign.Center))
                     }
                 }
             }

@@ -229,24 +229,29 @@ private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, o
 
 @Composable
 private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete: () -> Unit, onToggle: () -> Unit) {
-    val blocksAlpha by animateFloatAsState(if (open) 0f else 1f, smooth(250), label = "b")
     val chev by animateFloatAsState(if (open) 180f else 0f, springy(0.7f, 400f), label = "c")
     Column(Modifier.fillMaxWidth()) {
+        // The row shows the start of what Sayd wrote (18 Nov 2026 review: blocks alone couldn't be told apart).
+        // Its text is merged into one TalkBack item: "WhatsApp, 10:40, Structure, This is me testing…".
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
-                .semantics { stateDescription = if (open) "Open" else "Closed" }
+                .semantics(mergeDescendants = true) { stateDescription = if (open) "Open" else "Closed" }
                 .tap(label = if (open) "Close" else "Show what you said", scale = 0.99f, onClick = onToggle)
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(C.heroAccent))
-            Column(Modifier.padding(start = 12.dp).width(92.dp)) {
-                Txt(state.appName(e.app), style = textStyle(15.sp, C.onHero, FontWeight.SemiBold), maxLines = 1)
-                Txt(time(e.time), style = textStyle(12.5.sp, C.onHeroMuted))
+            Box(Modifier.padding(top = 5.dp).size(10.dp).clip(CircleShape).background(C.heroAccent))
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt(state.appName(e.app), style = textStyle(15.sp, C.onHero, FontWeight.SemiBold), maxLines = 1)
+                    Txt("  \u00b7  ${time(e.time)}  \u00b7  ${pillTitle(e.mode)}", style = textStyle(12.5.sp, C.onHeroMuted), maxLines = 1)
+                }
+                AnimatedVisibility(!open, enter = expandVertically(smooth(300)) + fadeIn(smooth(250)), exit = shrinkVertically(smooth(250)) + fadeOut(smooth(150))) {
+                    Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHero, lineHeight = 21.sp), maxLines = 2)
+                }
             }
-            WordRow(blocksFor(e.text, 7), modifier = Modifier.weight(1f).graphicsLayer { alpha = blocksAlpha; scaleX = 0.4f + 0.6f * blocksAlpha; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) })
             Hi(R.drawable.hi_arrow_down, C.onHeroMuted, 20.dp, Modifier.graphicsLayer { rotationZ = chev })
         }
         AnimatedVisibility(open, enter = expandVertically(smooth(380)) + fadeIn(smooth(300)), exit = shrinkVertically(smooth(300)) + fadeOut(smooth(200))) {
@@ -294,7 +299,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             )
         }
         if (query.isNotEmpty()) {
-            Box(Modifier.size(40.dp).clip(CircleShape).tap(label = "Clear the search") { onChange("") }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "Clear the search" }.tap(label = "Clear the search") { onChange("") }, contentAlignment = Alignment.Center) {
                 Hi(R.drawable.hi_close, C.onHeroMuted, 18.dp)
             }
         }
