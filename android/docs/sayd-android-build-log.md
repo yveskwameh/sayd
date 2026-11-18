@@ -2,6 +2,11 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: 0.1.9 (build 19) published to internal testing
+- Yves built it (BUILD SUCCESSFUL on the first try) and uploaded it. Claude checked it in Play Console: 19 (0.1.9) replaces 18, no errors, the same two warnings, no devices lost (8,720 phones). Notes: "History shows the words of each dictation. A Dictionary list you can add to and remove from. Easier to read in dark mode and with TalkBack. Pick each app's style from a list." Yves approved Save and publish.
+- Testers: a second tester was added to "Sayd testers" and installed from the join link (after a first failed try, most likely the invite not having reached Play yet). Play Console's "0 testers opted in" counts the closed test only, so internal testers never show there. Next: closed test setup (app content, store listing, closed track, 12 testers for 14 days).
+- Next build is 20. Still to do: check the review fixes on the phone (Claude Code capture, then review).
+
 ## 18 Nov 2026: fixes from the 0.1.8 review (for 0.1.9, build 19)
 - Review: Claude Code captured 50 screens over adb (build/review-screens, not committed), Claude reviewed them. Yves said go ahead with every fix, History rows showing words.
 - History: each row shows the app, time and style, then the first two lines of what Sayd wrote (no more word blocks), so rows can be told apart and search results show the words. TalkBack reads the row as one item.
@@ -13,7 +18,7 @@ Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first,
 - Dictionary: a list with an "Add a word" field and Add (the keyboard's Done adds too), each word with a remove button, and an example line.
 - Each app's style: tapping an app opens its choices (Same as default and the four styles, with radio circles) instead of switching blind.
 - Small: "Best 1 day"; badges say how to earn them; "Typing for you" uses the keyboard icon; Status "On" is a tick and text, not a pill; General's edge tab line no longer mentions press and hold (the tab has none).
-- Not built yet: Claude can't run Gradle. Yves builds 0.1.9 (build 19).
+- Built and published as 0.1.9 (build 19), see above.
 
 ## 18 Nov 2026: 0.1.8 (build 18) published to internal testing
 - Yves built the bundle (`bundlePlayRelease -PsaydVersionCode=18 -PsaydVersionName=0.1.8`) and uploaded it. Claude checked it in Play Console: 18 (0.1.8) in, 17 (0.1.7) replaced, no errors, the same two warnings as 0.1.7 (no deobfuscation file, native code without debug symbols; both in the open items). Release notes: "Sign out, Delete account, Clear history and deletes now ask before they happen. Tidier Settings. Sayd no longer leaves what you said on the clipboard." Yves approved Save and publish.
