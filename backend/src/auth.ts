@@ -166,6 +166,13 @@ export function nameFromEmail(email: string): string {
 
 // MARK: Email codes
 
+/** The fixed code for the store review account, or undefined for everyone else. */
+function reviewCode(env: Env, email: string): string | undefined {
+  const reviewEmail = (env.REVIEW_EMAIL ?? "").trim().toLowerCase();
+  const code = (env.REVIEW_CODE ?? "").replace(/\D/g, "");
+  return reviewEmail && email === reviewEmail && code.length === 6 ? code : undefined;
+}
+
 export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCode?: string }> {
   const email = rawEmail.trim().toLowerCase();
   if (!looksLikeEmail(email)) throw new AuthError(400, "bad_email", "That doesn't look like an email address.");
@@ -175,17 +182,22 @@ export async function sendEmailCode(env: Env, rawEmail: string): Promise<{ devCo
   if (pending && t - pending.sent_at < CODE_RESEND_SECONDS) {
     throw new AuthError(429, "too_soon", "A code was just sent. Wait a few seconds before asking for another.");
   }
-  if ((await addToday(env, "code:" + (await emailKey(env, email)))) > CODES_PER_DAY) {
+  // Google Play's reviewers (18 Nov 2026): one account whose code never changes and is never emailed, because
+  // reviewers can't read an inbox. Only when both REVIEW_EMAIL and the REVIEW_CODE secret are set.
+  const review = reviewCode(env, email);
+  if (!review && (await addToday(env, "code:" + (await emailKey(env, email)))) > CODES_PER_DAY) {
     throw new AuthError(429, "too_many_codes", "Too many codes were sent to this address today. Try again tomorrow, or sign in with Google or Apple.");
   }
 
-  const code = sixDigitCode();
+  const code = review ?? sixDigitCode();
   await env.DB.prepare(
     `INSERT INTO email_codes (email, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
      ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`
   )
     .bind(email, await hmac(env.AUTH_SECRET, `code:${email}:${code}`), t + CODE_MINUTES * 60, t)
     .run();
+
+  if (review) return {};
 
   // Local testing without an email service: hand the code back instead of sending it.
   // Never in production: it only applies while no email service is set up.

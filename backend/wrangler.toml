@@ -63,6 +63,8 @@ PUBLIC_URL = "https://api.getsayd.xyz"
 SITE_URL = "https://getsayd.xyz"
 # Accounts allowed to use admin routes (for now: sending test emails). Comma-separate to add more.
 ADMIN_EMAILS = "kvonsaata@gmail.com"
+# Google Play's reviewers sign in with this address and the REVIEW_CODE secret. No email is sent to it.
+REVIEW_EMAIL = "review@getsayd.xyz"
 # Replies to Sayd's emails go here (forwarded to Yves by Cloudflare Email Routing).
 REPLY_TO = "hello@getsayd.xyz"
 ALERTS_TO = "hello@getsayd.xyz"     # the owner's alerts (AI budget)

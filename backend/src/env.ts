@@ -18,6 +18,7 @@ export type Env = {
   POLAR_WEBHOOK_SECRET?: string;     // from Polar, Settings > Webhooks > Sayd backend
   POLAR_ACCESS_TOKEN?: string;       // from Polar, Settings > Developers (organization access token)
   WEB_DEPLOY_HOOK?: string;
+  REVIEW_CODE?: string;              // 6 digits: the fixed sign-in code for REVIEW_EMAIL (store reviewers), never emailed
   APPLE_PRIVATE_KEY?: string;        // Sign in with Apple key (.p8, PEM): signs the client secret for revoking on account deletion
   GOOGLE_DESKTOP_SECRET?: string;    // the "Sayd Windows" Desktop app client's secret: the Windows app's Google code swap          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
 
@@ -27,6 +28,7 @@ export type Env = {
   EMAIL_FROM: string;                // e.g. "Sayd <signin@getsayd.xyz>"
   PUBLIC_URL?: string;               // this Worker's address; emails load the logo and fonts from PUBLIC_URL/email
   SITE_URL?: string;                 // the website (https://getsayd.xyz): checkout success and return pages, portal return
+  REVIEW_EMAIL?: string;             // the store review account (review@getsayd.xyz); its code is REVIEW_CODE
   ADMIN_EMAILS?: string;             // comma-separated; these accounts can use /v1/admin routes
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
   ALERTS_TO?: string;                // where the owner's alerts go (AI budget); falls back to REPLY_TO
