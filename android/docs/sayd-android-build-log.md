@@ -2,11 +2,15 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: 0.1.8 (build 18) published to internal testing
+- Yves built the bundle (`bundlePlayRelease -PsaydVersionCode=18 -PsaydVersionName=0.1.8`) and uploaded it. Claude checked it in Play Console: 18 (0.1.8) in, 17 (0.1.7) replaced, no errors, the same two warnings as 0.1.7 (no deobfuscation file, native code without debug symbols; both in the open items). Release notes: "Sign out, Delete account, Clear history and deletes now ask before they happen. Tidier Settings. Sayd no longer leaves what you said on the clipboard." Yves approved Save and publish.
+- In it: Google sign-in, the confirm dialogs, the Settings cleanup and the clipboard put back after a paste. Next: Yves updates from Play on the S10e and tests those four, then a full screen-by-screen usability review from his screenshots. The next build is 19.
+
 ## 18 Nov 2026: ask before anything that can't be taken back (part of 0.1.8, build 18)
 - Yves: Sign out signed out at once, and Delete account deleted with one tap, with no warning. Both are breaking actions and must ask first. He wants every change of the day in one build, 0.1.8 (build 18).
 - New ui/Confirm.kt: Sayd's own dialog, the desktop's ConfirmDialog (Components.swift): a tinted icon circle, a serif question, what happens in plain words, Cancel (the desktop's SoftButton, sunken fill) and the action. Destructive actions use the desktop's record red (new SaydColors.record, E5484D light, FF6369 dark) with white text. Tap outside or Back cancels; nothing happens until the action button is tapped. Spring in, quick fade out, snaps with Remove animations. state.confirm, shown over everything in SaydApp.
 - Now asks first: Sign out ("Sign out of Sayd?"), Delete account (the page's button opens "Delete your account?"; the button itself is now red), Clear history (was two taps), deleting a dictation in History (was two taps), deleting a recording that didn't go through (was one tap).
-- Not built yet.
+- Built and published as 0.1.8 (build 18), see above.
 
 ## 18 Nov 2026: Play build works on Yves's phone; Settings cleanup and the clipboard after a paste
 - Yves installed 0.1.7 from Play internal testing, signed in and dictated: works.
@@ -16,7 +20,7 @@ Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first,
   - General no longer repeats "Sayd in other apps" and "Lower other sounds" (the two switch tiles at the top of Settings, and Typing for you in Status). "Hidden in" shows only for the strip, or when an app is hidden.
   - Shortcuts shows only the mic style in use, plus the mic dot and the in-app mic.
 - Clipboard (Yves: after the edge tab types, the text is in the keyboard's clipboard). On Android 12 most chat boxes don't report the cursor, so Sayd pastes (step 3). It already put back what the person had copied; when nothing was copied before, the dictation stayed on the clipboard. Now it empties the clipboard in that case, and the moment-long copy is marked sensitive (android.content.extra.IS_SENSITIVE), which keyboards that honour it (Android 13 and up, Gboard) hide or leave out of their history. Samsung's clipboard history saves every copy whatever the keyboard, and no app can clear it. Avoiding the clipboard altogether: typing at the cursor (Android 13 and up, already step 1) or a Sayd Keyboard (IME).
-- Not built yet: Yves builds 0.1.8 (build 18) for Play.
+- Built and published as 0.1.8 (build 18), see above.
 
 ## 18 Nov 2026: Sayd on Google Play internal testing (0.1.7, build 17)
 - Claude set up Play Console in Yves's Chrome, Yves approved each step: created the app Sayd (com.yveskwameh.sayd, App, Free) in the "Yves Kwameh" developer account (kvonsaata@gmail.com, personal, ID 7492370898720952253; app ID 4972757675227220182), ticked the declarations himself, tester list "Sayd testers" (kvonsaata@gmail.com) on internal testing, release 0.1.7 with notes "First Play Store test. Continue with Google to sign in, and clearer messages when there's no connection." Yves uploaded app-play-release.aab (0.1.7, build 17, Google sign-in on) and approved Save and publish. Status: Available to internal testers, not reviewed. Join link: https://play.google.com/apps/internaltest/4700583435898386230.
