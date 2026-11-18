@@ -77,10 +77,10 @@ class SettingsActions(
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
 private val panes = listOf(
-    Triple(Detail.General, R.drawable.hi_settings, "The strip, sounds and setup"),
+    Triple(Detail.General, R.drawable.hi_settings, "How the mic shows, your goal and what Sayd can use"),
     Triple(Detail.Appearance, R.drawable.hi_brush, "Light, dark, or match your phone"),
     Triple(Detail.Shortcuts, R.drawable.hi_keyboard, "Every way to start Sayd"),
-    Triple(Detail.Microphone, R.drawable.hi_mic, "What Sayd hears you through"),
+    // No Microphone pane (18 Nov 2026): its access row was already in General › Status, and how Sayd listens is in AI and privacy.
     Triple(Detail.Styles, R.drawable.hi_styles, "Each app can get its own style"),
     Triple(Detail.Privacy, R.drawable.hi_shield, "Where your words are polished, and what is kept"),
     Triple(Detail.Account, R.drawable.hi_crown, "Your plan, account and version"),
@@ -303,12 +303,10 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                             )
                         }
                     }
-                    Group("In other apps") {
-                        SettingRow(R.drawable.hi_keyboard, "Sayd in other apps", if (state.bubbleOn) "Shows whenever you type" else "Off. Opens Android settings", switch = state.bubbleOn, onClick = actions.strip)
+                    // "Sayd in other apps" and "Lower other sounds" are the two switch tiles at the top of Settings (and
+                    // Typing for you in Status below), so they aren't repeated here. Hidden in only matters for the strip.
+                    if (state.micStyle == "strip" || state.tucked.isNotEmpty()) Group("In other apps") {
                         SettingRow(R.drawable.hi_view_off, "Hidden in", if (state.tucked.isEmpty()) "The strip shows in every app" else if (state.tucked.size == 1) "1 app" else "${state.tucked.size} apps", divider = false, chevron = true) { onOpen(Detail.Hidden) }
-                    }
-                    Group("While you talk") {
-                        SettingRow(R.drawable.hi_sliders, "Lower other sounds", "Music and videos get quieter while Sayd listens", divider = false, switch = state.duck, onClick = actions.duck)
                     }
                     Group("Your goal") {
                         SettingRow(R.drawable.hi_target, "Daily word goal", "Hit it to keep your streak", divider = false,
@@ -320,8 +318,11 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         SettingRow(R.drawable.hi_shield, "Typing for you", if (state.bubbleOn) "Sayd can type into other apps" else "Needed to type in other apps",
                             trailing = { StatusPill(if (state.bubbleOn) "On" else "Turn on", state.bubbleOn, if (state.bubbleOn) null else actions.strip) })
                         SettingRow(R.drawable.hi_battery, "Stay ready", if (state.batteryOn) "Android won't stop Sayd in the background" else "Android may stop Sayd in the background",
-                            trailing = { StatusPill(if (state.batteryOn) "On" else "Allow", state.batteryOn, if (state.batteryOn) null else actions.battery) })
-                        SettingRow(R.drawable.hi_security_check, "Run setup again", "Walk through the three steps", divider = false, chevron = true, onClick = actions.checkSetup)
+                            trailing = { StatusPill(if (state.batteryOn) "On" else "Allow", state.batteryOn, if (state.batteryOn) null else actions.battery) },
+                            divider = state.debuggable)
+                        // Testing only (18 Nov 2026): each row above already turns its own permission on, and Home's card
+                        // shows anything that's off, so people never need to walk through setup again.
+                        if (state.debuggable) SettingRow(R.drawable.hi_security_check, "Run setup again", "Debug builds only", divider = false, chevron = true, onClick = actions.checkSetup)
                     }
                 }
                 Detail.Appearance -> {
@@ -336,18 +337,19 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Shortcuts -> {
-                    Group("With the edge tab") {
+                    // Only the mic style in use (18 Nov 2026), so the page isn't a manual for styles nobody picked.
+                    if (state.micStyle == "bubble") Group("With the edge tab") {
                         SettingRow(R.drawable.hi_mic, "Tap the tab", "Talk, then tap the tick. Sayd types where your cursor is. The styles show while you talk.")
                         SettingRow(R.drawable.hi_arrow, "Drag it", "Up and down its edge, or across to the other side", divider = false)
                     }
-                    Group("With the strip") {
+                    if (state.micStyle == "strip") Group("With the strip") {
                         SettingRow(R.drawable.hi_mic, "Tap the mic on the strip", "Talk, then tap the tick. Sayd types where your cursor is.")
                         SettingRow(R.drawable.hi_close, "Cancel", "Tap the cross while Sayd listens. Nothing is sent.")
                         SettingRow(R.drawable.hi_undo, "Undo", "Shows for 4 seconds after Sayd types")
                         SettingRow(R.drawable.hi_view_off, "Hide", "Tucks the strip into a small tab in that app. Tap the tab to bring it back.")
                         SettingRow(R.drawable.hi_mic, "Hold the small tab", "Starts talking straight away", divider = false)
                     }
-                    Group("With the Corner or Beside mic") {
+                    if (state.micStyle == "corner" || state.micStyle == "field") Group("With the Corner or Beside mic") {
                         SettingRow(R.drawable.hi_mic, "Tap the small mic", "Talk, then tap the tick. The strip shows while you talk.")
                         SettingRow(R.drawable.hi_styles, "Press and hold it", "Shows the four styles. The arrow folds them away.")
                         SettingRow(R.drawable.hi_arrow, "Drag it", "The corner mic slides along the keyboard.", divider = false)
@@ -384,6 +386,10 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     }
                 }
                 Detail.Privacy -> {
+                    Group("How Sayd listens") {
+                        SettingRow(R.drawable.hi_wave, "Your phone's microphone", "Only while Sayd is listening, in other apps or on the talk screen")
+                        SettingRow(R.drawable.hi_volume, "Silence stays on your phone", "A recording with no sound is never sent", divider = false)
+                    }
                     Group("Helping Sayd get better") {
                         SettingRow(
                             R.drawable.hi_chart, "Share crash reports",

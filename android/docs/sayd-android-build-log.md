@@ -2,6 +2,16 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 18 Nov 2026: Play build works on Yves's phone; Settings cleanup and the clipboard after a paste
+- Yves installed 0.1.7 from Play internal testing, signed in and dictated: works.
+- Settings cleanup for release (Yves: Run setup is redundant, remove it and anything else redundant):
+  - Run setup again: debug builds only. Each Status row turns its own permission on, and Home's card shows anything that's off.
+  - The Microphone pane is gone: its access row was already in General › Status, and "How Sayd listens" moved to AI and privacy.
+  - General no longer repeats "Sayd in other apps" and "Lower other sounds" (the two switch tiles at the top of Settings, and Typing for you in Status). "Hidden in" shows only for the strip, or when an app is hidden.
+  - Shortcuts shows only the mic style in use, plus the mic dot and the in-app mic.
+- Clipboard (Yves: after the edge tab types, the text is in the keyboard's clipboard). On Android 12 most chat boxes don't report the cursor, so Sayd pastes (step 3). It already put back what the person had copied; when nothing was copied before, the dictation stayed on the clipboard. Now it empties the clipboard in that case, and the moment-long copy is marked sensitive (android.content.extra.IS_SENSITIVE), which keyboards that honour it (Android 13 and up, Gboard) hide or leave out of their history. Samsung's clipboard history saves every copy whatever the keyboard, and no app can clear it. Avoiding the clipboard altogether: typing at the cursor (Android 13 and up, already step 1) or a Sayd Keyboard (IME).
+- Not built yet: Yves builds 0.1.8 (build 18) for Play.
+
 ## 18 Nov 2026: Sayd on Google Play internal testing (0.1.7, build 17)
 - Claude set up Play Console in Yves's Chrome, Yves approved each step: created the app Sayd (com.yveskwameh.sayd, App, Free) in the "Yves Kwameh" developer account (kvonsaata@gmail.com, personal, ID 7492370898720952253; app ID 4972757675227220182), ticked the declarations himself, tester list "Sayd testers" (kvonsaata@gmail.com) on internal testing, release 0.1.7 with notes "First Play Store test. Continue with Google to sign in, and clearer messages when there's no connection." Yves uploaded app-play-release.aab (0.1.7, build 17, Google sign-in on) and approved Save and publish. Status: Available to internal testers, not reviewed. Join link: https://play.google.com/apps/internaltest/4700583435898386230.
 - Play App Signing: app signing key SHA-1 0A:52:EF:C3:25:2C:4E:84:5D:2C:99:A0:F8:F8:24:1A:8E:C3:A1:F9 (upload key B5:7A:…, matches).

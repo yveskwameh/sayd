@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
@@ -127,7 +128,7 @@ class Inserter(private val service: AccessibilityService) {
         } catch (_: Exception) {
             null
         }
-        copy(text)
+        copy(text, passingThrough = true)
         val done = field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         Thread.sleep(150)
         field.refresh()
@@ -136,19 +137,31 @@ class Inserter(private val service: AccessibilityService) {
         SaydLog.add("insert 3: paste ${if (ok) "worked" else "failed"}")
         // Undo only when the field's real text was known, so it can never wipe anything (WhatsApp hides its cursor).
         if (ok && cursorKnown) undo = restoreTo(before)
-        // Put back whatever the person had copied, so Sayd doesn't eat their clipboard.
-        if (ok && previous != null) {
+        // Put back whatever the person had copied, so Sayd doesn't eat their clipboard. When nothing was copied before,
+        // empty it, so the dictation isn't left there to paste again (18 Nov 2026, Yves). The keyboard's own clipboard
+        // history (Samsung Keyboard keeps every copy) can't be cleared by another app: only typing at the cursor
+        // (Android 13 and up) or merging into the field avoids the clipboard altogether.
+        if (ok) {
             try {
-                clip.setPrimaryClip(previous)
+                if (previous != null) clip.setPrimaryClip(previous)
+                else if (Build.VERSION.SDK_INT >= 28) clip.clearPrimaryClip()
             } catch (_: Exception) {
             }
+            SaydLog.add("insert 3: clipboard ${if (previous != null) "put back" else "emptied"}")
         }
         return ok
     }
 
-    private fun copy(text: String) {
+    /**
+     * passingThrough: the text is only on the clipboard for the moment it takes to paste it, so it's marked sensitive.
+     * Keyboards that honour the flag (Android 13 and up, Gboard) hide its preview and may leave it out of their history.
+     * Text left on the clipboard for the person to paste stays plain, so they can see it.
+     */
+    private fun copy(text: String, passingThrough: Boolean = false) {
         val clip = service.getSystemService(ClipboardManager::class.java)
-        clip.setPrimaryClip(ClipData.newPlainText("Sayd", text))
+        val data = ClipData.newPlainText("Sayd", text)
+        if (passingThrough) data.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        clip.setPrimaryClip(data)
     }
 
     /**
