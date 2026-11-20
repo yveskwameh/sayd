@@ -494,3 +494,94 @@ tr.who-row td { background: var(--soft); padding-top: 12px; padding-bottom: 12px
 .acct-col { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
 @media (max-width: 440px) { .signin-card .backup-codes { grid-template-columns: 1fr } }
 .pk-confirm .sub { flex-basis: 100% }
+
+/* User page, option A (Yves, 20 Nov 2026): actions always under the name, underline tabs, one group at a time */
+.actbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px }
+.actbar-row { display: flex; flex-wrap: wrap; gap: 8px }
+.actbar-row .btn.on { background: var(--soft); border-color: var(--ink) }
+.actbar-phone { display: none; position: relative }
+.actbar-menu { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; right: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px }
+.actbar-menu .mrow { font-weight: 500 }
+.actbar-menu .mrow.dng { color: var(--bad) }
+.actbar-menu .mrow.on { color: var(--accent-text) }
+.actbar-menu .mrow:disabled { opacity: .5 }
+.actbar-panel { max-width: 720px }
+.utabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; scrollbar-width: none }
+.utabs button { padding: 10px 0; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; gap: 6px; align-items: center; white-space: nowrap; transition: color .15s, border-color .15s }
+.utabs button:hover { color: var(--ink) }
+.utabs button.on { color: var(--ink); border-color: var(--ink) }
+.n { font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--accent-text); border-radius: 999px; padding: 0 7px; line-height: 18px }
+.utabs-phone { display: none; position: relative; margin-bottom: 14px }
+.utabs-pick { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font-weight: 600; background: var(--card) }
+.utabs-pick .sub { margin-left: auto; font-weight: 400 }
+.utab-body { display: flex; flex-direction: column; gap: 16px }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+.fld-sub { display: block; font-weight: 400; font-size: 12px; margin-top: 2px }
+.lrow-ic.dng { color: var(--bad); background: var(--bad-soft) }
+.mono { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px }
+
+/* Orders: Google Play, App Store and Polar in one table; a row opens its details */
+.orders { margin-top: 12px }
+.orow { display: grid; grid-template-columns: 96px minmax(0, 1.3fr) 96px minmax(0, 1.4fr) 104px 104px; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 11px 6px; border-top: 1px solid var(--line); font-size: 13px }
+.orow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+button.orow:hover { background: var(--soft) }
+.ohead { border-top: 0; color: var(--muted); font-size: 12px; font-weight: 500; padding-top: 4px; padding-bottom: 6px }
+.o-amt { text-align: right }
+.ohead .o-amt { text-align: right }
+.o-st { font-weight: 600 }
+.o-st.paid { color: var(--accent-text) }
+.o-st.refunded, .o-st.partly_refunded { color: var(--warn) }
+.o-st.pending, .o-st.canceled { color: var(--muted) }
+.oitem.open > .orow { background: var(--soft) }
+.odetail { padding: 14px 6px 16px; border-top: 1px dashed var(--line) }
+
+/* Feedback rows (the user's Feedback tab and the Feedback page) */
+.fb-row { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line) }
+.fb-row:first-child { border-top: 0 }
+.fb-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap }
+.fb-msg { margin-top: 4px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap }
+.fb-meta { font-size: 12px; margin-top: 6px }
+.note-box { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); color: var(--ink); font: inherit; line-height: 1.5; resize: vertical }
+.note-box:focus { outline: 2px solid var(--accent); outline-offset: 1px }
+
+@media (max-width: 1100px) {
+  .orow { grid-template-columns: 88px minmax(0, 1fr) 96px 96px }
+  .orow .o-store, .orow .o-id { display: none }
+}
+@media (max-width: 760px) {
+  .actbar-row, .utabs { display: none }
+  .actbar-phone, .utabs-phone { display: block }
+  .actbar-phone > .btn { width: 100% }
+  .grid2 { grid-template-columns: minmax(0, 1fr) }
+  .orow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; column-gap: 10px }
+  .orow > span:nth-child(1) { grid-column: 1; color: var(--muted); font-size: 12px }
+  .orow > span:nth-child(2) { grid-column: 1; grid-row: 2 }
+  .orow .o-amt { grid-column: 2; grid-row: 1 }
+  .orow .o-st { grid-column: 2; grid-row: 2; text-align: right }
+  .ohead { display: none }
+  .fb-row { flex-wrap: wrap }
+  .fb-row > div { flex: 1 1 calc(100% - 52px) !important }
+  .fb-row > .btn, .fb-row > .pill { margin-left: 42px }
+}
+.fb-row .chips { flex-wrap: wrap; overflow: visible; padding: 0 }
+.fb-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px }
+.fb-stats .big { display: block; margin: 4px 0 2px }
+.up { color: var(--accent-text); font-size: 12px; font-weight: 600 }
+.dn { color: var(--bad); font-size: 12px; font-weight: 600 }
+.wk { display: flex; gap: 8px; align-items: flex-end; height: 140px; margin-top: 14px }
+.wk > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; border-radius: 6px; overflow: hidden; background: var(--track) }
+.wk s { display: block; text-decoration: none }
+.wk-days { display: flex; gap: 8px; margin-top: 6px }
+.wk-days span { flex: 1; text-align: center; font-size: 11px; color: var(--faint) }
+.lgd { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap }
+.lgd i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px }
+.hb { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; gap: 12px; align-items: center; margin: 11px 0; font-size: 13px }
+.hb i { display: block; height: 10px; border-radius: 6px; background: var(--track); overflow: hidden }
+.hb i b { display: block; height: 100%; border-radius: 6px; background: var(--accent) }
+.fb-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.fb-filters .sep { width: 1px; height: 20px; background: var(--line) }
+@media (max-width: 1100px) { .fb-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 760px) { .hb { grid-template-columns: 104px minmax(0, 1fr) 36px } .fb-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none } }
+.fb-who { font-weight: 600; color: var(--accent-text) }
+.wk > div > span { width: 100%; margin-top: auto }

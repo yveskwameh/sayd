@@ -130,4 +130,59 @@ for i, em, nm, me, pl, by, rs, nt, ago in _del:
     uj = '{"id":"%s","email":"%s","name":"%s","method":"%s","plan":"%s","created_at":1790000000}' % (i, em, nm, me, pl)
     usage = '[{"week":"2026-W44","words":1840},{"week":"2026-W45","words":920}]'
     out.append(f"INSERT INTO deleted_users (id, email, name, method, plan, is_test, created_at, last_seen, words_total, deleted_at, erase_at, by, reason, note, user_json, usage_json) VALUES ('{i}', '{em}', '{nm}', '{me}', '{pl}', 0, strftime('%s','now') - 86400 * {ago + 60}, strftime('%s','now') - 86400 * {ago + 1}, 2760, strftime('%s','now') - 86400 * {ago}, strftime('%s','now') - 86400 * {ago} + 86400 * 30, {q(by)}, {q(rs)}, {q(nt)}, {q(uj)}, {q(usage)});")
+
+# Build 22 (20 Nov 2026): where people use Sayd, how recent ones signed up, feedback from the apps, a Play subscriber.
+_r.seed(22)
+out.append("DELETE FROM user_platforms; DELETE FROM feedback; DELETE FROM user_notes;")
+out.append("UPDATE users SET plan = 'pro', billing = 'monthly', comped = 0, subscription_id = 'play:tok15', renews_at = strftime('%s','now') + 86400 * 28, ends_at = NULL, price_cents = 600 WHERE id = 'u00015';")
+out.append("UPDATE users SET signup_platform = 'android', signup_device = 'Android samsung SM-G970F', signup_version = '0.2.0 (21)' WHERE id = 'u00015';")
+out.append("INSERT INTO user_notes (user_id, body, updated_at, updated_by) VALUES ('u00015', 'Met at the Lagos meetup. Wants Pidgin in Slack. Paid on Play after the 401 fix, so check his first order.', strftime('%s','now') - 86400, 'kvonsaata@gmail.com');")
+devices = {'android': ['Android samsung SM-G970F', 'Android Infinix X6833B', 'Android TECNO KJ5', 'Android Google Pixel 7'], 'mac': ['Mac14,2, macOS 27.2', 'Mac15,12, macOS 26.1'], 'windows': ['PC X64, Windows 26100', 'PC Arm64, Windows 22631']}
+vers = {'android': '0.2.0 (21)', 'mac': '1.0.2 (12)', 'windows': 'Windows 0.3 (26)'}
+for i in range(1, 120):
+    uid = f"u{i:05d}"
+    plats = _r.sample(['android', 'mac', 'windows'], _r.choice([1, 1, 2, 2, 3]))
+    if uid == 'u00015': plats = ['android', 'mac']
+    for j, pf in enumerate(plats):
+        last = 3600 * _r.randint(1, 24 * 20) if j else 3600 * _r.randint(1, 72)
+        out.append(f"INSERT INTO user_platforms (user_id, platform, app_version, device, first_seen, last_seen) SELECT '{uid}', '{pf}', '{vers[pf]}', '{_r.choice(devices[pf])}', created_at, strftime('%s','now') - {last} FROM users WHERE id = '{uid}';")
+    if i % 3 == 0:
+        pf = plats[0]
+        out.append(f"UPDATE users SET signup_platform = '{pf}', signup_device = '{_r.choice(devices[pf])}', signup_version = '{vers[pf]}' WHERE id = '{uid}' AND signup_platform IS NULL;")
+msgs = [
+  ('bad', 'words,tab', 'Structure dropped my last line when I talked fast. Happened twice today in Slack.'),
+  ('okay', 'tab', 'The talk tab sits on top of the send button in Instagram comments.'),
+  ('okay', 'pidgin', 'Would love a Ghana Pidgin option.'),
+  ('bad', 'slow', 'It took about 6 seconds to paste on mobile data.'),
+  ('okay', 'price', 'Pro is a bit much in naira. A student price would help.'),
+  ('bad', 'words', 'It wrote Tobi as Toby every time, even after adding it to the Dictionary.'),
+  (None, '', 'Can you add a way to dictate into WhatsApp voice notes as text?'),
+  (None, 'other', 'The update bar showed twice after restarting.'),
+]
+n_ = 0
+for w in range(8):
+    for k in range(_r.randint(9, 16) + w):
+        uid = f"u{_r.randint(1, 119):05d}"
+        ago = 86400 * (7 * (7 - w) + _r.random() * 7)
+        r = _r.random()
+        ans = 'great' if r < 0.6 + w * 0.015 else ('okay' if r < 0.85 else 'bad')
+        n_ += 1
+        fid = f"fb{n_:04d}"
+        if ans == 'great':
+            out.append(f"INSERT INTO feedback (id, user_id, created_at, source, answer, platform, app_version, reviewed, status) VALUES ('{fid}', '{uid}', strftime('%s','now') - {int(ago)}, 'week', 'great', 'android', '0.2.2 (22)', {1 if _r.random() < .8 else 0}, 'done');")
+        else:
+            m = _r.choice([x for x in msgs if x[0] == ans] or msgs)
+            text = m[2] if _r.random() < .6 else ''
+            st = 'open' if ago < 86400 * 5 else 'done'
+            out.append(f"INSERT INTO feedback (id, user_id, created_at, source, answer, reasons, message, platform, app_version, device, status, done_at, done_by) VALUES ('{fid}', '{uid}', strftime('%s','now') - {int(ago)}, 'week', '{ans}', '{m[1]}', '{text.replace(chr(39), chr(39)*2)}', 'android', '0.2.2 (22)', 'Android samsung SM-G970F', '{st}', {'NULL' if st == 'open' else 'strftime(' + chr(39) + '%s' + chr(39) + ',' + chr(39) + 'now' + chr(39) + ')'}, {'NULL' if st == 'open' else chr(39) + 'kvonsaata@gmail.com' + chr(39)});")
+    for k in range(12 + w * 3):
+        uid = f"u{_r.randint(1, 119):05d}"
+        n_ += 1
+        up = _r.random() < 0.88
+        out.append(f"INSERT INTO feedback (id, user_id, created_at, source, answer, platform, app_version, style, app_name, status) VALUES ('fb{n_:04d}', '{uid}', strftime('%s','now') - {int(86400 * (7 * (7 - w) + _r.random() * 7))}, 'thumbs', '{'up' if up else 'down'}', 'android', '0.2.2 (22)', '{_r.choice(['Polish', 'Structure', 'Instant', 'Pidgin'])}', '{_r.choice(['Gmail', 'WhatsApp', 'Slack', 'Instagram'])}', '{'done' if up else 'open'}');")
+# The newest few, so the top of the list reads well.
+for j, (uid, ans, rs, text, ago) in enumerate([('u00015', 'bad', 'words,tab', msgs[0][2], 720), ('u00021', 'okay', 'tab', msgs[1][2], 3600), ('u00033', None, '', msgs[6][2], 3600 * 9)]):
+    out.append(f"INSERT INTO feedback (id, user_id, created_at, source, answer, reasons, message, platform, app_version, device, last_error, status) VALUES ('fbtop{j}', '{uid}', strftime('%s','now') - {ago}, '{'week' if ans else 'sheet'}', {('NULL' if not ans else chr(39) + ans + chr(39))}, '{rs}', '{text.replace(chr(39), chr(39)*2)}', 'android', '0.2.2 (22)', 'Android samsung SM-G970F', 'none', 'open');")
+out.append("INSERT INTO feedback (id, user_id, created_at, source, answer, style, app_name, platform, app_version, status) VALUES ('fbtop9', 'u00015', strftime('%s','now') - 86400 * 2, 'thumbs', 'down', 'Polish', 'Gmail', 'android', '0.2.2 (22)', 'open');")
+out.append("INSERT INTO feedback (id, user_id, created_at, source, answer, platform, app_version, reviewed, status) VALUES ('fbtop8', 'u00015', strftime('%s','now') - 86400 * 6, 'week', 'great', 'android', '0.2.2 (22)', 1, 'done');")
 open(__file__.replace('make_seed.py', 'seed.sql'), 'w').write("\n".join(out) + "\n")

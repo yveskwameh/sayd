@@ -14,6 +14,7 @@ import { EmailsPage } from './screens/Emails'
 import { FoundersPage } from './screens/Founders'
 import { Overview } from './screens/Overview'
 import { Users, type UsersSearch } from './screens/Users'
+import { FeedbackPage } from './screens/Feedback'
 import { UserPage } from './screens/User'
 import type { Me, UserFilter } from '../shared/types'
 import { SignIn } from './screens/SignIn'
@@ -43,6 +44,7 @@ const routes = [
     }),
   }),
   createRoute({ getParentRoute: () => root, path: '/users/$id', component: () => <Guard section="users"><UserPage /></Guard> }),
+  createRoute({ getParentRoute: () => root, path: '/feedback', component: () => <Guard section="users"><FeedbackPage /></Guard> }),
   createRoute({ getParentRoute: () => root, path: '/more', component: More }),
   createRoute({ getParentRoute: () => root, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => root, path: '/team', component: () => <Guard owner><TeamPage /></Guard> }),

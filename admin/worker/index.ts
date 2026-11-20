@@ -8,10 +8,12 @@ import { getOverview } from './overview'
 import { changePlaces, changePrice, getPricing } from './pricing'
 import { addCode, addProCode, getCodes, turnOffCode, turnOffProCode } from './codes'
 import { addService, getFinance, personCost, removeService, saveSetting, updateService } from './finance'
-import { getUser, listUsers, runUserAction, setTestAccount } from './users'
+import { getUser, listUsers, runUserAction, saveNote, setTestAccount } from './users'
+import { feedbackPage, setFeedbackDone } from './feedback'
+import { sampleOrders } from './samples'
 import { addDevice, getAlerts, healthCheck, removeDevice, saveAlertSetting, testAlert } from './alerts'
 import { nowSec, parseTz, weekStart } from './time'
-import type { UserActionRequest, UserFilter } from '../shared/types'
+import type { UserActionRequest, UserFilter, UserOrders } from '../shared/types'
 
 // sayd-admin: serves the dashboard (static assets, single-page app) and its API under /api.
 // Owners change the team, prices, costs, accounts and alerts; every change is written to admin_audit.
@@ -162,6 +164,39 @@ api.post('/users/:id/action', ownerOnly, async (c) => {
   const res = await runUserAction(c.env, c.get('me').email, c.req.param('id'), body)
   if ('error' in res) return c.json({ error: 'refused', message: res.error }, (res.status ?? 400) as 400)
   return c.json(res)
+})
+
+// Every order a person has, across Google Play, Polar and (later) the App Store, from the backend (storebilling.ts).
+api.get('/users/:id/orders', need('money'), async (c) => {
+  if (c.env.DEV_SAMPLE_SERVICES === '1') return c.json(sampleOrders(c.req.param('id')))
+  const unreachable = { orders: [], problems: ["The dashboard can't reach Sayd's server for orders right now. Try again in a moment."] } satisfies UserOrders
+  if (!c.env.ADMIN_RPC?.userOrders) return c.json(unreachable)
+  try {
+    return c.json(await c.env.ADMIN_RPC.userOrders(c.req.param('id')))
+  } catch {
+    return c.json(unreachable)
+  }
+})
+
+// Owners only: the team's note about one person (the Notes tab).
+api.put('/users/:id/note', ownerOnly, async (c) => {
+  const { body } = await c.req.json<{ body?: string }>().catch(() => ({ body: undefined }))
+  if (typeof body !== 'string') return c.json({ error: 'bad_request', message: 'Send the note.' }, 400)
+  const res = await saveNote(c.env, c.get('me').email, c.req.param('id'), body)
+  if ('error' in res) return c.json({ error: 'refused', message: res.error }, 400)
+  return c.json(res)
+})
+
+// Feedback from the apps (option B, Results): totals, charts and every message.
+api.get('/feedback', need('users'), async (c) => {
+  const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), 200)
+  const offset = Math.max(Number(c.req.query('offset')) || 0, 0)
+  return c.json(await feedbackPage(c.env, { range: c.req.query('range') ?? '8w', platform: c.req.query('platform') ?? 'all', status: c.req.query('status') ?? 'all', limit, offset }))
+})
+api.post('/feedback/:id/done', ownerOnly, async (c) => {
+  const { done } = await c.req.json<{ done?: boolean }>().catch(() => ({ done: undefined }))
+  const ok = await setFeedbackDone(c.env, c.get('me').email, c.req.param('id'), done !== false)
+  return ok ? c.json({ ok: true }) : c.json({ error: 'not_found', message: 'That message no longer exists.' }, 404)
 })
 
 // Alerts (owners only): which are on, the digest hour, devices for push, a test.

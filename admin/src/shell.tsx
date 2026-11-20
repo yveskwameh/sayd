@@ -13,6 +13,7 @@ const NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', section: 'overview', tab: 'Overview' },
   { to: '/users', label: 'Users', icon: 'users', section: 'users', tab: 'Users', count: 'users' },
   { to: '/money', label: 'Finance', icon: 'money', section: 'money', tab: 'Finance' },
+  { to: '/feedback', label: 'Feedback', icon: 'chat', section: 'users' },
   { to: '/usage', label: 'Usage', icon: 'usage', section: 'usage' },
   { to: '/infrastructure', label: 'Infrastructure', icon: 'infra', section: 'infrastructure', tab: 'Health' },
   { to: '/emails', label: 'Emails', icon: 'mail', section: 'emails', owner: true },

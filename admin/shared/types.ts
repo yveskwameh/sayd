@@ -106,6 +106,95 @@ export type UserDetail = UserRow & {
   weeks: { week: string; words: number }[] // oldest first, 12 weeks
   suspendedAt: number | null
   history: UserEvent[] // what the team did to this account, newest first
+  // How they signed up (from 20 Nov 2026; older accounts: null, "Not recorded")
+  signup: { platform: Platform; device: string | null; version: string | null } | null
+  platforms: UserPlatform[] // where they use Sayd, most recent first
+  store: 'play' | 'polar' | null // where they pay, for the Billing card
+  feedback: FeedbackItem[] // newest first, 50 at most
+  note: { body: string; updatedAt: number; updatedBy: string } | null
+}
+
+export type Platform = 'mac' | 'windows' | 'android' | 'ios'
+export const PLATFORM_NAME: Record<Platform, string> = { mac: 'Mac', windows: 'Windows', android: 'Android', ios: 'iPhone' }
+export type UserPlatform = { platform: Platform; appVersion: string | null; device: string | null; firstSeen: number; lastSeen: number }
+
+/** One order from a store, in the shape the backend's storebilling.ts returns. Amounts in the main unit (8970, 6.00). */
+export type StoreOrder = {
+  store: 'play' | 'app_store' | 'polar'
+  id: string
+  at: number | null
+  what: string
+  status: 'paid' | 'refunded' | 'partly_refunded' | 'pending' | 'canceled'
+  currency: string
+  total: number
+  tax: number | null
+  fee: number | null
+  net: number | null
+  refunded: number | null
+  country: string | null
+  test: boolean
+  renewal: boolean
+  link: string | null
+}
+export type UserOrders = { orders: StoreOrder[]; problems: string[] }
+
+// MARK: Feedback (from the apps, 20 Nov 2026)
+
+export type FeedbackAnswer = 'great' | 'okay' | 'bad' | 'up' | 'down'
+export const FEEDBACK_REASONS: Record<string, string> = {
+  words: 'Words came out wrong',
+  slow: 'Too slow',
+  tab: 'The talk tab',
+  pidgin: 'Pidgin',
+  price: 'Price of Pro',
+  other: 'Something else',
+}
+export const FEEDBACK_SOURCE: Record<string, string> = {
+  week: 'Week question',
+  thumbs: 'Thumbs',
+  sheet: 'Feedback',
+  failed: 'After a failed dictation',
+  pro: 'Pro screen',
+  settings: 'Settings',
+}
+export type FeedbackItem = {
+  id: string
+  userId: string
+  name: string | null
+  email: string | null
+  createdAt: number
+  source: string
+  answer: FeedbackAnswer | null
+  reasons: string[]
+  message: string
+  platform: Platform | null
+  appVersion: string | null
+  device: string | null
+  style: string | null
+  app: string | null
+  lastError: string | null
+  reviewed: boolean
+  status: 'open' | 'done'
+  doneAt: number | null
+  doneBy: string | null
+}
+export type FeedbackRange = '8w' | '30d' | 'all'
+export type FeedbackPage = {
+  range: FeedbackRange
+  platform: Platform | 'all'
+  totals: {
+    greatThisWeek: number | null // share of week answers that were Great this week, 0 to 100
+    greatChange: number | null // points against last week
+    thumbsUp: number | null // share of thumbs that were up, 0 to 100
+    thumbsAsked: number
+    sentToReview: number // Great answers that opened Google's review card
+    open: number
+    openOld: number // open for more than 2 days
+  }
+  weeks: { week: string; great: number; okay: number; bad: number }[] // oldest first
+  reasons: { key: string; label: string; count: number; share: number }[]
+  items: FeedbackItem[]
+  total: number
 }
 
 /** One entry of a person's history from the audit log: who did what, and why. */
@@ -122,6 +211,9 @@ export type UserActionRequest =
   | { action: 'unsuspend'; reason: string }
   | { action: 'delete'; reason: string; confirm: string }
   | { action: 'restore'; reason: string }
+  | { action: 'billing_cancel'; reason: string }
+  | { action: 'billing_refund'; reason: string }
+  | { action: 'billing_extend'; days: number; reason: string }
 
 // MARK: Alerts (email and phone push)
 

@@ -1,5 +1,5 @@
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser'
-import type { PasskeyList, FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, Alerts, AlertKind, Codes, CodeRow, NewCode, ProCodeRow, NewProCode } from '../shared/types'
+import type { PasskeyList, FounderCheck, Finance, PeopleSort, Plan, ServiceCost, Pricing, PlacesChangeResult, PriceChangeResult, PriceKey, Emails, Founders, Infrastructure, Money, Usage, InviteResult, Me, Member, Overview, Section, Team, UserDetail, UserFilter, UsersPage, UserActionRequest, UserOrders, FeedbackPage, FeedbackRange, Alerts, AlertKind, Codes, CodeRow, NewCode, ProCodeRow, NewProCode } from '../shared/types'
 
 // The browser's offset from UTC in minutes, so "today" and "this week" are the admin's own.
 const tz = () => String(-new Date().getTimezoneOffset())
@@ -61,6 +61,11 @@ export const api = {
   user: (id: string) => get<UserDetail>(`/users/${encodeURIComponent(id)}`),
   setTestAccount: (id: string, on: boolean) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/test`, { on }),
   userAction: (id: string, a: UserActionRequest) => send<{ ok: boolean }>('POST', `/users/${encodeURIComponent(id)}/action`, a),
+  userOrders: (id: string) => get<UserOrders>(`/users/${encodeURIComponent(id)}/orders`),
+  saveNote: (id: string, body: string) => send<{ ok: boolean }>('PUT', `/users/${encodeURIComponent(id)}/note`, { body }),
+  feedback: (range: FeedbackRange, platform: string, status: string, limit: number, offset: number) =>
+    get<FeedbackPage>('/feedback', { range, platform, status, limit: String(limit), offset: String(offset) }),
+  feedbackDone: (id: string, done: boolean) => send<{ ok: boolean }>('POST', `/feedback/${encodeURIComponent(id)}/done`, { done }),
 
   alerts: () => get<Alerts>('/alerts'),
   setAlert: (kind: AlertKind, on: boolean) => send<{ ok: boolean }>('POST', '/alerts/settings', { kind, on }),

@@ -1,5 +1,16 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
+  Message01Icon,
+  ArrowDown01Icon,
+  MoneyReceive01Icon,
+  CreditCardIcon,
+  Calendar03Icon,
+  LinkSquare02Icon,
+  ThumbsUpIcon,
+  ThumbsDownIcon,
+  Note01Icon,
+  CheckmarkCircle02Icon,
+  MailReply01Icon,
   Analytics01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -40,6 +51,17 @@ import {
 
 // Every icon in the dashboard comes from Hugeicons, the same set as the Mac app and the website.
 const ICONS = {
+  chat: Message01Icon,
+  down: ArrowDown01Icon,
+  refund: MoneyReceive01Icon,
+  card: CreditCardIcon,
+  calendar: Calendar03Icon,
+  external: LinkSquare02Icon,
+  thumbup: ThumbsUpIcon,
+  thumbdown: ThumbsDownIcon,
+  note: Note01Icon,
+  done: CheckmarkCircle02Icon,
+  reply: MailReply01Icon,
   home: Home01Icon,
   users: UserGroupIcon,
   money: Money03Icon,

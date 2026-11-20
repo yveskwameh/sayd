@@ -22,7 +22,7 @@ const COMP_LENGTHS = [
   { label: 'For good', days: 0 },
 ]
 
-function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: string) => void }) {
+export function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const thisWeek = u.weeks[u.weeks.length - 1]?.words ?? 0
@@ -32,6 +32,8 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
   const [name, setName] = useState(u.name)
   const [email, setEmail] = useState(u.email)
   const [confirm, setConfirm] = useState('')
+  const [days, setDays] = useState('7')
+  const daysN = Math.round(Number(days.replace(/[^\d]/g, '')) || 0)
 
   const until = length ? Math.floor(Date.now() / 1000) + length * DAY : null
   const wordsN = Math.max(0, Math.round(Number(words.replace(/[^\d]/g, '')) || 0))
@@ -51,6 +53,7 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
         return
       }
       qc.invalidateQueries({ queryKey: ['user', u.id] })
+      qc.invalidateQueries({ queryKey: ['orders', u.id] })
       onDone(DONE[a.action])
     },
   })
@@ -170,7 +173,7 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
           points: [
             'Cloud dictation, polishing and summaries stop for this account straight away.',
             'Sayd keeps working privately on their Mac, and they can still sign in.',
-            'Payments aren\'t touched. Cancel or refund in Polar if that\'s needed too.',
+            'Payments aren\'t touched. Cancel or refund from Plan and billing if that\'s needed too.',
             'You can unsuspend at any time.',
           ],
           ready: r.length >= 3,
@@ -194,7 +197,7 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
           points: [
             'They\'re signed out everywhere and their account disappears from Sayd straight away.',
             'It\'s kept for 30 days under Users, Deleted, with your reason, so you can restore it on the free plan. After that it\'s erased for good.',
-            ...(u.plan === 'pro' && u.paying ? ['Their Pro subscription is cancelled in Polar first, so they aren\'t charged again. No refund is made; refunds stay in Polar.'] : []),
+            ...(u.plan === 'pro' && u.paying ? [`Their Pro subscription is cancelled in ${u.store === 'play' ? 'Google Play' : 'Polar'} first, so they aren\'t charged again. No refund is made; refund first from Plan and billing if needed.`] : []),
             ...(u.plan === 'founder' ? ['Their founding place and Pro for life are given up.'] : []),
             'Their history, Dictionary and settings stay on their Mac.',
             'The Team history keeps a line saying you deleted it, with your reason.',
@@ -207,6 +210,63 @@ function Panel({ u, kind, onDone }: { u: UserDetail; kind: Kind; onDone: (msg: s
           ),
           ready: r.length >= 3 && confirm.trim().toLowerCase() === u.email,
           request: () => ({ action: 'delete', reason: r, confirm: confirm.trim() }),
+        }
+      case 'billing_cancel':
+        return {
+          title: 'Cancel at period end',
+          icon: 'calendar',
+          yes: 'Yes, stop renewal',
+          points: [
+            u.store === 'play' ? 'Google Play stops renewing the subscription. Nothing is refunded.' : 'Polar stops renewing the subscription. Nothing is refunded.',
+            `They keep Pro until ${u.renewsAt ? dayYear(u.renewsAt) : 'the end of the time they paid for'}, then go back to Free by themselves.`,
+            u.store === 'play' ? 'Google emails them that it was cancelled. They can turn renewal back on in Google Play.' : 'They can turn renewal back on from Keep Pro in Sayd.',
+          ],
+          ready: r.length >= 3,
+          request: () => ({ action: 'billing_cancel', reason: r }),
+        }
+      case 'billing_refund':
+        return {
+          title: u.plan === 'founder' ? 'Refund the founding place' : 'Refund and end Pro now',
+          icon: 'refund',
+          yes: u.plan === 'founder' ? 'Yes, refund and take the place back' : 'Yes, refund and end Pro',
+          danger: true,
+          points: [
+            u.store === 'play'
+              ? 'Google Play refunds the latest payment in full to their card, in their currency. Google takes back its fee too.'
+              : 'Polar refunds the latest payment in full. Polar keeps its own fee.',
+            u.plan === 'founder' ? 'Their founding place goes back to the pool and they go back to Free now.' : 'Pro ends now and the subscription is stopped, so they aren\'t charged again.',
+            'Earlier payments aren\'t refunded. Refund those in the store itself if needed.',
+            'Banks take 5 to 10 business days to show the money.',
+          ],
+          ready: r.length >= 3,
+          request: () => ({ action: 'billing_refund', reason: r }),
+        }
+      case 'billing_extend':
+        return {
+          title: 'Give extra days',
+          icon: 'gift',
+          yes: `Yes, add ${plural(daysN, 'day')}`,
+          points: [
+            `Their next payment moves ${plural(daysN, 'day')} later${u.renewsAt ? `, from ${dayYear(u.renewsAt)} to ${dayYear(u.renewsAt + daysN * DAY)}` : ''}.`,
+            'They keep Pro for those days at no charge. Google Play emails them the new date.',
+          ],
+          fields: (
+            <>
+              <div className="chips" style={{ marginBottom: 10 }}>
+                {[7, 14, 30].map((d) => (
+                  <button type="button" key={d} className={`chip${daysN === d ? ' on' : ''}`} aria-pressed={daysN === d} onClick={() => setDays(String(d))}>
+                    {plural(d, 'day')}
+                  </button>
+                ))}
+              </div>
+              <label className="field">
+                <span className="lbl">Days to add (1 to 365)</span>
+                <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days to add" />
+              </label>
+            </>
+          ),
+          ready: r.length >= 3 && daysN >= 1 && daysN <= 365,
+          request: () => ({ action: 'billing_extend', days: daysN, reason: r }),
         }
       case 'restore':
         return {
@@ -270,6 +330,9 @@ const PLACEHOLDER: Record<Kind, string> = {
   unsuspend: 'Sorted out by email…',
   delete: 'Deletion request by email on 6 November…',
   restore: 'They asked to come back by email…',
+  billing_cancel: 'They asked to cancel by email…',
+  billing_refund: 'Asked for a refund within 30 days…',
+  billing_extend: 'Make-good after the outage on 20 November…',
 }
 
 const DONE: Record<Kind, string> = {
@@ -282,11 +345,19 @@ const DONE: Record<Kind, string> = {
   unsuspend: 'Unsuspended. The cloud works again.',
   delete: 'Deleted.',
   restore: 'Restored on the free plan.',
+  billing_cancel: 'Renewal stopped. They keep Pro until the end of the paid time.',
+  billing_refund: 'Refunded. Pro ended.',
+  billing_extend: 'Extra days added. The next payment moved later.',
 }
 
-export function ActionsCard({ u }: { u: UserDetail }) {
+/**
+ * The action buttons under the person's name (option A, Yves 20 Nov 2026): always there, whichever tab is open.
+ * On phones they fold into one Actions button. Choosing one opens its panel right under the row.
+ */
+export function ActionsBar({ u }: { u: UserDetail }) {
   const me = useMe()
   const [open, setOpen] = useState<Kind | null>(null)
+  const [menu, setMenu] = useState(false)
   const [done, setDone] = useState('')
   const owner = me.role === 'owner'
   const paysForPro = (u.plan === 'pro' && !u.comped && u.paying) || u.plan === 'founder'
@@ -294,57 +365,66 @@ export function ActionsCard({ u }: { u: UserDetail }) {
   const buttons: { kind: Kind; label: string; icon: IconName; disabled?: string; danger?: boolean }[] = u.deleted ? [{ kind: 'restore', label: 'Restore account', icon: 'reset' }] : [
     u.comped
       ? { kind: 'uncomp', label: 'End free Pro', icon: 'gift' }
-      : { kind: 'comp', label: 'Give Pro for free', icon: 'gift', disabled: paysForPro ? (u.plan === 'founder' ? 'Founding members have Pro for life.' : 'Already pays for Pro.') : undefined },
+      : { kind: 'comp', label: 'Give Pro for free', icon: 'gift', disabled: paysForPro ? (u.plan === 'founder' ? 'Founding members have Pro for life.' : 'Already pays for Pro. Use Give extra days in Plan and billing.') : undefined },
     { kind: 'words', label: "Set this week's words", icon: 'reset' },
     { kind: 'edit', label: 'Edit name or email', icon: 'edit' },
     { kind: 'signout', label: 'Sign out everywhere', icon: 'signout' },
     u.suspended ? { kind: 'unsuspend', label: 'Unsuspend', icon: 'play' } : { kind: 'suspend', label: 'Suspend', icon: 'pause' },
     { kind: 'delete', label: 'Delete account', icon: 'trash', danger: true },
   ]
+  const pick = (k: Kind) => {
+    setDone('')
+    setMenu(false)
+    setOpen(k)
+  }
 
   return (
-    <section className="card">
-      {open ? (
-        <Panel
-          u={u}
-          kind={open}
-          onDone={(msg) => {
-            setOpen(null)
-            setDone(msg)
-          }}
-        />
-      ) : (
-        <>
-          <div className="lbl" style={{ marginBottom: 10 }}>Actions</div>
-          {done && (
-            <div className="ok-note" role="status">
-              <Icon name="spark" size={16} />
-              {done}
-            </div>
-          )}
-          <div className="acts">
+    <div className="actbar">
+      <div className="actbar-row" role="toolbar" aria-label="Account actions">
+        {buttons.map((b) => (
+          <button key={b.kind} className={`btn${b.danger ? ' dng' : ''}${open === b.kind ? ' on' : ''}`} disabled={!owner || !!b.disabled} title={b.disabled} onClick={() => pick(b.kind)}>
+            <Icon name={b.icon} size={16} />
+            {b.label}
+          </button>
+        ))}
+      </div>
+      <div className="actbar-phone">
+        <button className="btn" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={!owner}>
+          Actions
+          <Icon name="down" size={16} />
+        </button>
+        {menu && (
+          <div className="actbar-menu" role="menu">
             {buttons.map((b) => (
-              <button
-                key={b.kind}
-                className={`btn${b.danger ? ' dng' : ''}`}
-                disabled={!owner || !!b.disabled}
-                title={b.disabled}
-                onClick={() => {
-                  setDone('')
-                  setOpen(b.kind)
-                }}
-              >
+              <button key={b.kind} role="menuitem" className={`mrow${b.danger ? ' dng' : ''}`} disabled={!!b.disabled} onClick={() => pick(b.kind)}>
                 <Icon name={b.icon} size={16} />
-                {b.label}
+                <span>{b.label}</span>
+                {b.disabled && <span className="sub" style={{ marginLeft: 'auto', fontSize: 12 }}>Not now</span>}
               </button>
             ))}
           </div>
-          <div className="sub" style={{ marginTop: 12 }}>
-            {!owner ? 'Only owners can change accounts.' : u.deleted ? 'Restoring asks for a reason, which goes into the history below.' : 'Each asks for a reason, which goes into the history below.'}
-          </div>
-        </>
+        )}
+      </div>
+      {!owner && <div className="sub" style={{ fontSize: 12 }}>Only owners can change accounts.</div>}
+      {done && (
+        <div className="ok-note" role="status">
+          <Icon name="spark" size={16} />
+          {done}
+        </div>
       )}
-    </section>
+      {open && (
+        <section className="card actbar-panel">
+          <Panel
+            u={u}
+            kind={open}
+            onDone={(msg) => {
+              setOpen(null)
+              setDone(msg)
+            }}
+          />
+        </section>
+      )}
+    </div>
   )
 }
 
@@ -377,6 +457,12 @@ export function eventText(e: UserEvent): { what: string; detail: string } {
         return 'Deleted'
       case 'restore':
         return 'Restored on the free plan'
+      case 'billing_cancel':
+        return `Renewal stopped${d.store === 'play' ? ' on Google Play' : d.store === 'polar' ? ' on Polar' : ''}`
+      case 'billing_refund':
+        return `Refunded${d.orderId ? ` order ${d.orderId}` : ''} and ended ${d.store === 'play' ? 'on Google Play' : 'on Polar'}`
+      case 'billing_extend':
+        return `Gave ${plural(d.days ?? 0, 'extra day')}${d.until ? `, renews ${dayYear(d.until)}` : ''}`
       default:
         return e.action
     }

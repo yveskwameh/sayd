@@ -1,8 +1,9 @@
 import type { Env } from './env'
-import { FREE_WEEKLY_WORDS, type DeletedInfo, type UserDetail, type UserEvent, type UserFilter, type UserRow, type UsersPage, type UserActionRequest } from '../shared/types'
+import { FREE_WEEKLY_WORDS, type FeedbackItem, type Platform, type UserPlatform, type DeletedInfo, type UserDetail, type UserEvent, type UserFilter, type UserRow, type UsersPage, type UserActionRequest } from '../shared/types'
 import { isoWeek, lastWeeks, nowSec } from './time'
 import { FOUNDER_PAID, phase2Cols, priceCol, testCol } from './revenue'
 import { LAUNCH_PRICES } from '../shared/types'
+import { feedbackFor } from './feedback'
 
 type Raw = {
   id: string
@@ -172,7 +173,7 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
     env.DB.prepare(`SELECT week, words FROM usage WHERE user_id = ? AND week >= ?`).bind(id, weeks[0]).all<{ week: string; words: number }>(),
   ])
   if (!user) return getDeletedUser(env, id, weeks)
-  const history = await userHistory(env, user.id, user.email)
+  const [history, extra] = await Promise.all([userHistory(env, user.id, user.email), userExtras(env, user.id)])
   const byWeek = new Map(usage.results.map((r) => [r.week, r.words]))
   return {
     ...toRow(user),
@@ -182,7 +183,53 @@ export async function getUser(env: Env, id: string): Promise<UserDetail | null> 
     weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
     suspendedAt: user.suspended_at,
     history,
+    ...extra,
   }
+}
+
+/**
+ * The parts of the user page that come with migrations 0023 and 0024 (20 Nov 2026): how they signed up, where they
+ * use Sayd, where they pay, their feedback and the team's note. Each read falls back to empty if the backend that
+ * adds its table hasn't been deployed yet, so the page never breaks.
+ */
+async function userExtras(env: Env, id: string): Promise<Pick<UserDetail, 'signup' | 'platforms' | 'store' | 'feedback' | 'note'>> {
+  const [su, pl, pay, fb, note] = await Promise.all([
+    env.DB.prepare('SELECT signup_platform, signup_device, signup_version FROM users WHERE id = ?').bind(id)
+      .first<{ signup_platform: Platform | null; signup_device: string | null; signup_version: string | null }>().catch(() => null),
+    env.DB.prepare('SELECT platform, app_version, device, first_seen, last_seen FROM user_platforms WHERE user_id = ? ORDER BY last_seen DESC').bind(id)
+      .all<{ platform: Platform; app_version: string | null; device: string | null; first_seen: number; last_seen: number }>().catch(() => ({ results: [] })),
+    env.DB.prepare('SELECT plan, subscription_id, founder_order_id FROM users WHERE id = ?').bind(id)
+      .first<{ plan: string; subscription_id: string | null; founder_order_id: string | null }>().catch(() => null),
+    feedbackFor(env, id).catch(() => [] as FeedbackItem[]),
+    env.DB.prepare('SELECT body, updated_at, updated_by FROM user_notes WHERE user_id = ?').bind(id)
+      .first<{ body: string; updated_at: number; updated_by: string }>().catch(() => null),
+  ])
+  const play = (v: string | null | undefined) => !!v && v.startsWith('play:')
+  const store: UserDetail['store'] = !pay ? null
+    : pay.plan === 'founder' ? (play(pay.founder_order_id) ? 'play' : pay.founder_order_id ? 'polar' : null)
+    : play(pay.subscription_id) ? 'play' : pay.subscription_id ? 'polar' : null
+  return {
+    signup: su?.signup_platform ? { platform: su.signup_platform, device: su.signup_device, version: su.signup_version } : null,
+    platforms: (pl.results ?? []).map((r): UserPlatform => ({ platform: r.platform, appVersion: r.app_version, device: r.device, firstSeen: r.first_seen, lastSeen: r.last_seen })),
+    store,
+    feedback: fb,
+    note: note && note.body ? { body: note.body, updatedAt: note.updated_at, updatedBy: note.updated_by } : null,
+  }
+}
+
+/** Owners: the team's note about one person (empty clears it). */
+export async function saveNote(env: Env, actor: string, id: string, body: string): Promise<{ ok: true } | { error: string }> {
+  const text = body.replace(/\r\n/g, '\n').trim().slice(0, 4000)
+  const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(id).first<{ email: string }>()
+  if (!user) return { error: 'This account no longer exists.' }
+  try {
+    await env.DB.prepare(
+      'INSERT INTO user_notes (user_id, body, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (user_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at, updated_by = excluded.updated_by',
+    ).bind(id, text, nowSec(), actor).run()
+  } catch {
+    return { error: "Notes open once Sayd's server is updated (migration 0024)." }
+  }
+  return { ok: true }
 }
 
 /** A deleted account's page: what it was, when and why it was deleted, and its last 12 weeks of words. */
@@ -204,6 +251,11 @@ async function getDeletedUser(env: Env, id: string, weeks: string[]): Promise<Us
     weeks: weeks.map((week) => ({ week, words: byWeek.get(week) ?? 0 })),
     suspendedAt: null,
     history: await userHistory(env, r.id, r.email),
+    signup: null,
+    platforms: [],
+    store: null,
+    feedback: [],
+    note: null,
   }
 }
 
@@ -258,7 +310,7 @@ export async function runUserAction(
   return { ok: true }
 }
 
-const ACTIONS: UserActionRequest['action'][] = ['comp', 'uncomp', 'words', 'edit', 'signout', 'suspend', 'unsuspend', 'delete', 'restore']
+const ACTIONS: UserActionRequest['action'][] = ['comp', 'uncomp', 'words', 'edit', 'signout', 'suspend', 'unsuspend', 'delete', 'restore', 'billing_cancel', 'billing_refund', 'billing_extend']
 
 
 /** Owners only: mark an account as a test account (no income in the money figures, no public founding place). */

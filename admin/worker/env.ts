@@ -1,4 +1,4 @@
-import type { CodeRow, ProCodeRow, NewProCode, FounderCheck, Me, Money, NewCode, PlacesChangeResult, PriceChangeResult, SentEmail } from '../shared/types'
+import type { UserOrders, CodeRow, ProCodeRow, NewProCode, FounderCheck, Me, Money, NewCode, PlacesChangeResult, PriceChangeResult, SentEmail } from '../shared/types'
 
 export type Env = {
   DB: D1Database
@@ -14,6 +14,7 @@ export type Env = {
     setFoundingPlaces?(places: number, by: string): Promise<PlacesChangeResult | { error: string }>
     syncFounders(): Promise<FounderCheck | { error: string }>
     userAction(id: string, a: Record<string, unknown>): Promise<{ ok: true; email: string; detail: Record<string, unknown> } | { error: string }>
+    userOrders?(id: string): Promise<UserOrders>
     alertsTo(): Promise<string | null>
     testAlert(what: 'alert' | 'digest'): Promise<boolean>
     healthEmail(down: boolean, detail: string, pushed: number): Promise<boolean>

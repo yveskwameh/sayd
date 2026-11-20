@@ -259,3 +259,10 @@ CREATE TABLE IF NOT EXISTS gifts (
 );
 CREATE INDEX IF NOT EXISTS gifts_due ON gifts (status, send_at);
 CREATE INDEX IF NOT EXISTS gifts_created ON gifts (created_at);
+-- Backend migrations 0023 and 0024 (20 Nov 2026): sign-up platform, where people use Sayd, feedback, team notes.
+ALTER TABLE users ADD COLUMN signup_platform TEXT;
+ALTER TABLE users ADD COLUMN signup_device TEXT;
+ALTER TABLE users ADD COLUMN signup_version TEXT;
+CREATE TABLE IF NOT EXISTS user_platforms (user_id TEXT NOT NULL, platform TEXT NOT NULL, app_version TEXT, device TEXT, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, PRIMARY KEY (user_id, platform));
+CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, source TEXT NOT NULL, answer TEXT, reasons TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '', platform TEXT, app_version TEXT, device TEXT, style TEXT, app_name TEXT, last_error TEXT, reviewed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', done_at INTEGER, done_by TEXT);
+CREATE TABLE IF NOT EXISTS user_notes (user_id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL);

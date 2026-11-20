@@ -61,3 +61,24 @@ export function sampleEmails(): Emails {
     hasMore: true,
   }
 }
+
+/** Made-up orders for the Plan and billing tab on localhost: a Play subscriber with renewals and a refund. */
+export function sampleOrders(id: string): import('../shared/types').UserOrders {
+  const now = Math.floor(Date.now() / 1000)
+  const d = 86400
+  const play = (n: string, at: number, status: 'paid' | 'refunded', renewal: boolean) => ({
+    store: 'play' as const, id: `GPA.3382-5789-5439${n}`, at, what: 'Pro monthly', status, currency: 'NGN', total: 8970, tax: 670,
+    fee: status === 'paid' ? 1245 : null, net: status === 'paid' ? 7055 : 0, refunded: status === 'refunded' ? 8970 : null, country: 'NG', test: false, renewal, link: null,
+  })
+  if (id.endsWith('0') || id.endsWith('5'))
+    return {
+      orders: [
+        play('..1', now - 2 * d, 'paid', true),
+        play('..0', now - 32 * d, 'paid', true),
+        play('', now - 62 * d, 'paid', false),
+        { store: 'polar', id: 'b6c0e1f2-1d2a-4e1b-9a55-0c3f4a1e7d21', at: now - 90 * d, what: 'Pro monthly', status: 'refunded', currency: 'USD', total: 6, tax: 0, fee: 0.8, net: 0, refunded: 6, country: 'NG', test: false, renewal: false, link: null },
+      ],
+      problems: [],
+    }
+  return { orders: [], problems: [] }
+}
