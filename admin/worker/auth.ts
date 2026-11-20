@@ -106,7 +106,7 @@ async function memberFor(c: Context<App>, token: string): Promise<Me | null> {
 /** Every /api route after sign-in. Puts the signed-in person on the context. */
 export const requireSignIn = createMiddleware<App>(async (c, next) => {
   if (c.env.DEV_NO_SIGNIN === '1' && isLocal(c)) {
-    c.set('me', { email: owners(c.env)[0] ?? 'dev@localhost', name: 'Yves Kwameh', role: 'owner', access: [...SECTIONS], mustChangePassword: false, passkey: 'ok' })
+    c.set('me', { email: owners(c.env)[0] ?? 'dev@localhost', name: 'Yves Kwameh', role: 'owner', access: [...SECTIONS], mustChangePassword: false, passkey: 'ok', methods: { passkey: true, app: false } })
     return next()
   }
   const cookie = getCookie(c, COOKIE) ?? ''
@@ -117,7 +117,9 @@ export const requireSignIn = createMiddleware<App>(async (c, next) => {
       : null
   if (!me) return c.json({ error: 'signed_out' }, 401)
   // Second step (security plan item 25, 11 Nov 2026): a passkey, or a backup code, on every new sign-in.
-  me.passkey = await passkeyState(c.env, me.email, await sessionHash(c))
+  const second = await passkeyState(c.env, me.email, await sessionHash(c))
+  me.passkey = second.state
+  me.methods = second.methods
   c.set('me', me)
   // A new member must choose a password before seeing anything.
   const path = new URL(c.req.url).pathname
@@ -126,8 +128,8 @@ export const requireSignIn = createMiddleware<App>(async (c, next) => {
   }
   if (me.passkey !== 'ok' && !PASSKEY_OPEN_PATHS.includes(path)) {
     return me.passkey === 'setup'
-      ? c.json({ error: 'passkey_setup', message: 'Add a passkey to finish signing in.' }, 403)
-      : c.json({ error: 'passkey_needed', message: 'Confirm with your passkey to finish signing in.' }, 403)
+      ? c.json({ error: 'passkey_setup', message: 'Add a passkey or an authenticator app to finish signing in.' }, 403)
+      : c.json({ error: 'passkey_needed', message: 'Confirm it\u2019s you to finish signing in.' }, 403)
   }
   return next()
 })

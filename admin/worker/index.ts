@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { App } from './env'
 import { changePassword, finishCode, jsonOnly, need, ownerOnly, requireSignIn, signInWithPassword, signOut, startCode } from './auth'
 import { getTeam, invite, remove, resend, setAccess } from './team'
+import { totpEnable, totpRemove, totpSetup, totpVerify } from './totp'
 import { listPasskeys, loginOptions, loginVerify, registerOptions, registerVerify, removePasskey, renewBackupCodes, resetMemberPasskeys, tidyPasskeyRows, useBackupCode } from './passkeys'
 import { checkFounders, emails, founders, infrastructure, money, usage } from './sections'
 import { getOverview } from './overview'
@@ -38,7 +39,7 @@ api.use('*', async (c, next) => {
 })
 
 // Sign-in tries per address (security plan item 15): 10 a minute, so passwords and codes can't be guessed fast.
-const LIMITED = ['/api/auth/code/start', '/api/auth/code/verify', '/api/auth/password', '/api/auth/backup-code']
+const LIMITED = ['/api/auth/code/start', '/api/auth/code/verify', '/api/auth/password', '/api/auth/backup-code', '/api/auth/totp/verify', '/api/auth/totp/enable']
 api.use('/auth/*', async (c, next) => {
   if (c.env.RL_ADMIN && LIMITED.includes(c.req.path)) {
     const ip = c.req.header('cf-connecting-ip') ?? 'unknown'
@@ -69,6 +70,11 @@ api.post('/auth/passkey/register/verify', registerVerify)
 api.post('/auth/passkey/login/options', loginOptions)
 api.post('/auth/passkey/login/verify', loginVerify)
 api.post('/auth/backup-code', useBackupCode)
+// Or an authenticator app (worker/totp.ts, 21 Nov 2026).
+api.post('/auth/totp/setup', totpSetup)
+api.post('/auth/totp/enable', totpEnable)
+api.post('/auth/totp/verify', totpVerify)
+api.delete('/account/totp', totpRemove)
 api.get('/account/passkeys', async (c) => c.json(await listPasskeys(c)))
 api.delete('/account/passkeys/:id', removePasskey)
 api.post('/account/backup-codes', renewBackupCodes)

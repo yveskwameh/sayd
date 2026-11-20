@@ -35,18 +35,26 @@ export const PASSKEY_OPEN_PATHS = [
   '/api/auth/passkey/login/options',
   '/api/auth/passkey/login/verify',
   '/api/auth/backup-code',
+  '/api/auth/totp/setup',
+  '/api/auth/totp/enable',
+  '/api/auth/totp/verify',
 ]
 
-/** 'ok' when this sign-in was confirmed, 'needed' when it still has to be, 'setup' when the person has no passkey. */
-export async function passkeyState(env: Env, email: string, session: string): Promise<NonNullable<Me['passkey']>> {
+/**
+ * 'ok' when this sign-in was confirmed, 'needed' when it still has to be, 'setup' when the person has neither a
+ * passkey nor an authenticator app. Also which of the two they have, so the sign-in step offers the right ones.
+ */
+export async function passkeyState(env: Env, email: string, session: string): Promise<{ state: NonNullable<Me['passkey']>; methods: NonNullable<Me['methods']> }> {
   const row = await env.DB.prepare(
     `SELECT (SELECT count(*) FROM admin_passkeys WHERE email = ?1) n,
+            (SELECT count(*) FROM admin_totp WHERE email = ?1) a,
             (SELECT count(*) FROM admin_verified WHERE session_hash = ?2 AND email = ?1) v`,
   )
     .bind(email, session)
-    .first<{ n: number; v: number }>()
-  if (!row || row.n === 0) return 'setup'
-  return row.v > 0 ? 'ok' : 'needed'
+    .first<{ n: number; a: number; v: number }>()
+  const methods = { passkey: (row?.n ?? 0) > 0, app: (row?.a ?? 0) > 0 }
+  if (!methods.passkey && !methods.app) return { state: 'setup', methods }
+  return { state: (row?.v ?? 0) > 0 ? 'ok' : 'needed', methods }
 }
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -92,7 +100,7 @@ export function browserName(ua: string) {
 }
 
 /** Marks this sign-in as confirmed, and tells the owner by email and push (Alerts, "Dashboard sign-ins"). */
-async function confirmed(c: Context<App>, via: string) {
+export async function confirmed(c: Context<App>, via: string) {
   const me = c.get('me')
   await c.env.DB.prepare(
     `INSERT INTO admin_verified (session_hash, email, via, at) VALUES (?, ?, ?, ?)
@@ -225,7 +233,7 @@ const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const codeHash = (email: string, code: string) => sha256(`admin-backup:${email}:${cleanCode(code)}`)
 
 /** Ten new codes like 7KQ4-M2XP-R9TA, replacing any earlier ones. Shown once; only their hashes are kept. */
-async function newBackupCodes(env: Env, email: string) {
+export async function newBackupCodes(env: Env, email: string) {
   const limit = 256 - (256 % CODE_CHARS.length)
   const codes: string[] = []
   while (codes.length < BACKUP_CODES) {
@@ -244,7 +252,7 @@ async function newBackupCodes(env: Env, email: string) {
 /** Signs in with a backup code instead of a passkey, at most 10 wrong tries a day. Each code works once. */
 export async function useBackupCode(c: Context<App>) {
   const me = c.get('me')
-  if (me.passkey === 'setup') return c.json({ error: 'passkey_setup', message: 'Add a passkey to finish signing in.' }, 403)
+  if (me.passkey === 'setup') return c.json({ error: 'passkey_setup', message: 'Add a passkey or an authenticator app to finish signing in.' }, 403)
   const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }))
   const tries = `admin-backup:${me.email}`
   const day = new Date().toISOString().slice(0, 10)
@@ -284,6 +292,9 @@ export async function listPasskeys(c: Context<App>): Promise<PasskeyList> {
   return {
     passkeys: rows.results.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at })),
     backupLeft: await backupLeft(c.env, me.email),
+    app: await c.env.DB.prepare('SELECT created_at createdAt, last_used_at lastUsedAt FROM admin_totp WHERE email = ?')
+      .bind(me.email)
+      .first<{ createdAt: number; lastUsedAt: number | null }>(),
   }
 }
 
@@ -291,8 +302,8 @@ export async function listPasskeys(c: Context<App>): Promise<PasskeyList> {
 export async function removePasskey(c: Context<App>) {
   const me = c.get('me')
   const id = c.req.param('id') ?? ''
-  const count = await c.env.DB.prepare('SELECT count(*) n FROM admin_passkeys WHERE email = ?').bind(me.email).first<{ n: number }>()
-  if ((count?.n ?? 0) <= 1) return c.json({ error: 'last_passkey', message: 'Add another passkey before removing this one.' }, 400)
+  const count = await c.env.DB.prepare('SELECT (SELECT count(*) FROM admin_passkeys WHERE email = ?1) n, (SELECT count(*) FROM admin_totp WHERE email = ?1) a').bind(me.email).first<{ n: number; a: number }>()
+  if ((count?.n ?? 0) <= 1 && !count?.a) return c.json({ error: 'last_passkey', message: 'Add another passkey or an authenticator app before removing this one.' }, 400)
   const row = await c.env.DB.prepare('SELECT name FROM admin_passkeys WHERE id = ? AND email = ?').bind(id, me.email).first<{ name: string }>()
   if (!row) return c.json({ error: 'not_found', message: 'No such passkey.' }, 404)
   await c.env.DB.batch([
@@ -323,6 +334,7 @@ export async function resetMemberPasskeys(c: Context<App>) {
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM admin_passkeys WHERE email = ?').bind(row.email),
     c.env.DB.prepare('DELETE FROM admin_backup_codes WHERE email = ?').bind(row.email),
+    c.env.DB.prepare('DELETE FROM admin_totp WHERE email = ?').bind(row.email),
     c.env.DB.prepare('DELETE FROM admin_verified WHERE email = ?').bind(row.email),
     c.env.DB.prepare('DELETE FROM admin_sessions WHERE member_id = (SELECT id FROM admin_members WHERE email = ?)').bind(row.email),
     c.env.DB.prepare('INSERT INTO admin_audit (actor, action, target, created_at) VALUES (?, ?, ?, ?)').bind(c.get('me').email, 'member.passkeys_reset', row.email, nowSec()),

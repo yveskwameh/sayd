@@ -585,3 +585,15 @@ button.orow:hover { background: var(--soft) }
 @media (max-width: 760px) { .hb { grid-template-columns: 104px minmax(0, 1fr) 36px } .fb-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none } }
 .fb-who { font-weight: 600; color: var(--accent-text) }
 .wk > div > span { width: 100%; margin-top: auto }
+
+/* Authenticator app setup and sign-in (21 Nov 2026) */
+.totp-steps { margin: 8px 0 14px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.5; display: grid; gap: 4px }
+.totp-qr-wrap { display: flex; justify-content: center; margin: 4px 0 14px }
+.totp-qr { width: 184px; height: 184px; border-radius: 12px; border: 1px solid var(--line); display: block }
+.totp-loading { height: 184px; align-items: center }
+.totp-open { margin-bottom: 14px; text-decoration: none; display: inline-flex; justify-content: center; align-items: center }
+.totp-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; justify-content: center; margin-bottom: 16px; text-align: center }
+.totp-key .sub { flex-basis: 100% }
+.totp-key code { font-size: 14px; letter-spacing: .04em; color: var(--ink); background: var(--soft); padding: 4px 8px; border-radius: 8px; word-break: normal; text-align: center; max-width: 100% }
+.field input.totp-code { font-size: 20px; letter-spacing: .3em; text-align: center }
+.choice-list { display: grid; gap: 10px; margin-bottom: 6px }

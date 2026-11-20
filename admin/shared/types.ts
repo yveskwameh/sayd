@@ -269,10 +269,12 @@ export type Me = {
   // The second sign-in step: 'ok' once confirmed with a passkey or backup code, 'needed' until then,
   // 'setup' when this person has no passkey yet and must add one.
   passkey?: 'ok' | 'needed' | 'setup'
+  // Which second steps this person has: passkeys, an authenticator app (21 Nov 2026), or both.
+  methods?: { passkey: boolean; app: boolean }
 }
 
 export type Passkey = { id: string; name: string; createdAt: number; lastUsedAt: number | null }
-export type PasskeyList = { passkeys: Passkey[]; backupLeft: number }
+export type PasskeyList = { passkeys: Passkey[]; backupLeft: number; app: { createdAt: number; lastUsedAt: number | null } | null }
 
 export type Member = {
   id: string

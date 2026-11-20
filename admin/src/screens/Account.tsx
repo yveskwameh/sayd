@@ -1,7 +1,7 @@
 import { useMe } from '../me'
 import { initials } from '../ui/format'
 import { PasswordForm } from './Password'
-import { PasskeysCard } from './Passkey'
+import { AuthAppCard, PasskeysCard } from './Passkey'
 import { signOut } from '../shell'
 import { SECTION_NAMES } from '../../shared/types'
 
@@ -40,6 +40,7 @@ export function Account() {
               Sign out
             </button>
           </section>
+          <AuthAppCard />
           <PasskeysCard />
         </div>
         <section className="card">

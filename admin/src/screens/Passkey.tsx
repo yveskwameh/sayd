@@ -4,6 +4,7 @@ import { api } from '../api'
 import { Logo } from '../ui/logo'
 import type { Me, PasskeyList } from '../../shared/types'
 import { ago, dayYear } from '../ui/format'
+import { AuthAppSetup, CodeField } from './AuthApp'
 
 // The second sign-in step (security plan item 25, 11 Nov 2026). After the email code or password:
 // - 'needed': confirm with a passkey (Touch ID, Face ID, a phone or a security key), or a backup code.
@@ -64,7 +65,11 @@ export function BackupCodes({ codes }: { codes: string[] }) {
 }
 
 export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => void; onSignOut: () => void }) {
-  const [mode, setMode] = useState<'main' | 'backup'>('main')
+  const hasApp = !!me.methods?.app
+  const hasPasskey = me.methods?.passkey ?? me.passkey === 'needed'
+  // Someone with an authenticator app starts on its code (it works on every device); passkey people on the passkey.
+  const [mode, setMode] = useState<'main' | 'app' | 'backup' | 'appsetup'>(hasApp ? 'app' : 'main')
+  const [appCode, setAppCode] = useState('')
   const [codes, setCodes] = useState<string[] | null>(null)
   const [saved, setSaved] = useState(false)
   const [backup, setBackup] = useState('')
@@ -99,6 +104,19 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
       onDone()
     })
 
+  const useApp = (e: React.FormEvent) => {
+    e.preventDefault()
+    run(async () => {
+      try {
+        await api.totpVerify(appCode)
+        onDone()
+      } catch (err) {
+        setAppCode('')
+        throw err
+      }
+    })
+  }
+
   const useCode = (e: React.FormEvent) => {
     e.preventDefault()
     run(async () => {
@@ -127,7 +145,7 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
         <div className="signin-card">
           {head}
           <h1 className="serif">Save your backup codes</h1>
-          <p className="sub signin-lead">If you lose this device, each code signs you in once instead of the passkey. They won't be shown again.</p>
+          <p className="sub signin-lead">If you lose this device, each code signs you in once instead. They won't be shown again.</p>
           <BackupCodes codes={codes} />
           <label className="check">
             <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
@@ -145,17 +163,49 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
     <div className="signin">
       <div className="signin-card">
         {head}
-        {setup ? (
+        {setup && mode === 'appsetup' ? (
           <>
-            <h1 className="serif">Add a passkey</h1>
+            <h1 className="serif">Authenticator app</h1>
+            <AuthAppSetup onAdded={(c) => (c ? setCodes(c) : onDone())} onCancel={() => { setMode('main'); setError('') }} />
+          </>
+        ) : setup ? (
+          <>
+            <h1 className="serif">Add a second step</h1>
             <p className="sub signin-lead">
-              The dashboard now asks for a passkey after your {me.role === 'owner' ? 'email code' : 'password'}, so nobody else can get in with just that. Use Touch ID, Face ID, your phone or a security key.
+              The dashboard asks for a second step after your {me.role === 'owner' ? 'email code' : 'password'}, so nobody else can get in with just that. Use an authenticator app on your phone, or a passkey (Touch ID, Face ID or a security key).
             </p>
             {error && <div className="signin-err">{error}</div>}
-            <button className="btn pri wide" disabled={busy} onClick={add} autoFocus>
-              {busy ? 'Waiting for your passkey…' : 'Add a passkey'}
-            </button>
+            <div className="choice-list">
+              <button className="btn pri wide" disabled={busy} onClick={() => { setMode('appsetup'); setError('') }} autoFocus>
+                Use an authenticator app
+              </button>
+              <button className="btn wide" disabled={busy} onClick={add}>
+                {busy ? 'Waiting for your passkey…' : 'Add a passkey'}
+              </button>
+            </div>
           </>
+        ) : mode === 'app' ? (
+          <form onSubmit={useApp}>
+            <h1 className="serif">Confirm it's you</h1>
+            <p className="sub signin-lead">
+              Signed in as <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{me.email}</b>. Enter the code from your authenticator app.
+            </p>
+            <CodeField value={appCode} onChange={setAppCode} autoFocus />
+            {error && <div className="signin-err">{error}</div>}
+            <button className="btn pri wide" disabled={busy || appCode.length !== 6}>
+              {busy ? 'Checking…' : 'Continue'}
+            </button>
+            <div className="signin-links" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+              {hasPasskey && (
+                <button type="button" className="link" onClick={() => { setMode('main'); setError('') }}>
+                  Use my passkey instead
+                </button>
+              )}
+              <button type="button" className="link" onClick={() => { setMode('backup'); setError('') }}>
+                Use a backup code
+              </button>
+            </div>
+          </form>
         ) : mode === 'main' ? (
           <>
             <h1 className="serif">Confirm it's you</h1>
@@ -166,7 +216,12 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
             <button className="btn pri wide" disabled={busy} onClick={confirm} autoFocus>
               {busy ? 'Waiting for your passkey…' : 'Use my passkey'}
             </button>
-            <div className="signin-links" style={{ justifyContent: 'center' }}>
+            <div className="signin-links" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+              {hasApp && (
+                <button type="button" className="link" onClick={() => { setMode('app'); setError('') }}>
+                  Use my authenticator app
+                </button>
+              )}
               <button type="button" className="link" onClick={() => { setMode('backup'); setError('') }}>
                 Use a backup code instead
               </button>
@@ -175,7 +230,7 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
         ) : (
           <form onSubmit={useCode}>
             <h1 className="serif">Use a backup code</h1>
-            <p className="sub signin-lead">Enter one of the codes you saved when you added your passkey. Each works once.</p>
+            <p className="sub signin-lead">Enter one of the 10 backup codes you saved when you set up the dashboard's second step. Each works once.</p>
             <label className="field">
               <span className="lbl">Backup code</span>
               <input
@@ -195,8 +250,8 @@ export function PasskeyGate({ me, onDone, onSignOut }: { me: Me; onDone: () => v
               {busy ? 'Checking…' : 'Continue'}
             </button>
             <div className="signin-links" style={{ justifyContent: 'center' }}>
-              <button type="button" className="link" onClick={() => { setMode('main'); setError('') }}>
-                Use my passkey instead
+              <button type="button" className="link" onClick={() => { setMode(hasApp ? 'app' : 'main'); setError('') }}>
+                Back
               </button>
             </div>
           </form>
@@ -249,8 +304,8 @@ export function PasskeysCard() {
               </div>
               <button
                 className="btn dng"
-                disabled={busy || data.passkeys.length <= 1}
-                title={data.passkeys.length <= 1 ? 'Add another passkey before removing this one' : undefined}
+                disabled={busy || (data.passkeys.length <= 1 && !data.app)}
+                title={data.passkeys.length <= 1 && !data.app ? 'Add another passkey or an authenticator app before removing this one' : undefined}
                 onClick={() => run(async () => void (await api.removePasskey(p.id)))}
               >
                 Remove
@@ -285,6 +340,68 @@ export function PasskeysCard() {
           <p className="sub" style={{ marginTop: 14 }}>Save these now. They won't be shown again.</p>
           <BackupCodes codes={codes} />
         </>
+      )}
+      {error && <div className="signin-err" style={{ marginTop: 12 }}>{error}</div>}
+    </section>
+  )
+}
+
+/** Account: the authenticator app (21 Nov 2026). Set it up here from a laptop, then sign in on any device with it. */
+export function AuthAppCard() {
+  const [data, setData] = useState<PasskeyList | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const load = () => api.passkeys().then(setData, (e) => setError(passkeyError(e)))
+  useEffect(() => {
+    load()
+  }, [])
+  const remove = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.removeTotp()
+      await load()
+    } catch (err) {
+      setError(passkeyError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="card">
+      <h2 className="serif ucard-h">Authenticator app</h2>
+      <p className="sub">A 6-digit code from Google Authenticator, Microsoft Authenticator, 1Password, Authy or any other app. Works on your phone and your laptop.</p>
+      {data?.app ? (
+        <ul className="pk-list">
+          <li>
+            <div style={{ minWidth: 0 }}>
+              <b>Authenticator app</b>
+              <span className="sub">
+                Added {dayYear(data.app.createdAt)}
+                {data.app.lastUsedAt ? `, last used ${ago(data.app.lastUsedAt)}` : ', not used yet'}
+              </span>
+            </div>
+            <button
+              className="btn dng"
+              disabled={busy || data.passkeys.length === 0}
+              title={data.passkeys.length === 0 ? 'Add a passkey before removing your authenticator app' : undefined}
+              onClick={remove}
+            >
+              Remove
+            </button>
+          </li>
+        </ul>
+      ) : adding ? (
+        <div style={{ maxWidth: 380, marginTop: 12 }}>
+          <AuthAppSetup onAdded={() => { setAdding(false); load() }} onCancel={() => setAdding(false)} />
+        </div>
+      ) : (
+        data && (
+          <button className="btn" onClick={() => setAdding(true)}>
+            Set up an authenticator app
+          </button>
+        )
       )}
       {error && <div className="signin-err" style={{ marginTop: 12 }}>{error}</div>}
     </section>
