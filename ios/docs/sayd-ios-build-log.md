@@ -2,6 +2,17 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: design options, round 1 (keyboard, session moment, Live Activity)
+- Design canvas "Sayd for iPhone: design options": https://claude.ai/artifact/XWjUU5jKPyNphGmUYy3mtu. Every artboard has Tweaks for dark and for iPhone SE or iPhone 17 Pro Max. Checked in light, dark and both sizes.
+- Keyboard A, Sayd row (K1, K2): mic and the four style chips in a row above normal keys. Listening turns the row Evergreen with word blocks, the timer, cancel and done, keys dimmed. Added shows the style, word count and Undo.
+- Keyboard B, the card takes the keys (K3, K4): a small style pill and a mic at the end of the top row. Listening swaps the keys for a card with word blocks, the style chips, cancel and done. Added offers Try another style, Undo and Back to keys.
+- Keyboard C, mic key in the space row (K2): no tool row, a green mic key beside the space bar showing the style. Listening turns the space row into the bar, other keys stay live for fixes. Added shows Undo and the other styles in a slim row.
+- Session A, one sentence (S1): "Sayd is listening. Swipe back and keep talking." with the length chips (5 min, 15 min, 1 hour, Until I stop) and a swipe hint on the bottom bar.
+- Session B, the green moment (S2, S3): Evergreen screen, flat rings around the mic, time left large, Stop, length chips.
+- Session C, two steps (P2, S4): two step cards (swipe right on the bar, tap the mic on the keyboard) and how long the mic stays ready.
+- Live Activity A, pill and bar (L1, L3, L4) and B, word blocks (L2): Lock Screen card plus the Dynamic Island when waiting, listening, pressed and held, and next to another app.
+- Setup, Home and History, and the paywall come in round 2, after these picks.
+
 ## 20 Nov 2026: research board
 - docs/design/sayd-ios-research-board.png: 22 references from Dribbble and Pinterest in six groups, each with what it teaches Sayd: keyboard (K1 to K4), session and the swipe-back moment (S1 to S4), setup and permissions (P1 to P3), Live Activity and Dynamic Island (L1 to L4), Home and History (H1 to H4), paywall (W1 to W3). Mobbin couldn't be used: the Mobbin connector needs a paid plan and Chrome isn't signed in to mobbin.com.
 - Next: design options for the key screens, each naming the references it comes from.
