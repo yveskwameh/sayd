@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: round 2 options
+- Research round 3 (ios/docs/design/sayd-ios-research-round-3.jpg). Options on the canvas: Setup A one step per screen, Setup B one checklist; Home and History A numbers and today, B your words first; Paywall A one offer, B plans and what happens, C Free against Pro. No money-back promise on the iPhone paywall, because Apple handles App Store refunds.
+
 ## 20 Nov 2026: round 1 done
 - Yves picked session start screen A and Live Activity B (word blocks while talking). B gets a waiting state between dictations (session on, time left, End session) so a session is always visible. Next: round 2 (setup and permissions, Home and History, paywall).
 
