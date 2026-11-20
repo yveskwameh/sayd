@@ -2,6 +2,12 @@
 
 Newest first. Same style as the Android build log.
 
+## 21 Nov 2026: motion like Android (1906779)
+- History grows out of Home's history card (or the dock's History button) through a GrowShape mask and shrinks back into it, with Home kept underneath. Settings rises from below, Home settles back, detail pages slide in from the right, Talk floods out of the mic and shrinks back into it.
+- Fixed: History didn't cover the strip under the dock, and Talk's Listening label sat under the status bar (the screen ignores the safe area, so it now reads the window's insets).
+- project.yml takes Xcode's recommended settings (ENABLE_USER_SCRIPT_SANDBOXING, STRING_CATALOG_GENERATE_SYMBOLS). Needs `xcodegen generate` to apply. Xcode's build reports show no other issues.
+- Checked in the Simulator (iPhone 17 Pro, light): mid-animation frames of the grow and shrink, Settings, Progress and Talk.
+
 ## 20 Nov 2026: Android screens ported to SwiftUI (a566fe6)
 - Every Android screen ported (Theme, Components, shell, SignIn, Setup, Home, History, Talk, Settings and its pages), with the shared code (WritingMode and TextCleaner from the Mac, Api, Account, Store, Dictation, Writer, Stats, Recorder from Android), the drawables as SVGs in Assets.xcassets and Geist in Sayd/Fonts.
 - iPhone-only parts in Android's style: keyboard and Full Access setup cards, Sessions page and tile. Sign in with Apple built, off until the server route exists.
