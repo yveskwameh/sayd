@@ -115,6 +115,7 @@ struct TapeCard: View {
             .padding(.horizontal, 20).padding(.vertical, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(c.hero, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .background(GeometryReader { g in Color.clear.preference(key: TapeFrameKey.self, value: g.frame(in: .global)) })
             .tap("Your history, \(state.history.count) dictations. Opens History", scale: 0.98, onOpen)
     }
 }

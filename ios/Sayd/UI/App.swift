@@ -6,6 +6,7 @@ struct RootView: View {
     @Bindable var state: SaydState
     @Environment(\.colorScheme) private var system
     @State private var talk = TalkController()
+    @State private var talkShown = false
 
     private var dark: Bool {
         switch state.appearance {
@@ -42,9 +43,9 @@ struct RootView: View {
                     .zIndex(4)
             }
 
-            if state.talk != .closed {
-                TalkScreen(state: state, talk: talk)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            if talkShown {
+                // Grows out of the mic and shrinks back into it when it closes (Android's flood).
+                TalkScreen(state: state, talk: talk) { talkShown = false }
                     .zIndex(5)
             }
 
@@ -73,7 +74,7 @@ struct RootView: View {
         }
         .environment(\.c, colors)
         .preferredColorScheme(state.appearance == "system" ? nil : (dark ? .dark : .light))
-        .animation(.smooth(300), value: state.talk == .closed)
+        .onChange(of: state.talk == .closed) { _, closed in if !closed { talkShown = true } }
         .animation(.smooth(250), value: state.toast)
     }
 }
@@ -85,43 +86,76 @@ struct MainScreens: View {
     let onTalk: () -> Void
     let onRetry: () -> Void
     @State private var expanded: Int64 = 0
+    /// History opening: 0 is the history card on Home (or the History tab in the dock), 1 is the whole screen.
+    @State private var histP: CGFloat = 0
+    @State private var histShown = false
+    @State private var histFromHome = true
+    /// History stays under Settings while Settings rises over it, then goes (Android's leavingToSettings).
+    @State private var leavingToSettings = false
+    @State private var tapeFrame = CGRect.zero
+    @State private var dockFrame = CGRect.zero
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch state.tab {
-                case .home:
+            ZStack {
+                if state.tab == .home || histShown {
                     HomeScreen(state: state,
                                onOpenHistory: { expanded = 0; pick(.history) },
                                onOpenEntry: { expanded = $0; pick(.history) })
-                        .transition(.opacity.combined(with: .offset(y: -24)))
-                case .history:
-                    HistoryScreen(state: state, expanded: $expanded, onRetry: onRetry)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
-                case .settings:
+                        // Back from Settings, Home settles down into place from just above (Android, 12 Nov 2026).
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -32)), removal: .opacity))
+                        .zIndex(0)
+                }
+                if histShown {
+                    GeometryReader { g in
+                        let origin = g.frame(in: .global).origin
+                        let full = CGRect(x: -g.safeAreaInsets.leading, y: -g.safeAreaInsets.top,
+                                          width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing,
+                                          height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom)
+                        HistoryScreen(state: state, expanded: $expanded, onRetry: onRetry, progress: histP)
+                            .mask(GrowShape(from: source.offsetBy(dx: -origin.x, dy: -origin.y), to: full, progress: histP))
+                    }
+                    // History reaches the bottom edge, under the dock, like Android.
+                    .ignoresSafeArea(edges: .bottom)
+                    .zIndex(leavingToSettings || state.tab == .settings ? 0.5 : 2)
+                }
+                if state.tab == .settings {
                     SettingsScreen(state: state)
-                        .transition(.opacity.combined(with: .offset(y: 30)))
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 40)), removal: .move(edge: .bottom).combined(with: .opacity)))
+                        .zIndex(1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onPreferenceChange(TapeFrameKey.self) { tapeFrame = $0 }
             .accessibilityHidden(state.detail != nil)
 
             HStack(spacing: 12) {
                 Dock(tab: state.tab) { pick($0) }
+                    .background(GeometryReader { g in Color.clear.onAppear { dockFrame = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { _, f in dockFrame = f } })
                 MicButton(onDark: state.tab == .history, action: onTalk)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .accessibilityHidden(state.detail != nil)
+            .zIndex(3)
 
             if let d = state.detail {
                 DetailScreen(state: state, detail: d, backTo: backTo)
                     .id(d)
-                    .transition(.move(edge: .trailing))
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .trailing)))
                     .zIndex(4)
             }
         }
         .animation(.smooth(420), value: state.details)
+    }
+
+    /// Where History grows from: the history card when it opens from Home, the History tab in the dock otherwise.
+    private var source: CGRect {
+        if histFromHome && tapeFrame != .zero { return tapeFrame }
+        if dockFrame != .zero {
+            return CGRect(x: dockFrame.minX + dockFrame.width / 3, y: dockFrame.minY, width: dockFrame.width / 3, height: dockFrame.height)
+        }
+        return CGRect(x: 0, y: 300, width: 400, height: 140)
     }
 
     private var backTo: String {
@@ -130,9 +164,57 @@ struct MainScreens: View {
     }
 
     private func pick(_ t: Tab) {
+        let from = state.tab
         state.closeDetails()
-        if t == .history && state.tab != .history { }
-        animate(.smooth(480)) { state.tab = t }
+        guard t != from else { return }
+        if t == .history {
+            histFromHome = from == .home
+            leavingToSettings = false
+            histShown = true
+            animate(.smooth(480)) { state.tab = .history }
+            // One frame later, so History is laid out before it starts growing.
+            DispatchQueue.main.async { animate(.smooth(560)) { histP = 1 } }
+        } else if from == .history {
+            if t == .home {
+                // History shrinks back into the history card.
+                histFromHome = true
+                animate(.smooth(480)) { histP = 0; state.tab = .home }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if state.tab != .history { histShown = false } }
+            } else {
+                // To Settings: History stays under Settings while it rises, then goes.
+                leavingToSettings = true
+                animate(.smooth(420)) { state.tab = t }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    if state.tab != .history { histShown = false; histP = 0 }
+                    leavingToSettings = false
+                }
+            }
+        } else {
+            animate(.smooth(480)) { state.tab = t }
+        }
+    }
+}
+
+/// The frame of the history card on Home, so History can grow out of it.
+struct TapeFrameKey: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { let n = nextValue(); if n != .zero { value = n } }
+}
+
+/// A rounded rectangle that grows from one frame to another; only this clip moves, so nothing is laid out again.
+struct GrowShape: Shape {
+    var from: CGRect
+    var to: CGRect
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+    func path(in _: CGRect) -> Path {
+        let p = max(0, min(1, progress))
+        let r = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
+                       width: from.width + (to.width - from.width) * p, height: from.height + (to.height - from.height) * p)
+        return Path(roundedRect: r, cornerRadius: max(0.5, 28 * (1 - p)), style: .continuous)
     }
 }
 

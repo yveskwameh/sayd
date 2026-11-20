@@ -7,6 +7,8 @@ struct HistoryScreen: View {
     @Environment(\.c) var c
     @Binding var expanded: Int64
     let onRetry: () -> Void
+    /// How far History has grown, 0 to 1: the list fades in after the first part, like Android.
+    var progress: CGFloat = 1
     @State private var query = ""
 
     private var shown: [Store.Entry] {
@@ -46,6 +48,7 @@ struct HistoryScreen: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .onAppear { if expanded != 0 { proxy.scrollTo(expanded, anchor: .top) } }
+            .opacity(Double(max(0, min(1, (progress - 0.15) / 0.55))))
         }
         .background(c.hero.ignoresSafeArea())
     }

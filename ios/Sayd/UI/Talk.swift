@@ -5,12 +5,17 @@ import SwiftUI
 struct TalkScreen: View {
     @Bindable var state: SaydState
     let talk: TalkController
+    /// Called once the circle has shrunk back into the mic.
+    let onGone: () -> Void
     @Environment(\.c) var c
     @State private var grown = false
+    /// What was on screen when it closed, kept while the circle shrinks.
+    @State private var last: Talk = .listening
 
     var body: some View {
         GeometryReader { g in
-            let origin = state.firstTalk && state.screen == .setup
+            // Closing always goes back into the Home mic, even after the first dictation started in the middle.
+            let origin = state.firstTalk && state.screen == .setup && state.talk != .closed
                 ? CGPoint(x: g.size.width / 2, y: g.size.height * 0.62)
                 : CGPoint(x: g.size.width - 48, y: g.size.height - 40)
             let maxR = hypot(g.size.width, g.size.height) * 1.05
@@ -19,7 +24,7 @@ struct TalkScreen: View {
                 BrandPattern(name: "pattern_rings", tileWidth: 470, opacity: 0.9)
                 content
                     .padding(.horizontal, 24).padding(.vertical, 20)
-                    .padding(.top, g.safeAreaInsets.top).padding(.bottom, g.safeAreaInsets.bottom)
+                    .padding(.top, Self.insets.top).padding(.bottom, Self.insets.bottom)
                     .animation(.smooth(260), value: kind)
             }
             .mask {
@@ -27,9 +32,23 @@ struct TalkScreen: View {
             }
             .ignoresSafeArea()
             .onAppear { animate(.smooth(600)) { grown = true } }
+            .onChange(of: state.talk) { old, new in
+                if new == .closed {
+                    last = old
+                    animate(.smooth(520)) { grown = false }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (UIAccessibility.isReduceMotionEnabled ? 0 : 0.53)) { onGone() }
+                } else if !grown {
+                    animate(.smooth(600)) { grown = true }
+                }
+            }
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
+    }
+
+    /// The screen ignores the safe area so the circle can fill it, so the content reads the window's insets itself.
+    static var insets: UIEdgeInsets {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets ?? .zero
     }
 
     private var kind: Int {
@@ -43,7 +62,7 @@ struct TalkScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch state.talk {
+        switch state.talk == .closed ? last : state.talk {
         case .closed: Color.clear
         case .listening: Listening(state: state, talk: talk).transition(.opacity)
         case let .writing(mode): Writing(mode: mode).transition(.opacity)
