@@ -2,8 +2,13 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: two rules from Yves
+- Never cost people their autocorrect or predictive text. Third-party keyboards get none of Apple's autocorrect, spell check or predictions, so the Sayd Keyboard is a voice keyboard: people type on their own keyboard, switch to Sayd to talk, and Sayd hands them back after the words go in. A few keys only (space, delete, return, numbers, punctuation) for fixes and guideline 4.4.1. Keyboard A and C dropped.
+- Listen only while dictating. No idle session keeping the mic open. iOS starts the mic only in the foreground, so each keyboard dictation opens Sayd, the mic runs for that dictation and stops on Done or Cancel. Session A, B and C dropped. The Live Activity shows only during a recording.
+
 ## 20 Nov 2026: design options, round 1 (keyboard, session moment, Live Activity)
 - Design canvas "Sayd for iPhone: design options": https://claude.ai/artifact/XWjUU5jKPyNphGmUYy3mtu. Every artboard has Tweaks for dark and for iPhone SE or iPhone 17 Pro Max. Checked in light, dark and both sizes.
+- Superseded by the two rules above. Kept for the record.
 - Keyboard A, Sayd row (K1, K2): mic and the four style chips in a row above normal keys. Listening turns the row Evergreen with word blocks, the timer, cancel and done, keys dimmed. Added shows the style, word count and Undo.
 - Keyboard B, the card takes the keys (K3, K4): a small style pill and a mic at the end of the top row. Listening swaps the keys for a card with word blocks, the style chips, cancel and done. Added offers Try another style, Undo and Back to keys.
 - Keyboard C, mic key in the space row (K2): no tool row, a green mic key beside the space bar showing the style. Listening turns the space row into the bar, other keys stay live for fixes. Added shows Undo and the other styles in a slim row.

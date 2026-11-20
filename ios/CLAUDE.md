@@ -51,6 +51,10 @@ Parity:
 - Minimum iOS 17 (Yves, 20 Nov 2026): iPhone XS, XR, 11 and later. Newer features turn on with `#available` (iOS 18 App Intents starts and Control Center, iOS 26 SpeechAnalyzer). iPhone X isn't supported.
 - Bundle IDs: app com.yveskwameh.sayd (the App ID that already has Sign in with Apple), keyboard com.yveskwameh.sayd.keyboard, widgets com.yveskwameh.sayd.widgets. App Group group.com.yveskwameh.sayd. Team L3QP7R7FMZ.
 
+## 4b. Two product rules (Yves, 20 Nov 2026)
+- Never cost people their autocorrect: the Sayd Keyboard is a voice keyboard. People type on their own keyboard and Sayd hands them back after inserting.
+- Listen only while dictating: no idle session or open mic between dictations. The mic starts in Sayd for one dictation and stops when it ends.
+
 ## 5. Shared code (copied from `app`, kept in step by hand)
 Every change to one of these on `app` is copied here in the same session, and the reverse. Update the table when you sync.
 
