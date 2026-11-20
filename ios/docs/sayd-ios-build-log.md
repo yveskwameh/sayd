@@ -2,6 +2,12 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: minimum iOS 17 and the project skeleton
+- Yves picked iOS 17 as the minimum (iPhone XS, XR, 11 and later). iPhone X isn't supported.
+- ios/project.yml for XcodeGen: app Sayd (com.yveskwameh.sayd, mic and speech descriptions, audio background mode, Live Activities, sayd:// links), SaydKeyboard (com.yveskwameh.sayd.keyboard, Full Access requested), SaydWidgets (com.yveskwameh.sayd.widgets, the session Live Activity). App Group group.com.yveskwameh.sayd on all three, team L3QP7R7FMZ.
+- Stand-in code only: a centred placeholder screen, a keyboard with just the next keyboard key, a plain Live Activity, SessionActivityAttributes and the App Group name in Shared/. Real screens follow the design pick.
+- Not built yet: needs `xcodegen generate` on the Mac, then a build in Xcode. The App Group and the keyboard and widgets App IDs may need registering in the developer portal (Xcode's automatic signing usually does it).
+
 ## 20 Nov 2026: the ios branch
 - Yves picked repo layout B and made the worktree (`git worktree add ../sayd-ios -b ios main`). This commit adds ios/CLAUDE.md and this log.
 - Decided: Pro sold through App Store subscriptions with Apple's purchase sheet at the same prices, a Polar link in the US App Store, Founding and passes on the website. Own keyboard, no KeyboardKit.

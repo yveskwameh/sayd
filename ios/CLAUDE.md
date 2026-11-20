@@ -29,6 +29,7 @@ Git:
   If a git command leaves a .lock file behind, clear it and tell Yves.
 
 Building:
+- The Xcode project is made from ios/project.yml with XcodeGen: `cd ~/Documents/Porjects/sayd-ios/ios && xcodegen generate` (install once with `brew install xcodegen`), then open SaydiOS.xcodeproj. The .xcodeproj is not committed. Targets: Sayd (app), SaydKeyboard (keyboard extension), SaydWidgets (Live Activity). Shared/ holds code more than one target uses.
 - Claude's shell can't run Xcode or xcodebuild. Builds and the Simulator run in Xcode on Yves's Mac, by Yves or by Claude through computer use with Xcode at click level.
 - Xcode 26 or later with the iOS 26 SDK is required for App Store Connect uploads (since 28 Apr 2026).
 
@@ -47,7 +48,8 @@ Parity:
 ## 4. Decided
 - Native Swift and SwiftUI. Own lean keyboard, no KeyboardKit dependency.
 - Pro is sold with App Store subscriptions (Apple's purchase sheet) at the same prices as elsewhere ($6 a month, $54 a year), a Polar link in the US App Store, Founding and passes on the website. Apple Pay can't be used to sell Pro inside the app (guideline 3.1.1).
-- Minimum iOS: waiting for Yves (17 suggested, 16 if iPhone X must work).
+- Minimum iOS 17 (Yves, 20 Nov 2026): iPhone XS, XR, 11 and later. Newer features turn on with `#available` (iOS 18 App Intents starts and Control Center, iOS 26 SpeechAnalyzer). iPhone X isn't supported.
+- Bundle IDs: app com.yveskwameh.sayd (the App ID that already has Sign in with Apple), keyboard com.yveskwameh.sayd.keyboard, widgets com.yveskwameh.sayd.widgets. App Group group.com.yveskwameh.sayd. Team L3QP7R7FMZ.
 
 ## 5. Shared code (copied from `app`, kept in step by hand)
 Every change to one of these on `app` is copied here in the same session, and the reverse. Update the table when you sync.
