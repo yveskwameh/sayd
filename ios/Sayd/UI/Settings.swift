@@ -443,6 +443,7 @@ private struct AccountPage: View {
             Text("Free gives you \(Account.freeCloudWords.formatted()) cloud words a week. \(taste.formatted()) of \(Account.weeklyProTaste.formatted()) Pro words are left to try Polish and Structure, then Instant until Monday.")
                 .sayd(13, c.muted, line: 19).padding(.leading, 4).padding(.top, 12)
         }
+        StorePro(state: state)
         Group2("Account") {
             SettingRow(icon: "hi_user", title: state.email ?? "Signed in", sub: "Your Sayd account")
             SettingRow(icon: "hi_logout", title: "Sign out", sub: "Your History stays on this iPhone") {
@@ -465,6 +466,73 @@ private struct AccountPage: View {
     }
 }
 
+/// Pro bought on iPhone through the App Store, Android's PlayPro in Sayd's style: the plans, what Pro adds, one button.
+/// Prices come from the App Store in the person's own currency. No money-back line: refunds go through Apple.
+private struct StorePro: View {
+    @Bindable var state: SaydState
+    @Environment(\.c) var c
+    @State private var pick = Billing.Plan.yearly
+    private let billing = Billing.shared
+
+    var body: some View {
+        if state.isPro {
+            if billing.ownsAppStore {
+                Group2("Your subscription") {
+                    SettingRow(icon: "hi_crown", title: "Manage in the App Store", sub: "Change your plan or cancel", divider: false, chevron: true) {
+                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+        } else {
+            let plans: [(Billing.Plan, String, String?)] = [
+                (.yearly, "Yearly", billing.products[.yearly].map { "\($0.displayPrice) a year, 25% less than monthly" }),
+                (.monthly, "Monthly", billing.products[.monthly].map { "\($0.displayPrice) a month" }),
+                (.founder, "Founding member", billing.products[.founder].map { "\($0.displayPrice) once. Pro for life." }),
+            ].filter { $0.2 != nil }
+            Group2("Sayd Pro") {
+                if plans.isEmpty { Text("Loading prices from the App Store.").sayd(14, c.muted).padding(16) }
+                ForEach(Array(plans.enumerated()), id: \.offset) { i, p in
+                    let picked = pick == p.0
+                    HStack(spacing: 14) {
+                        Radio(on: picked)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.1).sayd(15, c.ink, .semibold)
+                            Text(p.2 ?? "").sayd(13, c.muted, line: 18)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 60)
+                    .tap(p.1, scale: 0.985) { pick = p.0 }
+                    .accessibilityAddTraits(picked ? .isSelected : [])
+                    if i < plans.count - 1 { Rectangle().fill(c.line).frame(height: 1).padding(.leading, 52) }
+                }
+            }
+            Group2("What Pro adds") {
+                SettingRow(icon: "hi_check", title: "No weekly word limit", sub: "Free stops cloud words at \(Account.freeCloudWords.formatted()) a week")
+                SettingRow(icon: "hi_check", title: "Polish and Structure every time", sub: "Free gets a taste of them each week")
+                SettingRow(icon: "hi_check", title: "Pidgin laid out like Structure", sub: "Paragraphs and lists, not a plain translation")
+                SettingRow(icon: "hi_check", title: "Pro on your computer too", sub: "The same account on Mac, Windows and Android", divider: false)
+            }
+            if let m = billing.message { Text(m).sayd(14, c.ink, .semibold, line: 20).padding(.leading, 4).padding(.top, 14) }
+            PrimaryButton(billing.busy ? "Waiting for the App Store" : pick == .founder ? "Become a founding member" : "Get Pro", icon: "hi_crown") {
+                guard !billing.busy, !plans.isEmpty else { return }
+                Task { await billing.buy(pick) }
+            }
+            .padding(.top, 16)
+            Text(pick == .founder ? "Paid once through the App Store." : "Billed by the App Store. Renews until you cancel, which you can do anytime in Settings, under your name, then Subscriptions.")
+                .sayd(13, c.muted, line: 18).padding(.leading, 4).padding(.top, 10)
+            HStack(spacing: 14) {
+                TextLink("Restore purchases") { Task { await billing.restore() } }
+                Spacer()
+                TextLink("Terms") { if let u = URL(string: "https://getsayd.xyz/terms") { UIApplication.shared.open(u) } }
+                TextLink("Privacy") { if let u = URL(string: "https://getsayd.xyz/privacy") { UIApplication.shared.open(u) } }
+            }
+            .padding(.top, 4)
+            .task { await billing.load() }
+        }
+    }
+}
+
 private struct DeleteAccountPage: View {
     @Bindable var state: SaydState
     @Environment(\.c) var c
@@ -477,7 +545,7 @@ private struct DeleteAccountPage: View {
 
     var body: some View {
         Text("This deletes your Sayd account and signs you out on every device." + (state.isPro ? " Your Pro plan stops today and you won't be charged again." : "") +
-             " Your History, Dictionary and settings stay on this iPhone. Changed your mind? Write to hello@getsayd.xyz within 30 days and we can bring it back on the free plan. After that it's erased for good.")
+             " Your History, Dictionary and settings stay on this iPhone." + (Billing.shared.ownsAppStore ? " Apple doesn't let us stop an App Store subscription, so cancel it in Settings, under your name, then Subscriptions." : "") + " Changed your mind? Write to hello@getsayd.xyz within 30 days and we can bring it back on the free plan. After that it's erased for good.")
             .sayd(15, c.ink, line: 22).padding(.leading, 4).padding(.top, 16)
         Group2("Why are you leaving? (optional)") {
             ForEach(Array(reasons.enumerated()), id: \.offset) { i, r in

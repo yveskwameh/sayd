@@ -19,6 +19,8 @@ struct SaydApp: App {
                 .onAppear {
                     state.refresh(initial: true)
                     SessionEngine.shared.onSaved = { [state] in state.refresh() }
+                    Billing.shared.changed = { [state] in state.refresh() }
+                    Task { await Billing.shared.resend() }
                     Task { await refreshAccount() }
                 }
                 .onChange(of: phase) { _, now in

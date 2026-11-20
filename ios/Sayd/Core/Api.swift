@@ -199,20 +199,14 @@ enum WebSignIn {
         return try finish(reply)
     }
 
+    /// Apple's built-in Sign in with Apple sheet (what App Review expects on iPhone), then /v1/auth/apple/native.
     static func apple() async throws -> (String, String) {
-        let verifier = randomString(32)
-        let started = try await Api.send("POST", "/v1/auth/apple/start", json: ["challenge": base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))])
-        guard let urlText = started["url"] as? String, let url = URL(string: urlText), let state = started["state"] as? String else {
+        let cred = try await NativeApple.request()
+        guard let data = cred.identityToken, let idToken = String(data: data, encoding: .utf8) else {
             throw Failure.failed("Sign in with Apple didn't work. Try again.")
         }
-        let back = try await present(url, scheme: "sayd")
-        let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if items.first(where: { $0.name == "error" })?.value == "cancelled" { throw Failure.cancelled }
-        guard items.first(where: { $0.name == "state" })?.value == state,
-              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
-            throw Failure.failed("Sign in with Apple didn't work. Try again.")
-        }
-        let reply = try await Api.send("POST", "/v1/auth/apple/finish", json: ["state": state, "code": code, "verifier": verifier])
+        let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
+        let reply = try await Api.send("POST", "/v1/auth/apple/native", json: ["identityToken": idToken, "name": name])
         return try finish(reply)
     }
 
@@ -221,6 +215,46 @@ enum WebSignIn {
         guard let token = reply["token"] as? String else { throw Failure.failed("That didn't go through. Try again.") }
         let email = (reply["user"] as? [String: Any])?["email"] as? String ?? ""
         return (token, email)
+    }
+
+    /// Runs Apple's sheet and waits for the person's answer.
+    private final class NativeApple: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+        private var cont: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>?
+        private static var current: NativeApple?
+
+        @MainActor
+        static func request() async throws -> ASAuthorizationAppleIDCredential {
+            let me = NativeApple()
+            current = me
+            defer { current = nil }
+            return try await withCheckedThrowingContinuation { cont in
+                me.cont = cont
+                let req = ASAuthorizationAppleIDProvider().createRequest()
+                req.requestedScopes = [.fullName, .email]
+                let c = ASAuthorizationController(authorizationRequests: [req])
+                c.delegate = me
+                c.presentationContextProvider = me
+                c.performRequests()
+            }
+        }
+
+        func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+            if let cred = authorization.credential as? ASAuthorizationAppleIDCredential { cont?.resume(returning: cred) }
+            else { cont?.resume(throwing: Failure.failed("Sign in with Apple didn't work. Try again.")) }
+            cont = nil
+        }
+
+        func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+            let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+            cont?.resume(throwing: cancelled ? Failure.cancelled : Failure.failed("Sign in with Apple didn't work. Try again, or use your email."))
+            cont = nil
+        }
+
+        func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+            MainActor.assumeIsolated {
+                UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+            }
+        }
     }
 
     private static var session: ASWebAuthenticationSession?
