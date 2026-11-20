@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: keyboard H approved
+- Yves approved voice keyboard H (live words): slim talk pill showing the words as they're said, "Style · Polish" picker above, punctuation row, ABC, space, delete, return. Live words need on-device speech in the app during each dictation, streamed to the keyboard through the App Group; Whisper writes the final text. Still to pick: session start screen and Live Activity.
+
 ## 20 Nov 2026: more voice keyboards, D to H
 - Yves likes C (too tall for its content) and A (the style doesn't look tappable) and asked for more options without changing A, B or C. Research round 2 from Dribbble (ios/docs/design/sayd-ios-keyboard-research-2.jpg, R1 to R9). Pinterest didn't load in Chrome this time. New boards under the session row: D C made slim (one-line talk bar, styles as a sliding switch with icons, R2 R8), E A with a clear style picker ("Style · Polish" with a down arrow and an open menu state, R8 R5), F the style ring (mic in the middle, a style on each side, R7 R6), G a talk key for each style (R5 R4), H live words in a slim pill (R3 R9 R1; live words need on-device speech while recording). Checked light, dark, SE and Pro Max.
 
