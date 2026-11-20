@@ -2,22 +2,41 @@ import SwiftUI
 
 @main
 struct SaydApp: App {
+    @State private var state = SaydState()
+    @Environment(\.scenePhase) private var phase
+
+    init() { Fonts.register() }
+
     var body: some Scene {
         WindowGroup {
-            PlaceholderView()
+            RootView(state: state)
+                .onAppear { state.refresh(initial: true); Task { await refreshAccount() } }
+                .onChange(of: phase) { _, now in
+                    guard now == .active else { return }
+                    state.refresh()
+                    state.recheckSetup()
+                    Task { await refreshAccount() }
+                }
+        }
+    }
+
+    @MainActor
+    private func refreshAccount() async {
+        guard Store.token != nil else { return }
+        if !(await Api.refreshAccount()) {
+            Store.setToken(nil, email: nil)
+            Account.shared.forget()
+            state.refresh()
         }
     }
 }
 
-/// Stand-in until the designs are picked. Sits in the vertical middle, like every screen with little content.
-struct PlaceholderView: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Text("Sayd")
-                .font(.system(size: 34, weight: .semibold, design: .serif))
-            Text("iPhone app, first build.")
-                .foregroundStyle(.secondary)
+/// The Geist files ship in the app (Sayd/Fonts) and are registered here, so Info.plist needs no font list.
+enum Fonts {
+    static func register() {
+        for name in ["geist_regular", "geist_medium", "geist_semibold", "geist_serif_regular"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

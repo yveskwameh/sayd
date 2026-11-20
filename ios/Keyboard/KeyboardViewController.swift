@@ -18,6 +18,13 @@ final class KeyboardViewController: UIInputViewController {
         ])
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Tells the Sayd app whether Full Access is on, for setup's third card. Only possible with Full Access,
+        // because the App Group is shared only then, so "off" is the default the app assumes.
+        if hasFullAccess { UserDefaults(suiteName: SaydShared.appGroup)?.set(true, forKey: "keyboardFullAccess") }
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         nextKey.isHidden = !needsInputModeSwitchKey
