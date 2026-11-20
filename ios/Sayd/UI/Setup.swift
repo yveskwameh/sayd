@@ -111,9 +111,9 @@ struct SetupScreen: View {
             SetupCard(index: 1, step: step, fill: c.accentSoft, icon: "hi_keyboard", title: "Add the Sayd keyboard",
                                       text: "Sayd types through its own keyboard. Add it once, then switch to it with the globe key in any app.") {
                                 if state.keyboardOn { AlreadyOn { state.moveOn() } } else {
-                                    Steps(lines: ["Tap Open Settings", "Tap Keyboards", "Turn on Sayd"])
-                                    PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }
-                                    Text("Settings opens on Sayd's page. If it doesn't, go to Apps, then Sayd.").sayd(12.5, c.muted, line: 17)
+                                    Steps(lines: ["Tap Open Sayd's settings", "Tap Keyboards", "Turn on Sayd"])
+                                    PrimaryButton("Open Sayd's settings", icon: "hi_settings") { openSettings() }
+                                    Text("Or go to Settings, then Apps, then Sayd, then Keyboards.").sayd(12.5, c.muted, line: 17)
                                         .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 8)
                                     TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
                                 }
@@ -122,9 +122,9 @@ struct SetupScreen: View {
             SetupCard(index: 2, step: step, fill: c.sunken, icon: "hi_lock", title: "Allow Full Access",
                                       text: "Full Access lets the Sayd keyboard hand your words to the Sayd app, which writes them up. The keyboard keeps nothing you type.") {
                                 if state.fullAccessOn { AlreadyOn { state.moveOn() } } else {
-                                    Steps(lines: ["Tap Open Settings, then Keyboards", "Turn on Allow Full Access, then tap Allow", "Come back and try the keyboard below"])
+                                    Steps(lines: ["Tap Open Sayd's settings, then Keyboards", "Turn on Allow Full Access, then tap Allow", "Come back and try the keyboard below"])
                                     TryKeyboard()
-                                    PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }.padding(.top, 12)
+                                    PrimaryButton("Open Sayd's settings", icon: "hi_settings") { openSettings() }.padding(.top, 12)
                                     TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
                                 }
                             }
@@ -133,7 +133,8 @@ struct SetupScreen: View {
     }
 
     private func openSettings() {
-        // Opens Sayd's own page in Settings (Apps › Sayd), where Keyboards lists Sayd and Allow Full Access.
+        // Opens Sayd's own page in Settings (Settings, Apps, Sayd), one tap from Keyboards, where Sayd and Allow Full Access are.
+        // iOS has no public link straight to the Keyboards page, so this is the closest it allows.
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 }
