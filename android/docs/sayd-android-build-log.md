@@ -2,6 +2,10 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 20 Nov 2026: Play's DEX optimisation and edge-to-edge notices (for build 20)
+- Play's "For your next release" on 0.1.9: "DEX code optimization is below our threshold, Obfuscation (0%)", fix by Feb 2027 (under 25% can affect visibility and publishing). Cause: no R8 on 0.1.9, and the first R8 setup (63adc8d) still had -dontobfuscate. Fix: proguard-rules.pro now obfuscates libraries and keeps only Sayd's own class names (-keepnames com.yveskwameh.sayd.**), so Sentry stays readable in Sayd's code and Play's vitals use mapping.txt.
+- "Edge-to-edge may not display for all users": MainActivity (the only activity) already calls enableEdgeToEdge() and the screens pad for the system bars; targetSdk 36 forces edge-to-edge on Android 15 and later anyway. Play shows this note to every app targeting SDK 35 or later, no change needed. To check on build 20: Home, Settings and the talk screen on an Android 15+ emulator, nothing under the status or gesture bar.
+
 ## 20 Nov 2026: Pro through Google Play billing (for build 20)
 - Yves picked in-app Pro through Google Play: the Play build can't send people to the website to pay, and Google's billing choice programme covers only the US, UK and EEA.
 - Billing.kt (Play Billing Library 8.3.0, Play build only through BuildConfig.PLAY_BILLING): reads the prices in the person's currency, opens Google Play's sheet with the Sayd user id as obfuscatedAccountId, sends every purchase to POST /v1/billing/play (the server checks it with Google, gives the plan and acknowledges it), and sends purchases again on every open so renewals and cancellations arrive soon.

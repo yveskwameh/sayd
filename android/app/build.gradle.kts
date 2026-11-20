@@ -37,9 +37,9 @@ android {
 
     buildTypes {
         release {
-            // R8 (20 Nov 2026): shrinks the app and writes mapping.txt, which goes into the bundle, so Play stops
-            // warning "no deobfuscation file". proguard-rules.pro keeps class names readable (-dontobfuscate), so
-            // Sentry crash reports stay readable without uploading the mapping to Sentry.
+            // R8 (20 Nov 2026): shrinks and obfuscates the app and writes mapping.txt, which goes into the bundle, so
+            // Play stops warning "no deobfuscation file" and its DEX optimisation check passes. proguard-rules.pro keeps
+            // Sayd's own class names, so Sentry crash reports stay readable in Sayd's code.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
