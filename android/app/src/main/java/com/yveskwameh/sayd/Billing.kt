@@ -40,6 +40,12 @@ object Billing {
         private set
     /** The last thing to tell the person (a problem, or that a payment is waiting), or null. */
     @Volatile var message: String? = null
+    /**
+     * True when Google Play has taken a payment that Sayd's server hasn't confirmed yet. Get Pro then finishes that
+     * payment instead of opening Play's sheet again (Play refuses a new purchase until the first one is acknowledged).
+     */
+    @Volatile var unconfirmed = false
+        private set
 
     /** Called on the main thread whenever prices, busy, message or the plan change, so the screens redraw. */
     var onChange: (() -> Unit)? = null
@@ -127,6 +133,14 @@ object Billing {
     /** Opens Google Play's purchase sheet. `accountId` is the Sayd user id, so the purchase can only count for it. */
     fun buy(activity: Activity, plan: Plan, accountId: String) {
         val c = client
+        if (unconfirmed && c != null && c.isReady) {
+            // A payment already went through: finish it rather than asking Google Play for a second one.
+            busy = true
+            message = "Payment received. Turning on Pro…"
+            changed()
+            sync(fromSheet = true)
+            return
+        }
         if (c == null || !c.isReady) {
             message = "Google Play isn't ready yet. Check your connection and try again."
             changed()
@@ -169,17 +183,28 @@ object Billing {
             BillingClient.BillingResponseCode.OK -> send(purchases.orEmpty(), fromSheet = true)
             BillingClient.BillingResponseCode.USER_CANCELED -> { busy = false; changed() }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> { busy = false; sync() }
-            else -> { busy = false; message = problem(result.responseCode); changed() }
+            else -> {
+                SaydLog.add("billing: purchase result ${result.responseCode}")
+                busy = false
+                message = problem(result.responseCode)
+                changed()
+                // Play sometimes reports a problem after the payment went through. Ask Play what this account owns,
+                // so a payment that did go through still turns Pro on.
+                sync(fromSheet = true)
+            }
         }
     }
 
     /** Sends every purchase Play knows about to Sayd's server (on open, and after "already owned"). */
-    fun sync() {
+    fun sync(fromSheet: Boolean = false) {
         val c = client ?: return
         if (!c.isReady) return
         for (type in listOf(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
             c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build()) { result, list ->
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) send(list, fromSheet = false)
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    // From the Get Pro button, only purchases that still need confirming are worth reporting on.
+                    send(list, fromSheet = fromSheet && list.any { !it.isAcknowledged })
+                }
             }
         }
     }
@@ -193,24 +218,50 @@ object Billing {
         }
         thread(name = "sayd-billing") {
             var waiting = false
+            var stillUnconfirmed = false
+            var confirmed = false
             for (p in purchases) {
                 if (p.purchaseState == Purchase.PurchaseState.PENDING) { waiting = true; continue }
                 if (p.purchaseState != Purchase.PurchaseState.PURCHASED) continue
                 val product = p.products.firstOrNull() ?: continue
                 if (product == PRO) ownsPlay = true
+                if (fromSheet && !p.isAcknowledged) {
+                    message = "Payment received. Turning on Pro…"
+                    changed()
+                }
                 // Acknowledged purchases are sent too, so a renewal or a cancellation reaches the server sooner
-                // than its own 15-minute check.
-                try {
-                    val reply = Api.playPurchase(token, p.purchaseToken, product)
-                    if (reply.optString("result") == "pending") waiting = true
-                } catch (e: ApiError) {
-                    if (fromSheet) message = e.message
-                    SaydLog.add("billing: server said ${e.code}")
-                } catch (e: Exception) {
-                    if (fromSheet) message = "Your payment went through, but Sayd couldn't confirm it yet. It will count the next time you open Sayd with a connection."
-                    SaydLog.add("billing: couldn't reach Sayd (${e.javaClass.simpleName})")
+                // than its own 15-minute check. A purchase Sayd hasn't confirmed yet is tried again for about a
+                // minute when the server or the connection fails, so a paid person isn't left waiting.
+                val delays = if (p.isAcknowledged) emptyList() else listOf(2L, 3L, 5L, 10L, 15L, 25L)
+                var attempt = 0
+                while (true) {
+                    try {
+                        val reply = Api.playPurchase(token, p.purchaseToken, product)
+                        if (reply.optString("result") == "pending") waiting = true
+                        if (!p.isAcknowledged) confirmed = true
+                        break
+                    } catch (e: ApiError) {
+                        SaydLog.add("billing: server said ${e.code} (try ${attempt + 1})")
+                        val retry = e.status >= 500 || e.status == 429
+                        if (!retry || attempt >= delays.size) {
+                            if (!p.isAcknowledged) stillUnconfirmed = true
+                            if (fromSheet) message = if (retry) STILL_CONFIRMING else e.message
+                            break
+                        }
+                    } catch (e: Exception) {
+                        SaydLog.add("billing: couldn't reach Sayd (${e.javaClass.simpleName}, try ${attempt + 1})")
+                        if (attempt >= delays.size) {
+                            if (!p.isAcknowledged) stillUnconfirmed = true
+                            if (fromSheet) message = STILL_CONFIRMING
+                            break
+                        }
+                    }
+                    Thread.sleep(delays[attempt] * 1000)
+                    attempt++
                 }
             }
+            unconfirmed = stillUnconfirmed
+            if (fromSheet && confirmed && !stillUnconfirmed) message = null
             if (fromSheet && waiting) message = "Google Play is waiting for your payment. Pro starts as soon as it goes through."
             busy = false
             changed()
@@ -222,8 +273,12 @@ object Billing {
         BillingClient.BillingResponseCode.NETWORK_ERROR -> "Couldn't reach Google Play. Check your connection and try again."
         BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> "Google Play billing isn't available on this phone or account."
         BillingClient.BillingResponseCode.ITEM_UNAVAILABLE -> "That plan isn't available on Google Play right now."
-        else -> "Google Play couldn't finish the payment. Nothing was charged. Try again."
+        else -> "Google Play didn't finish the payment. If you were charged, Pro turns on by itself in a moment."
     }
+
+    private const val STILL_CONFIRMING =
+        "Your payment went through. Sayd is still confirming it with Google Play and turns Pro on as soon as it can. " +
+            "You won't be charged twice."
 
     /** Google Play's own page for managing the subscription (change plan, payment method, cancel). */
     fun manageUrl(): String = "https://play.google.com/store/account/subscriptions?package=${BuildConfig.APPLICATION_ID}&sku=$PRO"

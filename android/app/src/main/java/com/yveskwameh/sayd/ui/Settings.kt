@@ -812,7 +812,9 @@ private fun PlayPro(state: SaydState, actions: SettingsActions) {
         Txt(it, Modifier.padding(start = 4.dp, top = 14.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, textStyle(14.sp, C.ink, FontWeight.SemiBold, lineHeight = 20.sp))
     }
     val label = when {
+        Billing.busy && Billing.unconfirmed -> "Turning on Pro…"
         Billing.busy -> "Waiting for Google Play…"
+        Billing.unconfirmed -> "Finish turning on Pro"
         pick == Billing.Plan.Founder -> "Become a founding member"
         else -> "Get Pro"
     }
