@@ -2,6 +2,11 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: Android screens ported to SwiftUI (a566fe6)
+- Every Android screen ported (Theme, Components, shell, SignIn, Setup, Home, History, Talk, Settings and its pages), with the shared code (WritingMode and TextCleaner from the Mac, Api, Account, Store, Dictation, Writer, Stats, Recorder from Android), the drawables as SVGs in Assets.xcassets and Geist in Sayd/Fonts.
+- iPhone-only parts in Android's style: keyboard and Full Access setup cards, Sessions page and tile. Sign in with Apple built, off until the server route exists.
+- Not compiled yet. Next: Yves's Simulator build.
+
 ## 20 Nov 2026: copy Android's screens
 - Yves: the iPhone app uses the Android app's UI, no redesign. Round 2 options dropped. Every screen Android has is ported from android/app/src/main/java/com/yveskwameh/sayd/ui to SwiftUI. Keyboard H, session start A and Live Activity B stay as the iPhone-only parts.
 
