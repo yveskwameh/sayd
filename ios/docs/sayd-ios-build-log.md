@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: more voice keyboards, D to H
+- Yves likes C (too tall for its content) and A (the style doesn't look tappable) and asked for more options without changing A, B or C. Research round 2 from Dribbble (ios/docs/design/sayd-ios-keyboard-research-2.jpg, R1 to R9). Pinterest didn't load in Chrome this time. New boards under the session row: D C made slim (one-line talk bar, styles as a sliding switch with icons, R2 R8), E A with a clear style picker ("Style · Polish" with a down arrow and an open menu state, R8 R5), F the style ring (mic in the middle, a style on each side, R7 R6), G a talk key for each style (R5 R4), H live words in a slim pill (R3 R9 R1; live words need on-device speech while recording). Checked light, dark, SE and Pro Max.
+
 ## 20 Nov 2026: sessions, like Wispr
 - Yves doesn't want a trip to Sayd and back for every dictation. He picked sessions: start once in Sayd, then dictate from the Sayd Keyboard in any app with no switching. Between dictations the mic stays open but the audio is thrown away on the phone. Privacy rule reworded: only what's said after tapping the mic is used, a session is always visible, one tap ends it. The in-keyboard web page recording is tested on the borrowed iPhone. Session designs come back into round 1.
 
