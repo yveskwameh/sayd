@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yveskwameh.sayd.Account
+import com.yveskwameh.sayd.Billing
 import com.yveskwameh.sayd.BuildConfig
 import com.yveskwameh.sayd.R
 import com.yveskwameh.sayd.SaydLog
@@ -65,7 +66,7 @@ class SettingsActions(
     val checkSetup: () -> Unit,
     val goPro: () -> Unit,
     /** Play build: Google Play's purchase sheet for this plan (Billing.kt). */
-    val buyPro: (com.yveskwameh.sayd.Billing.Plan) -> Unit,
+    val buyPro: (Billing.Plan) -> Unit,
     /** Play build: Google Play's own subscriptions page, to change plan, card or cancel. */
     val managePlay: () -> Unit,
     val signOut: () -> Unit,
@@ -764,19 +765,18 @@ private fun RowScope.Number(value: String, label: String) {
 @Composable
 private fun PlayPro(state: SaydState, actions: SettingsActions) {
     state.billing // redraws when prices or a purchase change
-    val B = com.yveskwameh.sayd.Billing
-    val prices = B.prices
+    val prices = Billing.prices
     if (state.isPro) {
-        if (B.ownsPlay) Group("Your subscription") {
+        if (Billing.ownsPlay) Group("Your subscription") {
             SettingRow(R.drawable.hi_crown, "Manage on Google Play", "Change your plan or card, or cancel", divider = false, chevron = true, onClick = actions.managePlay)
         }
         return
     }
-    var pick by remember { mutableStateOf(B.Plan.Yearly) }
+    var pick by remember { mutableStateOf(Billing.Plan.Yearly) }
     val plans = listOf(
-        Triple(B.Plan.Yearly, "Yearly", prices[B.Plan.Yearly]?.let { "$it a year, 25% less than monthly" }),
-        Triple(B.Plan.Monthly, "Monthly", prices[B.Plan.Monthly]?.let { "$it a month" }),
-        Triple(B.Plan.Founder, "Founding member", prices[B.Plan.Founder]?.let { "$it once. Pro for life." }),
+        Triple(Billing.Plan.Yearly, "Yearly", prices[Billing.Plan.Yearly]?.let { "$it a year, 25% less than monthly" }),
+        Triple(Billing.Plan.Monthly, "Monthly", prices[Billing.Plan.Monthly]?.let { "$it a month" }),
+        Triple(Billing.Plan.Founder, "Founding member", prices[Billing.Plan.Founder]?.let { "$it once. Pro for life." }),
     ).filter { it.third != null }
     Group("Sayd Pro") {
         if (plans.isEmpty()) {
@@ -808,19 +808,19 @@ private fun PlayPro(state: SaydState, actions: SettingsActions) {
         SettingRow(R.drawable.hi_check, "Pidgin laid out like Structure", "Paragraphs and lists, not a plain translation")
         SettingRow(R.drawable.hi_check, "Pro on your computer too", "The same account on Mac and Windows", divider = false)
     }
-    B.message?.let {
+    Billing.message?.let {
         Txt(it, Modifier.padding(start = 4.dp, top = 14.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, textStyle(14.sp, C.ink, FontWeight.SemiBold, lineHeight = 20.sp))
     }
     val label = when {
-        B.busy -> "Waiting for Google Play…"
-        pick == B.Plan.Founder -> "Become a founding member"
+        Billing.busy -> "Waiting for Google Play…"
+        pick == Billing.Plan.Founder -> "Become a founding member"
         else -> "Get Pro"
     }
     PrimaryButton(label, Modifier.padding(top = 16.dp).fillMaxWidth(), icon = R.drawable.hi_crown) {
-        if (!B.busy && plans.isNotEmpty()) actions.buyPro(pick)
+        if (!Billing.busy && plans.isNotEmpty()) actions.buyPro(pick)
     }
     Txt(
-        if (pick == B.Plan.Founder) "Paid once through Google Play." else "Billed by Google Play. Renews until you cancel, which you can do anytime in Google Play.",
+        if (pick == Billing.Plan.Founder) "Paid once through Google Play." else "Billed by Google Play. Renews until you cancel, which you can do anytime in Google Play.",
         Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
     )
 }
