@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: first Simulator run
+- Yves ran `xcodegen generate` and built the Sayd scheme in Xcode. It ran in the Simulator (17:18). Signing, the App Group and the extension App IDs went through without errors. The keyboard in Settings isn't checked yet.
+
 ## 20 Nov 2026: minimum iOS 17 and the project skeleton
 - Yves picked iOS 17 as the minimum (iPhone XS, XR, 11 and later). iPhone X isn't supported.
 - ios/project.yml for XcodeGen: app Sayd (com.yveskwameh.sayd, mic and speech descriptions, audio background mode, Live Activities, sayd:// links), SaydKeyboard (com.yveskwameh.sayd.keyboard, Full Access requested), SaydWidgets (com.yveskwameh.sayd.widgets, the session Live Activity). App Group group.com.yveskwameh.sayd on all three, team L3QP7R7FMZ.
