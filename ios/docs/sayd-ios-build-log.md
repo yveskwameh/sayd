@@ -2,6 +2,10 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: research board
+- docs/design/sayd-ios-research-board.png: 22 references from Dribbble and Pinterest in six groups, each with what it teaches Sayd: keyboard (K1 to K4), session and the swipe-back moment (S1 to S4), setup and permissions (P1 to P3), Live Activity and Dynamic Island (L1 to L4), Home and History (H1 to H4), paywall (W1 to W3). Mobbin couldn't be used: the Mobbin connector needs a paid plan and Chrome isn't signed in to mobbin.com.
+- Next: design options for the key screens, each naming the references it comes from.
+
 ## 20 Nov 2026: first Simulator run
 - Yves ran `xcodegen generate` and built the Sayd scheme in Xcode. It ran in the Simulator (17:18). Signing, the App Group and the extension App IDs went through without errors. The keyboard in Settings isn't checked yet.
 
