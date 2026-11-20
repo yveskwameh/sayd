@@ -45,10 +45,10 @@ extension EnvironmentValues {
 }
 
 /// Geist and Geist Serif, the same files as Android and the Mac. Sizes are Android's sp, which match iOS points.
-enum Weight { case regular, medium, semibold }
+enum SaydWeight { case regular, medium, semibold }
 
 extension Font {
-    static func geist(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
+    static func geist(_ size: CGFloat, _ weight: SaydWeight = .regular) -> Font {
         let name = switch weight {
         case .regular: "Geist-Regular"
         case .medium: "Geist-Medium"
@@ -61,7 +61,7 @@ extension Font {
 
 extension View {
     /// Geist text in one call: `.sayd(15, c.ink, .semibold)`. `line` is Android's lineHeight in points.
-    func sayd(_ size: CGFloat, _ color: Color, _ weight: Weight = .regular, serif: Bool = false, line: CGFloat? = nil) -> some View {
+    func sayd(_ size: CGFloat, _ color: Color, _ weight: SaydWeight = .regular, serif: Bool = false, line: CGFloat? = nil) -> some View {
         self.font(serif ? .serif(size) : .geist(size, weight))
             .foregroundStyle(color)
             .lineSpacing(line.map { max(0, $0 - size * 1.2) } ?? 0)
