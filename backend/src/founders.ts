@@ -2,6 +2,7 @@
 // asks Polar for all paid founder orders, links each to its Sayd account (by Sayd user id, else by email) and
 // saves it in users.founder_order_id. Once a full check has finished (settings.founder_orders_checked_at), a
 // founder with no paid order counts as not paying: no income in the dashboard and no public founding place.
+// Founding places bought on Google Play (founder_order_id "play:<order>") aren't Polar orders and are left alone.
 // Runs every night and from the dashboard's Founders screen ("Check with Polar").
 
 import type { Env } from "./env";
@@ -20,7 +21,7 @@ export async function syncFounderOrders(env: Env): Promise<{ orders: number; lin
     if (!res || page >= (res.pagination?.max_page ?? 1)) break;
   }
   // A full answer from Polar, so links can be rebuilt: clear orders that are no longer paid, then link the paid ones.
-  const stmts = [env.DB.prepare("UPDATE users SET founder_order_id = NULL WHERE founder_order_id IS NOT NULL")];
+  const stmts = [env.DB.prepare("UPDATE users SET founder_order_id = NULL WHERE founder_order_id IS NOT NULL AND founder_order_id NOT LIKE 'play:%'")];
   for (const o of paid) {
     const userId = (o.customer?.external_id ?? (typeof o.metadata?.user_id === "string" ? o.metadata.user_id : null)) || null;
     const email = o.customer?.email?.toLowerCase() ?? null;

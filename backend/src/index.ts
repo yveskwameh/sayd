@@ -6,6 +6,7 @@ import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import { appleCallback, appleFinish, appleNotification, appleStart, type AppleForm } from "./apple";
 import type { Env, User, Variables } from "./env";
+import { recheckPlaySubscriptions, verifyPlayPurchase } from "./play";
 import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
 import { afterPlanChange, loadUser, sendRenewalReminders, sendTestEmails, welcomeIfNew } from "./notify";
 import { cleanUp, countTaste, countWords, isProStyle, overLimit, usageFor } from "./usage";
@@ -303,6 +304,23 @@ app.post("/v1/billing/resume", requireUser, async (c) => {
   const user = c.get("user");
   const renews = await resumeSubscription(c.env, user);
   return c.json(await account(c.env, { ...user, ends_at: null, renews_at: renews }));
+});
+
+/**
+ * Pro bought in the Android app through Google Play: { token, productId } from Play's purchase. Checked with Google,
+ * tied to this account and acknowledged (play.ts). The app sends its purchases again on every open, so this is safe
+ * to repeat. Returns { result, account }.
+ */
+app.post("/v1/billing/play", requireUser, async (c) => {
+  const body = await c.req.json<{ token?: string; productId?: string }>().catch(() => ({} as { token?: string; productId?: string }));
+  const before = c.get("user");
+  const result = await verifyPlayPurchase(c.env, before, String(body.token ?? ""), String(body.productId ?? ""));
+  const after = (await loadUser(c.env, before.id)) ?? before;
+  // Emails: the founding member welcome and "Pro ended" as on the web. No "Pro started" email, because it quotes the
+  // dollar price and Play charges in the buyer's own currency (Google sends the receipt).
+  const emails = result === "founder" || result === "free" ? afterPlanChange(c.env, before, result) : Promise.resolve();
+  if (result !== "pending") c.executionCtx.waitUntil(emails.then(() => notePlanChange(c.env, before, result)));
+  return c.json({ result, account: await account(c.env, after) });
 });
 
 /** A short-lived link to Polar's customer portal (change card, invoices, cancel). Returns { url }. */
@@ -695,6 +713,8 @@ export default {
     ctx.waitUntil(runChecks(env));
     // Pro passes that ran out end within 15 minutes of their end time.
     ctx.waitUntil(endExpiredPasses(env));
+    // Pro bought on Google Play: subscriptions whose paid time ran out are checked again (renewed, cancelled, refunded).
+    ctx.waitUntil(recheckPlaySubscriptions(env).catch(() => 0));
     // Gifts dated for today go out (9am the buyer's time, within 15 minutes).
     ctx.waitUntil(sendDueGifts(env));
     if (event.cron !== DAILY_CRON) return;

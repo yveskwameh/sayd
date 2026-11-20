@@ -6,6 +6,7 @@
 // - Pro members manage or cancel their subscription in Polar's customer portal (/v1/billing/portal).
 // POLAR_ENV is "sandbox" (test cards, no real money) until Polar approves Sayd, then "live".
 
+import { playManageUrl } from "./play";
 import { foundingPlaces } from "./founding";
 import { AuthError } from "./auth";
 import { COUNTED_FOUNDER } from "./founders";
@@ -100,6 +101,7 @@ export async function startCheckout(env: Env, user: User, kind: CheckoutKind): P
 
 /** Undoes a cancellation that hasn't taken effect yet, so Pro renews again. Returns the new renewal date. */
 export async function resumeSubscription(env: Env, user: User): Promise<number | null> {
+  if (user.subscription_id?.startsWith("play:")) throw new AuthError(409, "on_google_play", "Your Pro is through Google Play. Turn renewal back on in Google Play, under Payments and subscriptions.");
   if (!user.subscription_id || !user.ends_at) throw new AuthError(409, "nothing_to_resume", "Your plan isn't set to end.");
   const reply = await polar<{ current_period_end?: string | null }>(env, "PATCH", `/v1/subscriptions/${user.subscription_id}`, {
     cancel_at_period_end: false,
@@ -111,6 +113,8 @@ export async function resumeSubscription(env: Env, user: User): Promise<number |
 
 /** A short-lived link to Polar's customer portal: change card, see invoices, cancel. */
 export async function portalLink(env: Env, user: User): Promise<string> {
+  // Pro bought on Android is managed in Google Play, not Polar.
+  if (user.subscription_id?.startsWith("play:")) return playManageUrl(env);
   if (user.plan === "free" && !user.subscription_id) throw new AuthError(409, "no_billing", "There's no subscription on this account yet.");
   const reply = await polar<{ customer_portal_url: string }>(env, "POST", "/v1/customer-sessions/", {
     external_customer_id: user.id,

@@ -8,6 +8,7 @@
 import { revokeApple } from "./apple";
 import type { Env, User } from "./env";
 import { cancelSubscriptionNow } from "./polar";
+import { cancelPlaySubscription, isPlaySubscription } from "./play";
 import { now } from "./util";
 
 const DAY = 86_400;
@@ -31,7 +32,8 @@ export function selfReason(body: unknown): { reason: SelfReason | null; note: st
  */
 export async function deleteAccount(env: Env, user: User, info: DeleteInfo = { by: "self" }): Promise<void> {
   if (user.plan === "pro" && user.subscription_id) {
-    await cancelSubscriptionNow(env, user.subscription_id);
+    if (isPlaySubscription(user.subscription_id)) await cancelPlaySubscription(env, user.subscription_id);
+    else await cancelSubscriptionNow(env, user.subscription_id);
   }
   // Signed in with Apple: Apple removes Sayd from their Apple Account (best effort, never stops the deletion).
   await revokeApple(env, user);

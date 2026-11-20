@@ -1016,5 +1016,141 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: a code that isn't text is refused", (await call("POST", "/v1/gift/open", { body: { code: { x: 1 } } })).status === 404);
 }
 
+// Google Play billing (play.ts). A stand-in for Google on port 8797 hands out access tokens (checking the service
+// account's RS256 JWT) and answers the Play Developer API for a few purchase tokens. .dev.vars holds the test service
+// account and the stand-in's address (made by `node test/play-key.mjs`).
+{
+  const fs = await import("node:fs");
+  const { createPublicKey, createVerify } = await import("node:crypto");
+  const pub = createPublicKey(fs.readFileSync(new URL("./play-test-key.pem", import.meta.url), "utf8"));
+  const acks = [];
+  const cancels = [];
+  const subs = new Map();
+  const products = new Map();
+  const iso = (s) => new Date(Date.now() + s * 1000).toISOString();
+  const readBody = (req) => new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => r(d)); });
+  const google = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    const url = new URL(req.url, "http://x");
+    if (url.pathname === "/token") {
+      const f = Object.fromEntries(new URLSearchParams(await readBody(req)));
+      const [h, p, sig] = String(f.assertion ?? "").split(".");
+      const v = createVerify("RSA-SHA256");
+      v.update(`${h}.${p}`);
+      const claims = JSON.parse(Buffer.from(p ?? "", "base64url").toString() || "{}");
+      const ok = sig && v.verify(pub, Buffer.from(sig, "base64url")) && claims.scope === "https://www.googleapis.com/auth/androidpublisher";
+      if (!ok) { res.statusCode = 400; return res.end(JSON.stringify({ error: "invalid_grant" })); }
+      return res.end(JSON.stringify({ access_token: "play-test-access", expires_in: 3600 }));
+    }
+    if (req.headers.authorization !== "Bearer play-test-access") { res.statusCode = 401; return res.end("{}"); }
+    const base = "/androidpublisher/v3/applications/com.yveskwameh.sayd/purchases";
+    let m;
+    if ((m = url.pathname.match(new RegExp(`^${base}/subscriptionsv2/tokens/([^/:]+)$`)))) {
+      const s = subs.get(decodeURIComponent(m[1]));
+      if (!s) { res.statusCode = 404; return res.end("{}"); }
+      return res.end(JSON.stringify(s));
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/subscriptionsv2/tokens/([^/:]+):cancel$`)))) {
+      cancels.push({ token: decodeURIComponent(m[1]), body: JSON.parse((await readBody(req)) || "{}") });
+      return res.end("{}");
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/subscriptions/([^/]+)/tokens/([^/:]+):acknowledge$`)))) {
+      acks.push({ kind: "sub", product: m[1], token: decodeURIComponent(m[2]) });
+      return res.end("{}");
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/products/([^/]+)/tokens/([^/:]+):acknowledge$`)))) {
+      acks.push({ kind: "product", product: m[1], token: decodeURIComponent(m[2]) });
+      return res.end("{}");
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/products/([^/]+)/tokens/([^/:]+)$`)))) {
+      const p = products.get(decodeURIComponent(m[2]));
+      if (!p) { res.statusCode = 404; return res.end("{}"); }
+      return res.end(JSON.stringify(p));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => google.listen(8797, "127.0.0.1", r));
+
+  const signIn = async (who) => {
+    const e = `play.${who}+${Date.now()}@example.com`;
+    const s = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    const v = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: s.json?.devCode } });
+    return { token: v.json?.token, id: v.json?.user?.id };
+  };
+  const a = await signIn("a");
+  const b = await signIn("b");
+  const sub = (account, state, { basePlan = "monthly", expires = 30 * 86400, autoRenew = true, ack = "ACKNOWLEDGEMENT_STATE_PENDING", linked } = {}) => ({
+    subscriptionState: state, acknowledgementState: ack, linkedPurchaseToken: linked,
+    externalAccountIdentifiers: { obfuscatedExternalAccountId: account },
+    lineItems: [{ productId: "sayd_pro", expiryTime: iso(expires), autoRenewingPlan: { autoRenewEnabled: autoRenew }, offerDetails: { basePlanId: basePlan } }],
+  });
+  const buy = (t, token, productId = "sayd_pro") => call("POST", "/v1/billing/play", { token: t, body: { token, productId } });
+
+  subs.set("tok-a1", sub(a.id, "SUBSCRIPTION_STATE_ACTIVE", { basePlan: "yearly" }));
+  const r1 = await buy(a.token, "tok-a1");
+  check("play: an active yearly subscription gives Pro, yearly", r1.status === 200 && r1.json?.result === "pro" && r1.json?.account?.plan?.plan === "pro" && r1.json?.account?.plan?.billing === "yearly" && !!r1.json?.account?.plan?.renewsAt, JSON.stringify(r1.json));
+  check("play: the purchase is acknowledged once", acks.filter((x) => x.token === "tok-a1").length === 1, JSON.stringify(acks));
+  const r1b = await buy(a.token, "tok-a1");
+  check("play: sending the same purchase again is fine", r1b.status === 200 && r1b.json?.result === "pro");
+
+  const stolen = await buy(b.token, "tok-a1");
+  check("play: another account can't use the same purchase", stolen.status === 409 && stolen.json?.error === "other_account", JSON.stringify(stolen.json));
+  subs.set("tok-a-for-b", sub(a.id, "SUBSCRIPTION_STATE_ACTIVE"));
+  const wrongAcct = await buy(b.token, "tok-a-for-b");
+  check("play: a purchase made for another account is refused", wrongAcct.status === 409);
+  check("play: an unknown token is refused", (await buy(b.token, "tok-none")).status === 400);
+  check("play: a product Sayd doesn't sell is refused", (await buy(b.token, "tok-new", "coins")).status === 400);
+
+  const portal = await call("POST", "/v1/billing/portal", { token: a.token });
+  check("play: Manage billing opens Google Play's subscriptions page", portal.status === 200 && String(portal.json?.url).startsWith("https://play.google.com/store/account/subscriptions"), JSON.stringify(portal.json));
+
+  // Cancelled in Google Play: Pro until the paid time ends, then the 15-minute check ends it.
+  subs.set("tok-a1", sub(a.id, "SUBSCRIPTION_STATE_CANCELED", { basePlan: "yearly", autoRenew: false, ack: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" }));
+  const r2 = await buy(a.token, "tok-a1");
+  check("play: cancelled keeps Pro with an end date", r2.json?.result === "pro" && !!r2.json?.account?.plan?.endsAt && !r2.json?.account?.plan?.renewsAt, JSON.stringify(r2.json));
+  const resume = await call("POST", "/v1/billing/resume", { token: a.token });
+  check("play: Keep Pro points to Google Play", resume.status === 409 && resume.json?.error === "on_google_play");
+  subs.set("tok-a1", sub(a.id, "SUBSCRIPTION_STATE_EXPIRED", { basePlan: "yearly", autoRenew: false, expires: -60, ack: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" }));
+  sql(`UPDATE play_purchases SET expires_at = ${Math.floor(Date.now() / 1000) - 60}, checked_at = 0 WHERE token = 'tok-a1'`);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const me = await call("GET", "/v1/me", { token: a.token });
+  check("play: the 15-minute check ends Pro once Play says expired", me.json?.plan?.plan === "free", JSON.stringify(me.json?.plan));
+
+  // Grace period keeps Pro; on hold ends it.
+  subs.set("tok-b1", sub(b.id, "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"));
+  check("play: grace period keeps Pro", (await buy(b.token, "tok-b1")).json?.result === "pro");
+  subs.set("tok-b1", sub(b.id, "SUBSCRIPTION_STATE_ON_HOLD", { expires: -60 }));
+  check("play: account hold ends Pro", (await buy(b.token, "tok-b1")).json?.account?.plan?.plan === "free");
+
+  // A plan change gives a new token that replaces the old one.
+  subs.set("tok-b2", sub(b.id, "SUBSCRIPTION_STATE_ACTIVE", { basePlan: "yearly", linked: "tok-b1" }));
+  const r3 = await buy(b.token, "tok-b2");
+  check("play: a new token from a plan change gives Pro", r3.json?.account?.plan?.billing === "yearly" && r3.json?.account?.plan?.plan === "pro");
+  check("play: the old token is marked replaced", sqlRows("SELECT state FROM play_purchases WHERE token = 'tok-b1'")[0]?.state === "REPLACED");
+
+  // Pending payments don't give Pro yet.
+  const c = await signIn("c");
+  subs.set("tok-c1", sub(c.id, "SUBSCRIPTION_STATE_PENDING"));
+  const pend = await buy(c.token, "tok-c1");
+  check("play: a pending payment doesn't give Pro yet", pend.json?.result === "pending" && pend.json?.account?.plan?.plan === "free" && !acks.some((x) => x.token === "tok-c1"));
+
+  // Founding member, bought once on Play.
+  products.set("tok-f1", { purchaseState: 0, acknowledgementState: 0, orderId: "GPA.1234-5678", obfuscatedExternalAccountId: c.id, purchaseType: 0 });
+  const f1 = await buy(c.token, "tok-f1", "sayd_founder");
+  check("play: a Founding member purchase makes a founder with a seat", f1.json?.result === "founder" && f1.json?.account?.plan?.plan === "founder" && f1.json?.account?.plan?.founderSeat >= 1, JSON.stringify(f1.json));
+  check("play: the founding purchase is acknowledged", acks.some((x) => x.kind === "product" && x.token === "tok-f1"));
+  check("play: the founding order is kept as play:<order>", sqlRows(`SELECT founder_order_id FROM users WHERE id = '${c.id}'`)[0]?.founder_order_id === "play:GPA.1234-5678");
+
+  // Deleting the account stops the Play subscription.
+  const d = await signIn("d");
+  subs.set("tok-d1", sub(d.id, "SUBSCRIPTION_STATE_ACTIVE"));
+  await buy(d.token, "tok-d1");
+  const del = await call("DELETE", "/v1/me", { token: d.token, body: {} });
+  check("play: deleting the account cancels the Play subscription", del.status === 200 && cancels.some((x) => x.token === "tok-d1" && x.body?.cancellationContext?.cancellationType === "DEVELOPER_REQUESTED_STOP_PAYMENTS"), JSON.stringify(cancels));
+  google.close();
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

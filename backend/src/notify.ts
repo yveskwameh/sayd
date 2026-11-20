@@ -56,11 +56,12 @@ export async function afterPlanChange(env: Env, before: User, outcome: string): 
   }
 }
 
-/** Daily: a reminder about 7 days before a yearly plan renews, once per renewal. */
+/** Daily: a reminder about 7 days before a yearly plan renews, once per renewal. Google Play sends its own for Play. */
 export async function sendRenewalReminders(env: Env): Promise<number> {
   const t = now();
   const due = await env.DB.prepare(
     `SELECT * FROM users WHERE plan = 'pro' AND billing = 'yearly' AND renews_at > ? AND renews_at <= ?
+     AND (subscription_id IS NULL OR subscription_id NOT LIKE 'play:%')
      AND (renewal_reminded_for IS NULL OR renewal_reminded_for != renews_at)`
   )
     .bind(t + 5 * 86_400, t + 7 * 86_400)

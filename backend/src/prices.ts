@@ -50,7 +50,7 @@ type Subscriber = { id: string; email: string; name: string; subscription_id: st
 async function subscribersToMove(env: Env, key: PriceKey, oldCents: number, cents: number): Promise<Subscriber[]> {
   const rows = await env.DB.prepare(
     `SELECT id, email, name, subscription_id, price_cents FROM users
-     WHERE plan = 'pro' AND billing = ? AND subscription_id IS NOT NULL AND ends_at IS NULL`
+     WHERE plan = 'pro' AND billing = ? AND subscription_id IS NOT NULL AND subscription_id NOT LIKE 'play:%' AND ends_at IS NULL`
   )
     .bind(billingFor(key))
     .all<Subscriber>();
@@ -65,7 +65,7 @@ export async function pricingOverview(env: Env) {
   const counts: Record<string, number> = {};
   for (const key of ["pro_monthly", "pro_yearly"] as PriceKey[]) {
     const r = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM users WHERE plan = 'pro' AND billing = ? AND subscription_id IS NOT NULL AND ends_at IS NULL"
+      "SELECT COUNT(*) AS n FROM users WHERE plan = 'pro' AND billing = ? AND subscription_id IS NOT NULL AND subscription_id NOT LIKE 'play:%' AND ends_at IS NULL"
     )
       .bind(billingFor(key))
       .first<{ n: number }>();
