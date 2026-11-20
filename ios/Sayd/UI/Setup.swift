@@ -17,78 +17,138 @@ struct SetupScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 Wordmark(color: c.onHero, height: 22, accent: c.heroAccent).padding(.top, 20)
                 // The sentence: words, then three phrases that light up as steps finish. Not buttons.
+                // iPhone: the third phrase is Full Access ("work in every app"), where Android's is the battery.
                 SentenceFlow(spacing: 4) {
                     Word(text: "Let Sayd ")
                     Phrase(text: "hear you", after: ",", step: step, index: 0, granted: state.micOn)
                     Phrase(text: "type for you", after: "", step: step, index: 1, granted: state.keyboardOn)
                     Word(text: "and ")
-                    Phrase(text: "stay ready", after: ".", step: step, index: 2, granted: state.fullAccessOn)
+                    Phrase(text: "work in every app", after: ".", step: step, index: 2, granted: state.fullAccessOn)
                 }
                 .padding(.top, 22)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(step < 3 ? "Step \(step + 1) of 3" : "Setup done")
-                Spacer()
+
+                Spacer(minLength: 24)
+
+                if step < 3 {
+                    // The deck sits under the sentence. Each card hugs its content and the height animates.
+                    // Only the card on top is drawn. The ones still to come show as the fanned edges behind it.
+                    deck(step)
+                        .id(step)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)),
+                            removal: .offset(x: 600).combined(with: .opacity)))
+                        .background(alignment: .bottom) {
+                            ZStack(alignment: .bottom) {
+                                ForEach(Array((1...2).filter { step + $0 <= 2 }.reversed()), id: \.self) { k in
+                                    RoundedRectangle(cornerRadius: 32, style: .continuous)
+                                        .fill(step + k == 1 ? c.accentSoft : c.sunken)
+                                        .scaleEffect(1 - 0.06 * CGFloat(k), anchor: .bottom)
+                                        .rotationEffect(.degrees(k == 1 ? -4 : 4), anchor: .bottom)
+                                        .offset(y: k == 1 ? -22 : -42)
+                                }
+                            }
+                            .animation(.springy(0.8, 260), value: step)
+                        }
+                    .padding(.top, 42)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                } else {
+                    VStack(spacing: 0) {
+                        Text("You're set").sayd(36, c.onHero, serif: true).accessibilityAddTraits(.isHeader)
+                        Text("Switch to the Sayd keyboard in any app and tap the mic. Now try your first one here.")
+                            .sayd(15, c.onHeroMuted, line: 22).multilineTextAlignment(.center).padding(.top, 8)
+                        PulsingMic(action: onFirstTalk).padding(.top, 48)
+                        Text("Tap the mic and say anything").sayd(14, c.onHeroMuted).padding(.top, 26)
+                        TextLink("Skip for now", color: c.onHeroMuted) {
+                            Store.setupDone = true
+                            state.screen = .main
+                            state.tab = .home
+                        }
+                        .padding(.top, 8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    Spacer(minLength: 24)
+                }
             }
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-            // The deck.
-            ZStack {
-                SetupCard(index: 2, step: step, fill: c.sunken, icon: "hi_lock", title: "Allow Full Access",
-                          text: "Full Access lets the Sayd keyboard hand your words to the Sayd app, which writes them up. The keyboard keeps nothing you type.") {
-                    if state.fullAccessOn { AlreadyOn { state.moveOn() } } else {
-                        Steps(lines: ["Tap Open Settings", "Tap Keyboards", "Turn on Allow Full Access"])
-                        PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }
-                        TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
-                    }
-                }
-                SetupCard(index: 1, step: step, fill: c.accentSoft, icon: "hi_input_text", title: "Add the Sayd keyboard",
-                          text: "Sayd types through its own keyboard. Add it once, then switch to it with the globe key in any app.") {
-                    if state.keyboardOn { AlreadyOn { state.moveOn() } } else {
-                        Steps(lines: ["Tap Open Settings", "Tap Keyboards", "Turn on Sayd"])
-                        PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }
-                        TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
-                    }
-                }
-                SetupCard(index: 0, step: step, fill: c.surface, icon: "hi_mic", title: "Allow the microphone",
-                          text: "Sayd listens only while you're talking to it. Words you say between dictations are never sent anywhere.") {
-                    if state.micOn { AlreadyOn { state.moveOn() } } else {
-                        PrimaryButton("Allow the microphone", icon: "hi_mic") {
-                            Task {
-                                _ = await Recorder.askPermission()
-                                state.refresh()
-                                state.advanceIfGranted()
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 24).padding(.top, 220).padding(.bottom, 96)
-
-            if step >= 3 {
-                VStack(spacing: 0) {
-                    Text("You're set").sayd(36, c.onHero, serif: true).accessibilityAddTraits(.isHeader)
-                    Text("Switch to the Sayd keyboard in any app and tap the mic. Now try your first one here.")
-                        .sayd(15, c.onHeroMuted, line: 22).multilineTextAlignment(.center).padding(.top, 8)
-                    PulsingMic(action: onFirstTalk).padding(.top, 64)
-                    Text("Tap the mic and say anything").sayd(14, c.onHeroMuted).padding(.top, 26)
-                    TextLink("Skip for now", color: c.onHeroMuted) {
-                        Store.setupDone = true
-                        state.screen = .main
-                        state.tab = .home
-                    }
-                    .padding(.top, 8)
-                }
-                .padding(.horizontal, 24).padding(.top, 120)
-                .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
         }
         .animation(.smooth(450), value: step >= 3)
+        // The keyboard says when Full Access is on (it writes to the App Group as it opens), so check while this card is up.
+        .task(id: step) {
+            while step == 2 && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(700))
+                if Store.defaults.bool(forKey: "keyboardFullAccess") && !state.fullAccessOn {
+                    state.refresh()
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    try? await Task.sleep(for: .milliseconds(600))
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    state.advanceIfGranted()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func deck(_ step: Int) -> some View {
+        switch step {
+        case 0:
+            SetupCard(index: 0, step: step, fill: c.surface, icon: "hi_mic", title: "Allow the microphone",
+                                      text: "Sayd listens only while you're talking to it. Words you say between dictations are never sent anywhere.") {
+                                if state.micOn { AlreadyOn { state.moveOn() } } else {
+                                    PrimaryButton("Allow the microphone", icon: "hi_mic") {
+                                        Task {
+                                            _ = await Recorder.askPermission()
+                                            state.refresh()
+                                            state.advanceIfGranted()
+                                        }
+                                    }
+                                }
+                            }
+        case 1:
+            SetupCard(index: 1, step: step, fill: c.accentSoft, icon: "hi_keyboard", title: "Add the Sayd keyboard",
+                                      text: "Sayd types through its own keyboard. Add it once, then switch to it with the globe key in any app.") {
+                                if state.keyboardOn { AlreadyOn { state.moveOn() } } else {
+                                    Steps(lines: ["Tap Open Settings", "Tap Keyboards", "Turn on Sayd"])
+                                    PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }
+                                    Text("Settings opens on Sayd's page. If it doesn't, go to Apps, then Sayd.").sayd(12.5, c.muted, line: 17)
+                                        .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 8)
+                                    TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
+                                }
+                            }
+        case 2:
+            SetupCard(index: 2, step: step, fill: c.sunken, icon: "hi_lock", title: "Allow Full Access",
+                                      text: "Full Access lets the Sayd keyboard hand your words to the Sayd app, which writes them up. The keyboard keeps nothing you type.") {
+                                if state.fullAccessOn { AlreadyOn { state.moveOn() } } else {
+                                    Steps(lines: ["Tap Open Settings, then Keyboards", "Turn on Allow Full Access, then tap Allow", "Come back and try the keyboard below"])
+                                    TryKeyboard()
+                                    PrimaryButton("Open Settings", icon: "hi_settings") { openSettings() }.padding(.top, 12)
+                                    TextLink("Not now") { state.moveOn() }.frame(maxWidth: .infinity)
+                                }
+                            }
+        default: EmptyView()
+        }
     }
 
     private func openSettings() {
-        // Opens Sayd's own page in Settings, where Keyboards lists Sayd and Allow Full Access.
+        // Opens Sayd's own page in Settings (Apps › Sayd), where Keyboards lists Sayd and Allow Full Access.
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+}
+
+/// iPhone only: a box to open the keyboard in, so the Sayd keyboard can say Full Access is on.
+private struct TryKeyboard: View {
+    @Environment(\.c) var c
+    @State private var text = ""
+    var body: some View {
+        TextField("", text: $text, prompt: Text(verbatim: "Tap here, then hold 🌐 and pick Sayd").foregroundStyle(c.muted))
+            .font(.geist(15)).foregroundStyle(c.ink).tint(c.accent)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 14).frame(minHeight: 48)
+            .background(c.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityLabel("Try the Sayd keyboard here")
     }
 }
 
@@ -166,26 +226,26 @@ private struct SetupCard<Actions: View>: View {
 
     var body: some View {
         let pos = index - step
-        GeometryReader { g in
-            VStack(alignment: .leading, spacing: 0) {
-                if pos <= 0 {
-                    Hi(icon, c.accentText, 26).frame(width: 56, height: 56).background(fill == c.surface ? c.accentSoft : c.surface, in: Circle())
-                    Text(title).sayd(28, c.ink, serif: true, line: 34).padding(.top, 20).accessibilityAddTraits(.isHeader)
-                    Text(text).sayd(15, fill == c.accentSoft ? c.ink : c.muted, line: 22).padding(.top, 10)
-                    Spacer(minLength: 16)
-                    actions()
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            if pos <= 0 {
+                Hi(icon, c.accentText, 26).frame(width: 56, height: 56).background(fill == c.surface ? c.accentSoft : c.surface, in: Circle())
+                Text(title).sayd(28, c.ink, serif: true, line: 34).padding(.top, 20).accessibilityAddTraits(.isHeader)
+                Text(text).sayd(15, fill == c.accentSoft ? c.ink : c.muted, line: 22).padding(.top, 10)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) { actions() }.padding(.top, 22)
             }
-            .padding(.horizontal, 24).padding(.vertical, 26)
-            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .background(fill, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-            .scaleEffect(pos == 1 ? 0.94 : pos == 2 ? 0.88 : 1, anchor: .bottom)
-            .rotationEffect(.degrees(pos < 0 ? 14 : pos == 1 ? -4 : pos == 2 ? 4 : 0), anchor: .bottom)
-            .offset(x: pos < 0 ? g.size.width * 1.2 : 0, y: pos == 1 ? -22 : pos == 2 ? -42 : 0)
-            .opacity(pos < 0 ? 0 : 1)
-            .allowsHitTesting(pos == 0)
-            .accessibilityHidden(pos != 0)
         }
+        .padding(.horizontal, 24).padding(.vertical, 26)
+        // Behind cards keep a height, so the fan shows above the top card.
+        .frame(maxWidth: .infinity, minHeight: pos > 0 ? 300 : nil, alignment: .topLeading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .scaleEffect(pos == 1 ? 0.94 : pos == 2 ? 0.88 : 1, anchor: .bottom)
+        .rotationEffect(.degrees(pos < 0 ? 14 : pos == 1 ? -4 : pos == 2 ? 4 : 0), anchor: .bottom)
+        .offset(x: pos < 0 ? 600 : 0, y: pos == 1 ? -22 : pos == 2 ? -42 : 0)
+        .opacity(pos < 0 ? 0 : 1)
+        .allowsHitTesting(pos == 0)
+        .accessibilityHidden(pos != 0)
+        .animation(.springy(0.8, 260), value: pos)
     }
 }
 

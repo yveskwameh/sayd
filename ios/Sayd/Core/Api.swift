@@ -1,3 +1,5 @@
+import CryptoKit
+import AuthenticationServices
 import Foundation
 import UIKit
 
@@ -135,5 +137,121 @@ enum Api {
         await Account.shared.applyUsage(reply["usage"] as? [String: Any])
         throw ApiError(status: status, code: reply["error"] as? String ?? "server",
                        message: reply["message"] as? String ?? "Sayd's server answered \(status).")
+    }
+}
+
+/// Google and Apple sign-in for iPhone, the same flows as the Mac (GoogleAuth.swift and AppleAuth.swift on `app`),
+/// shown in Apple's sign-in sheet (ASWebAuthenticationSession) instead of the default browser.
+/// Google: PKCE with the same Google client (it's tied to the bundle id com.yveskwameh.sayd, which the iPhone app shares),
+/// then /v1/auth/google with Google's ID token. Apple: Sayd's server starts Apple's web sign-in and hands back
+/// sayd://apple?state=…&code=…, traded with the verifier at /v1/auth/apple/finish. No server change needed.
+@MainActor
+enum WebSignIn {
+    enum Failure: LocalizedError {
+        case cancelled
+        case failed(String)
+        var errorDescription: String? {
+            switch self {
+            case .cancelled: return nil
+            case .failed(let m): return m
+            }
+        }
+    }
+
+    static let googleClientID = "6285970191-236j02465hs34j6ocfavhdp65fq47rsi.apps.googleusercontent.com"
+    static let googleScheme = "com.googleusercontent.apps.6285970191-236j02465hs34j6ocfavhdp65fq47rsi"
+
+    /// Returns Sayd's session token and the account's email.
+    static func google() async throws -> (String, String) {
+        let verifier = randomString(48)
+        let state = randomString(24)
+        var c = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+        let redirect = "\(googleScheme):/oauth2redirect"
+        c.queryItems = [
+            .init(name: "client_id", value: googleClientID),
+            .init(name: "redirect_uri", value: redirect),
+            .init(name: "response_type", value: "code"),
+            .init(name: "scope", value: "openid email profile"),
+            .init(name: "code_challenge", value: base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))),
+            .init(name: "code_challenge_method", value: "S256"),
+            .init(name: "state", value: state),
+            .init(name: "prompt", value: "select_account"),
+        ]
+        let back = try await present(c.url!, scheme: googleScheme)
+        let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard items.first(where: { $0.name == "state" })?.value == state,
+              let code = items.first(where: { $0.name == "code" })?.value else {
+            throw Failure.failed("Google sign-in didn't work. Try again, or use your email.")
+        }
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let fields = ["code": code, "client_id": googleClientID, "code_verifier": verifier, "redirect_uri": redirect, "grant_type": "authorization_code"]
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        request.httpBody = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.value)" }
+            .joined(separator: "&").data(using: .utf8)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        guard let idToken = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["id_token"] as? String else {
+            throw Failure.failed("Google sign-in didn't work. Try again, or use your email.")
+        }
+        let reply = try await Api.send("POST", "/v1/auth/google", json: ["idToken": idToken])
+        return try finish(reply)
+    }
+
+    static func apple() async throws -> (String, String) {
+        let verifier = randomString(32)
+        let started = try await Api.send("POST", "/v1/auth/apple/start", json: ["challenge": base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))])
+        guard let urlText = started["url"] as? String, let url = URL(string: urlText), let state = started["state"] as? String else {
+            throw Failure.failed("Sign in with Apple didn't work. Try again.")
+        }
+        let back = try await present(url, scheme: "sayd")
+        let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if items.first(where: { $0.name == "error" })?.value == "cancelled" { throw Failure.cancelled }
+        guard items.first(where: { $0.name == "state" })?.value == state,
+              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+            throw Failure.failed("Sign in with Apple didn't work. Try again.")
+        }
+        let reply = try await Api.send("POST", "/v1/auth/apple/finish", json: ["state": state, "code": code, "verifier": verifier])
+        return try finish(reply)
+    }
+
+    private static func finish(_ reply: [String: Any]) throws -> (String, String) {
+        Account.shared.apply(reply)
+        guard let token = reply["token"] as? String else { throw Failure.failed("That didn't go through. Try again.") }
+        let email = (reply["user"] as? [String: Any])?["email"] as? String ?? ""
+        return (token, email)
+    }
+
+    private static var session: ASWebAuthenticationSession?
+    private static let anchor = Anchor()
+
+    private static func present(_ url: URL, scheme: String) async throws -> URL {
+        try await withCheckedThrowingContinuation { cont in
+            let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { back, error in
+                if let back { cont.resume(returning: back) }
+                else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { cont.resume(throwing: Failure.cancelled) }
+                else { cont.resume(throwing: Failure.failed("That sign-in didn't go through. Try again, or use your email.")) }
+            }
+            s.presentationContextProvider = anchor
+            session = s
+            s.start()
+        }
+    }
+
+    private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+        }
+    }
+
+    private static func randomString(_ bytes: Int) -> String {
+        var data = Data(count: bytes)
+        _ = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, bytes, $0.baseAddress!) }
+        return base64URL(data)
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 }

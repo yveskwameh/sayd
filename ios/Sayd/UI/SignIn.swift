@@ -1,5 +1,4 @@
 import SwiftUI
-import AuthenticationServices
 
 /// Welcome and sign-in, ported from Android's SignIn.kt (option B with option C's welcome picture as the first card).
 /// Three welcome cards on the spoken rings pattern, then sign-in rises as a sheet: email, then the 6-digit code.
@@ -35,7 +34,7 @@ struct SignInScreen: View {
                 ZStack {
                     ForEach([2, 1, 0], id: \.self) { i in WelcomeCard(index: i, page: page) }
                 }
-                .frame(maxWidth: 520, maxHeight: .infinity)
+                .frame(maxWidth: 520, maxHeight: .infinity, alignment: .center)
                 .gesture(DragGesture(minimumDistance: 20).onEnded { v in
                     animate(.springy(0.85, 260)) {
                         if v.translation.width < -60 && page < 2 { page += 1 } else if v.translation.width > 60 && page > 0 { page -= 1 }
@@ -77,23 +76,18 @@ private struct WelcomeCard: View {
     var body: some View {
         let pos = index - page
         let fill = pos == 0 ? c.surface : pos == 1 ? c.accentSoft : c.sunken
-        GeometryReader { g in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if pos <= 0 { content }
-                }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxWidth: .infinity, minHeight: min(440, g.size.height), maxHeight: .infinity)
-            .background(fill, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-            .scaleEffect(pos == 1 ? 0.94 : pos == 2 ? 0.88 : 1, anchor: .bottom)
-            .rotationEffect(.degrees(pos < 0 ? -10 : pos == 1 ? 3 : pos == 2 ? -3 : 0), anchor: .bottom)
-            .offset(x: pos < 0 ? -g.size.width * 1.25 : 0, y: pos == 1 ? -16 : pos == 2 ? -30 : 0)
-            .opacity(pos < 0 ? 0 : 1)
-            .accessibilityHidden(pos != 0)
+        // Hugs its content, at least 440 tall like Android, so the three cards line up. Never stretched to the screen.
+        VStack(alignment: .leading, spacing: 0) {
+            if pos <= 0 { content }
         }
+        .padding(24)
+        .frame(maxWidth: .infinity, minHeight: 440, alignment: .topLeading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .scaleEffect(pos == 1 ? 0.94 : pos == 2 ? 0.88 : 1, anchor: .bottom)
+        .rotationEffect(.degrees(pos < 0 ? -10 : pos == 1 ? 3 : pos == 2 ? -3 : 0), anchor: .bottom)
+        .offset(x: pos < 0 ? -600 : 0, y: pos == 1 ? -16 : pos == 2 ? -30 : 0)
+        .opacity(pos < 0 ? 0 : 1)
+        .accessibilityHidden(pos != 0)
     }
 
     @ViewBuilder private var content: some View {
@@ -158,7 +152,6 @@ struct CardIcon: View {
 /// Email, then the 6-digit code. The code fills itself from the keyboard's suggestion and signs in at the sixth digit.
 private struct SignInSheet: View {
     @Environment(\.c) var c
-    @Environment(\.colorScheme) var scheme
     let onSignedIn: (String, String) -> Void
     @State private var email = ""
     @State private var code = ""
@@ -174,21 +167,25 @@ private struct SignInSheet: View {
             if !sent {
                 Text("Sign in or create your account").sayd(26, c.ink, serif: true, line: 32).accessibilityAddTraits(.isHeader)
                 Text("Use the same email as on your computer and your plan comes with you.").sayd(14, c.muted, line: 20).padding(.top, 6)
-                if AppleSignIn.available {
-                    SignInWithAppleButton(.continue) { $0.requestedScopes = [.fullName, .email] } onCompletion: { apple($0) }
-                        .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-                        .frame(height: 52).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .padding(.top, 16)
-                    HStack(spacing: 12) {
-                        Rectangle().fill(c.line).frame(height: 1)
-                        Text("or use your email").sayd(13, c.muted).fixedSize()
-                        Rectangle().fill(c.line).frame(height: 1)
-                    }
-                    .padding(.vertical, 14)
-                } else {
-                    Spacer().frame(height: 16)
+                // Apple and Google side by side, like the Mac (option C, 10 Nov), in Android's button style.
+                HStack(spacing: 10) {
+                    ProviderButton(title: "Apple", busy: busyWith == "apple") {
+                        Image("logo_apple").renderingMode(.template).resizable().scaledToFit().frame(width: 18, height: 18).foregroundStyle(c.ink)
+                    } action: { provider("apple") }
+                    .accessibilityLabel("Continue with Apple")
+                    ProviderButton(title: "Google", busy: busyWith == "google") {
+                        Image("logo_google").resizable().scaledToFit().frame(width: 18, height: 18)
+                    } action: { provider("google") }
+                    .accessibilityLabel("Continue with Google")
                 }
-                TextField("", text: $email, prompt: Text("you@example.com").foregroundStyle(c.muted))
+                .padding(.top, 16)
+                HStack(spacing: 12) {
+                    Rectangle().fill(c.line).frame(height: 1)
+                    Text("or use your email").sayd(13, c.muted).fixedSize()
+                    Rectangle().fill(c.line).frame(height: 1)
+                }
+                .padding(.vertical, 14)
+                TextField("", text: $email, prompt: Text(verbatim: "you@example.com").foregroundStyle(c.muted))
                     .font(.geist(17)).foregroundStyle(c.ink).tint(c.accent)
                     .keyboardType(.emailAddress).textContentType(.emailAddress)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -260,30 +257,43 @@ private struct SignInSheet: View {
         }
     }
 
-    private func apple(_ result: Result<ASAuthorization, Error>) {
-        guard case let .success(auth) = result, let cred = auth.credential as? ASAuthorizationAppleIDCredential,
-              let data = cred.identityToken, let idToken = String(data: data, encoding: .utf8) else {
-            if case let .failure(e) = result, (e as? ASAuthorizationError)?.code != .canceled {
-                message = "Apple sign-in didn't work. Try again, or use your email."
-            }
-            return
-        }
-        let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
-        busy = true
+    @State private var busyWith: String?
+
+    private func provider(_ which: String) {
+        guard !busy, busyWith == nil else { return }
+        busyWith = which; message = nil
         Task {
             do {
-                let token = try await Api.signInWithApple(identityToken: idToken, name: name)
-                onSignedIn(token, cred.email ?? "")
-            } catch { message = error.localizedDescription }
-            busy = false
+                let (token, mail) = which == "apple" ? try await WebSignIn.apple() : try await WebSignIn.google()
+                onSignedIn(token, mail)
+            } catch {
+                if let m = (error as? LocalizedError)?.errorDescription { message = m }
+            }
+            busyWith = nil
         }
     }
 }
 
-/// Native Sign in with Apple waits for the server route /v1/auth/apple/native. Turn on once it's live on `app`.
-enum AppleSignIn { static let available = false }
+/// A white sign-in button with the provider's own logo and a hairline border (Android's GoogleButton).
+private struct ProviderButton<Logo: View>: View {
+    @Environment(\.c) var c
+    let title: String
+    let busy: Bool
+    @ViewBuilder let logo: () -> Logo
+    let action: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            if busy { ProgressView().tint(c.ink).frame(width: 18, height: 18) } else { logo() }
+            Text(title).sayd(15, c.ink, .semibold)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(c.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(c.line, lineWidth: 1))
+        .tap("Continue with \(title)", action)
+    }
+}
 
-/// Six boxes over one hidden field, so the keyboard's code suggestion and paste fill all six at once.
+/// Six boxes over one hidden field, so the keyboard's code suggestion and paste fill all six at once (Android's CodeBoxes).
 private struct CodeBoxes: View {
     @Environment(\.c) var c
     @Binding var code: String
@@ -291,29 +301,31 @@ private struct CodeBoxes: View {
     @FocusState private var focus: Bool
 
     var body: some View {
-        ZStack {
+        let chars = Array(code)
+        HStack(spacing: 8) {
+            ForEach(0..<6, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(c.sunken)
+                    .aspectRatio(0.82, contentMode: .fit)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(i == code.count && focus ? c.accent : .clear, lineWidth: 2))
+                    .overlay(Text(i < chars.count ? String(chars[i]) : "").sayd(24, c.ink, .semibold))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(
+            // The real field: invisible, behind the boxes. It takes the typing, paste and the code from Messages or Mail.
             TextField("", text: $code)
-                .keyboardType(.numberPad).textContentType(.oneTimeCode)
-                .foregroundStyle(.clear).tint(.clear)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
                 .focused($focus)
+                .opacity(0.02)
                 .onChange(of: code) { _, new in
                     let digits = String(new.filter(\.isNumber).prefix(6))
                     if digits != new { code = digits }
                     onChange(digits)
                 }
                 .accessibilityLabel("6-digit code, \(code.count) typed")
-            HStack(spacing: 8) {
-                ForEach(0..<6, id: \.self) { i in
-                    let chars = Array(code)
-                    Text(i < chars.count ? String(chars[i]) : "").sayd(24, c.ink, .semibold)
-                        .frame(maxWidth: .infinity).aspectRatio(0.82, contentMode: .fit)
-                        .background(c.sunken, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(i == code.count ? c.accent : .clear, lineWidth: 2))
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        )
         .contentShape(Rectangle())
         .onTapGesture { focus = true }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focus = true } }
