@@ -55,6 +55,7 @@ Parity:
 - Never cost people their autocorrect: the Sayd Keyboard is a voice keyboard. People type on their own keyboard and Sayd hands them back after inserting.
 - Sessions, like Wispr (Yves, 20 Nov, replaces "listen only while dictating"): people must never be sent to Sayd and back for each dictation. A session started once in Sayd keeps the mic open in the background (audio mode); every dictation in any app is then a mic tap on the Sayd Keyboard. Only audio after the mic tap is used. Audio between dictations is dropped as it arrives, never kept or sent. A session is always visible (orange dot, session Live Activity with End) and ends on End or after an idle time. A hidden web page recording inside the keyboard is tested on a real iPhone as a possible later replacement.
 
+- Screens copy the Android app (Yves, 20 Nov): port each screen from the `android` branch (git show android:android/app/src/main/java/com/yveskwameh/sayd/ui/<File>.kt), same layout, wording, tokens and motion. Never redesign a screen Android has.
 - Keyboard design: H, live words (Yves approved 20 Nov). Design canvas https://claude.ai/artifact/XWjUU5jKPyNphGmUYy3mtu, board KeyboardH. Session start screen A (board SessionA) and Live Activity B (board LiveB), Yves 20 Nov.
 
 ## 5. Shared code (copied from `app`, kept in step by hand)

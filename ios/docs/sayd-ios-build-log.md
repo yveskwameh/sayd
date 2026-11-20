@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: copy Android's screens
+- Yves: the iPhone app uses the Android app's UI, no redesign. Round 2 options dropped. Every screen Android has is ported from android/app/src/main/java/com/yveskwameh/sayd/ui to SwiftUI. Keyboard H, session start A and Live Activity B stay as the iPhone-only parts.
+
 ## 20 Nov 2026: round 2 options
 - Research round 3 (ios/docs/design/sayd-ios-research-round-3.jpg). Options on the canvas: Setup A one step per screen, Setup B one checklist; Home and History A numbers and today, B your words first; Paywall A one offer, B plans and what happens, C Free against Pro. No money-back promise on the iPhone paywall, because Apple handles App Store refunds.
 
