@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: round 1 done
+- Yves picked session start screen A and Live Activity B (word blocks while talking). B gets a waiting state between dictations (session on, time left, End session) so a session is always visible. Next: round 2 (setup and permissions, Home and History, paywall).
+
 ## 20 Nov 2026: keyboard H approved
 - Yves approved voice keyboard H (live words): slim talk pill showing the words as they're said, "Style · Polish" picker above, punctuation row, ABC, space, delete, return. Live words need on-device speech in the app during each dictation, streamed to the keyboard through the App Group; Whisper writes the final text. Still to pick: session start screen and Live Activity.
 
