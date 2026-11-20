@@ -1016,6 +1016,44 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("gift: a code that isn't text is refused", (await call("POST", "/v1/gift/open", { body: { code: { x: 1 } } })).status === 404);
 }
 
+// Feedback from the apps (feedback.ts) and where each person uses Sayd (platforms.ts), 20 Nov 2026.
+{
+  const e = `feedback+${Date.now()}@example.com`;
+  const s = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+  const v = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: s.json?.devCode } });
+  const t = v.json?.token;
+  const id = v.json?.user?.id;
+  const android = { "X-Sayd-Version": "0.2.2 (22)", "X-Sayd-Device": "Android samsung SM-G970F" };
+  await call("GET", "/v1/me", { token: t, headers: android });
+  await new Promise((r) => setTimeout(r, 300));
+  const u = sqlRows(`SELECT signup_platform, signup_device, signup_version FROM users WHERE id = '${id}'`)[0];
+  check("platforms: the first app sign-in records how they signed up", u?.signup_platform === "android" && u?.signup_device === "Android samsung SM-G970F" && u?.signup_version === "0.2.2 (22)", JSON.stringify(u));
+  await call("GET", "/v1/me", { token: t, headers: { "X-Sayd-Version": "1.0.2 (12)", "X-Sayd-Device": "Mac14,2, macOS 27.2" } });
+  await new Promise((r) => setTimeout(r, 300));
+  const p = sqlRows(`SELECT platform, app_version FROM user_platforms WHERE user_id = '${id}' ORDER BY platform`);
+  check("platforms: each platform gets its own row", p.length === 2 && p[0].platform === "android" && p[1].platform === "mac" && p[1].app_version === "1.0.2 (12)", JSON.stringify(p));
+  check("platforms: sign-up stays the first one", sqlRows(`SELECT signup_platform FROM users WHERE id = '${id}'`)[0]?.signup_platform === "android");
+
+  const send = (body, headers = android) => call("POST", "/v1/feedback", { token: t, body, headers });
+  check("feedback: needs a sign-in", (await call("POST", "/v1/feedback", { body: { answer: "great" } })).status === 401);
+  check("feedback: an empty one is refused", (await send({ source: "sheet" })).status === 400);
+  const great = await send({ source: "week", answer: "great", reviewed: true });
+  check("feedback: Great is saved and needs no reading", great.status === 200 && sqlRows(`SELECT status, reviewed, platform FROM feedback WHERE id = '${great.json?.id}'`)[0]?.status === "done");
+  const bad = await send({ source: "week", answer: "bad", reasons: ["words", "tab", "hack"], message: "  Structure dropped my last line.  ", lastError: "none" });
+  const row = sqlRows(`SELECT status, reasons, message, device, app_version, last_error FROM feedback WHERE id = '${bad.json?.id}'`)[0];
+  check("feedback: Not good with reasons and words is saved open", bad.status === 200 && row?.status === "open" && row?.reasons === "words,tab" && row?.message === "Structure dropped my last line.", JSON.stringify(row));
+  check("feedback: app details are kept when allowed", row?.device === "Android samsung SM-G970F" && row?.app_version === "0.2.2 (22)" && row?.last_error === "none");
+  const off = await send({ source: "sheet", message: "No details please", details: false });
+  const r2 = sqlRows(`SELECT device, app_version, platform FROM feedback WHERE id = '${off.json?.id}'`)[0];
+  check("feedback: with details off only the platform is kept", r2?.device === null && r2?.app_version === null && r2?.platform === "android", JSON.stringify(r2));
+  const down = await send({ source: "thumbs", answer: "down", style: "Polish", app: "Gmail" });
+  check("feedback: thumbs down keeps the style and app, never text", sqlRows(`SELECT style, app_name, message FROM feedback WHERE id = '${down.json?.id}'`)[0]?.app_name === "Gmail");
+  const long = await send({ source: "sheet", message: "x".repeat(5000) });
+  check("feedback: messages are cut at 2,000 characters", sqlRows(`SELECT length(message) n FROM feedback WHERE id = '${long.json?.id}'`)[0]?.n === 2000);
+  sql(`INSERT INTO feedback (id, user_id, created_at, source, message) SELECT 'fill' || value, '${id}', strftime('%s','now'), 'sheet', 'x' FROM json_each('[${Array.from({ length: 30 }, (_, i) => i).join(",")}]')`);
+  check("feedback: 30 a day per person at most", (await send({ source: "sheet", message: "one more" })).status === 429);
+}
+
 // Google Play billing (play.ts). A stand-in for Google on port 8797 hands out access tokens (checking the service
 // account's RS256 JWT) and answers the Play Developer API for a few purchase tokens. .dev.vars holds the test service
 // account and the stand-in's address (made by `node test/play-key.mjs`).
@@ -1025,6 +1063,11 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   const pub = createPublicKey(fs.readFileSync(new URL("./play-test-key.pem", import.meta.url), "utf8"));
   const acks = [];
   const cancels = [];
+  const revokes = [];
+  const defers = [];
+  const refunds = [];
+  const orderLookups = [];
+  const orders = new Map();
   const subs = new Map();
   const products = new Map();
   const iso = (s) => new Date(Date.now() + s * 1000).toISOString();
@@ -1053,6 +1096,34 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
     if ((m = url.pathname.match(new RegExp(`^${base}/subscriptionsv2/tokens/([^/:]+):cancel$`)))) {
       cancels.push({ token: decodeURIComponent(m[1]), body: JSON.parse((await readBody(req)) || "{}") });
       return res.end("{}");
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/subscriptionsv2/tokens/([^/:]+):revoke$`)))) {
+      const token = decodeURIComponent(m[1]);
+      revokes.push({ token, body: JSON.parse((await readBody(req)) || "{}") });
+      const s = subs.get(token);
+      if (s) s.subscriptionState = "SUBSCRIPTION_STATE_EXPIRED";
+      return res.end("{}");
+    }
+    if ((m = url.pathname.match(new RegExp(`^${base}/subscriptionsv2/tokens/([^/:]+):defer$`)))) {
+      const token = decodeURIComponent(m[1]);
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const s = subs.get(token);
+      if (!s || body.deferralContext?.etag !== s.etag) { res.statusCode = 400; return res.end("{}"); }
+      const secs = parseInt(body.deferralContext.deferDuration, 10);
+      const next = new Date(Date.parse(s.lineItems[0].expiryTime) + secs * 1000).toISOString();
+      s.lineItems[0].expiryTime = next;
+      s.etag = s.etag + "x";
+      defers.push({ token, secs });
+      return res.end(JSON.stringify({ itemExpiryTimeDetails: [{ productId: "sayd_pro", expiryTime: next }] }));
+    }
+    if (url.pathname === "/androidpublisher/v3/applications/com.yveskwameh.sayd/orders:batchGet") {
+      const ids = url.searchParams.getAll("orderIds");
+      orderLookups.push(ids);
+      return res.end(JSON.stringify({ orders: ids.filter((id) => orders.has(id)).map((id) => orders.get(id)) }));
+    }
+    if ((m = url.pathname.match(/^\/androidpublisher\/v3\/applications\/com\.yveskwameh\.sayd\/orders\/([^/:]+):refund$/))) {
+      refunds.push({ id: decodeURIComponent(m[1]), revoke: url.searchParams.get("revoke") });
+      return res.end("");
     }
     if ((m = url.pathname.match(new RegExp(`^${base}/subscriptions/([^/]+)/tokens/([^/:]+):acknowledge$`)))) {
       acks.push({ kind: "sub", product: m[1], token: decodeURIComponent(m[2]) });
@@ -1149,6 +1220,48 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   await buy(d.token, "tok-d1");
   const del = await call("DELETE", "/v1/me", { token: d.token, body: {} });
   check("play: deleting the account cancels the Play subscription", del.status === 200 && cancels.some((x) => x.token === "tok-d1" && x.body?.cancellationContext?.cancellationType === "DEVELOPER_REQUESTED_STOP_PAYMENTS"), JSON.stringify(cancels));
+
+  // The admin dashboard's Billing card and Orders table (storebilling.ts, 20 Nov 2026).
+  {
+    const e = await signIn("admin");
+    const money = (u, n = 0) => ({ currencyCode: "NGN", units: String(u), nanos: n });
+    subs.set("tok-e1", { ...sub(e.id, "SUBSCRIPTION_STATE_ACTIVE"), etag: "etag-1", lineItems: [{ ...sub(e.id, "SUBSCRIPTION_STATE_ACTIVE").lineItems[0], latestSuccessfulOrderId: "GPA.9000-1111..1" }] });
+    await buy(e.token, "tok-e1");
+    check("admin billing: the latest Play order is kept", sqlRows("SELECT order_id FROM play_purchases WHERE token = 'tok-e1'")[0]?.order_id === "GPA.9000-1111..1");
+    const order = (id, state, extra = {}) => ({ orderId: id, state, createTime: new Date().toISOString(), buyerAddress: { buyerCountry: "NG" }, total: money(8970), tax: money(670), developerRevenueInBuyerCurrency: money(7055), lineItems: [{ productId: "sayd_pro", subscriptionDetails: { basePlanId: "monthly" } }], ...extra });
+    orders.set("GPA.9000-1111", order("GPA.9000-1111", "PROCESSED"));
+    orders.set("GPA.9000-1111..0", order("GPA.9000-1111..0", "PROCESSED"));
+    orders.set("GPA.9000-1111..1", order("GPA.9000-1111..1", "REFUNDED", { orderHistory: { refundEvent: { refundDetails: { total: money(8970) } } } }));
+    const ol = await call("GET", `/__dev/user-orders/${e.id}`);
+    const list = ol.json?.orders ?? [];
+    check("admin orders: every renewal is asked for (first, ..0 and ..1)", JSON.stringify(orderLookups.at(-1)) === JSON.stringify(["GPA.9000-1111", "GPA.9000-1111..0", "GPA.9000-1111..1"]), JSON.stringify(orderLookups.at(-1)));
+    check("admin orders: three Play orders with price, tax and country", list.length === 3 && list.every((o) => o.store === "play" && o.currency === "NGN" && o.total === 8970 && o.tax === 670 && o.country === "NG"), JSON.stringify(list));
+    check("admin orders: Google's fee is total minus tax minus what Sayd keeps", list.find((o) => o.id === "GPA.9000-1111")?.fee === 1245, JSON.stringify(list[0]));
+    check("admin orders: a refunded order says refunded with the amount", list.find((o) => o.id === "GPA.9000-1111..1")?.status === "refunded" && list.find((o) => o.id === "GPA.9000-1111..1")?.refunded === 8970);
+    check("admin orders: renewals are marked", list.filter((o) => o.renewal).length === 2);
+
+    const act = (body) => call("POST", `/__dev/user-action/${e.id}`, { body });
+    const ext = await act({ action: "billing_extend", days: 7 });
+    check("admin billing: extra days move the Play renewal", ext.json?.ok === true && defers.some((x) => x.token === "tok-e1" && x.secs === 7 * 86400), JSON.stringify(ext.json));
+    check("admin billing: a bad number of days is refused", !!(await act({ action: "billing_extend", days: 0 })).json?.error);
+    const can = await act({ action: "billing_cancel" });
+    check("admin billing: cancel stops renewal on Play", can.json?.ok === true && cancels.some((x) => x.token === "tok-e1"), JSON.stringify(can.json));
+    subs.get("tok-e1").subscriptionState = "SUBSCRIPTION_STATE_ACTIVE";
+    const ref = await act({ action: "billing_refund" });
+    const meE = await call("GET", "/v1/me", { token: e.token });
+    check("admin billing: refund revokes on Play with a full refund", ref.json?.ok === true && revokes.some((x) => x.token === "tok-e1" && x.body?.revocationContext?.fullRefund), JSON.stringify(ref.json));
+    check("admin billing: refund ends Pro now", meE.json?.plan?.plan === "free", JSON.stringify(meE.json?.plan));
+    check("admin billing: nothing to cancel once Free", !!(await act({ action: "billing_cancel" })).json?.error);
+
+    // A founding place bought on Play is refunded through Play's Orders API and taken back.
+    const f = await signIn("adminf");
+    products.set("tok-f2", { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.7777-0000", obfuscatedExternalAccountId: f.id, purchaseType: 0 });
+    await buy(f.token, "tok-f2", "sayd_founder");
+    const fr = await call("POST", `/__dev/user-action/${f.id}`, { body: { action: "billing_refund" } });
+    const meF = await call("GET", "/v1/me", { token: f.token });
+    check("admin billing: a Play founding place is refunded with revoke", fr.json?.ok === true && refunds.some((x) => x.id === "GPA.7777-0000" && x.revoke === "true"), JSON.stringify(fr.json));
+    check("admin billing: the founding place is taken back", meF.json?.plan?.plan === "free");
+  }
   google.close();
 }
 

@@ -7,3 +7,15 @@ POLAR_WEBHOOK_SECRET=
 POLAR_ACCESS_TOKEN=
 # Local testing only: sign-in codes come back in the reply instead of by email.
 DEV_RETURN_CODES=1
+
+# Running test/run.mjs: the stand-ins and sandbox products the tests expect (wrangler.toml holds the live ones).
+# GOOGLE_CLIENT_IDS=test-client
+# GOOGLE_CERTS_URL=http://127.0.0.1:8799
+# APPLE_KEYS_URL=http://127.0.0.1:8798/auth/keys
+# APPLE_AUTH_URL=http://127.0.0.1:8798
+# POLAR_ENV=sandbox
+# POLAR_PRODUCT_MONTHLY=8517eda0-3a99-43b2-b5d8-d3865fdd25db
+# POLAR_PRODUCT_FOUNDER=d8991611-8edd-4b16-bc65-fa35137669ab
+# POLAR_PRODUCT_PASS3=ee81675e-b1f6-46ec-acbe-1a7e51ae1f55
+# POLAR_PRODUCT_PASS12=6515bada-9a6b-47f7-b43c-321e34904785
+# PLAY_SERVICE_ACCOUNT, PLAY_API_URL and PLAY_TOKEN_URL: run `node test/play-key.mjs`.

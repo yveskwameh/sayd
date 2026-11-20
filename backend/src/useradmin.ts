@@ -6,6 +6,8 @@ import type { Env, User } from "./env";
 import { deleteAccount, restoreAccount } from "./deleted";
 export { deleteAccount };
 import { isoWeek, looksLikeEmail, now } from "./util";
+import { AuthError } from "./auth";
+import { billingCancel, billingExtend, billingRefund } from "./storebilling";
 
 export type UserAction =
   | { action: "comp"; until: number | null }
@@ -16,7 +18,10 @@ export type UserAction =
   | { action: "suspend" }
   | { action: "unsuspend" }
   | { action: "delete"; reason?: string; by?: string }
-  | { action: "restore" };
+  | { action: "restore" }
+  | { action: "billing_cancel" }
+  | { action: "billing_refund" }
+  | { action: "billing_extend"; days: number };
 
 export type ActionResult = { ok: true; email: string; detail: Record<string, unknown> } | { error: string };
 
@@ -104,6 +109,23 @@ export async function userAction(env: Env, id: string, a: UserAction): Promise<A
       if (!user.suspended_at) return { error: "This account isn't suspended." };
       await env.DB.prepare("UPDATE users SET suspended_at = NULL WHERE id = ?").bind(id).run();
       return { ok: true, email: user.email, detail: { since: user.suspended_at } };
+    }
+    // The Billing card (storebilling.ts): the store does the work, then the plan here follows it.
+    case "billing_cancel":
+    case "billing_refund":
+    case "billing_extend": {
+      try {
+        const detail =
+          a.action === "billing_cancel" ? await billingCancel(env, user)
+          : a.action === "billing_refund" ? await billingRefund(env, user)
+          : await billingExtend(env, user, a.days);
+        return { ok: true, email: user.email, detail };
+      } catch (e) {
+        if (e instanceof AuthError) return { error: e.message };
+        const p = e as { polarStatus?: number; polarCode?: string | null };
+        if (p.polarStatus === 403) return { error: "Polar refused: the access token needs the refunds and subscriptions write scopes." };
+        return { error: "The store didn't answer. Nothing changed. Try again in a moment." };
+      }
     }
     case "delete": {
       try {

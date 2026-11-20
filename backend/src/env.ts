@@ -32,6 +32,7 @@ export type Env = {
   REVIEW_EMAIL?: string;             // the store review account (review@getsayd.xyz); its code is REVIEW_CODE
   ADMIN_EMAILS?: string;             // comma-separated; these accounts can use /v1/admin routes
   REPLY_TO?: string;                 // where replies to Sayd's emails go (hello@getsayd.xyz)
+  FEEDBACK_TO?: string;              // where feedback from the apps is emailed; falls back to REPLY_TO
   ALERTS_TO?: string;                // where the owner's alerts go (AI budget); falls back to REPLY_TO
   DEFAULT_PROVIDER: string;          // writing model for Free
   DEFAULT_MODEL: string;

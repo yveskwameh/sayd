@@ -3,6 +3,8 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
+import { saveFeedback, type FeedbackInput } from "./feedback";
+import { userOrders } from "./storebilling";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
 import { appleCallback, appleFinish, appleNotification, appleStart, type AppleForm } from "./apple";
 import type { Env, User, Variables } from "./env";
@@ -323,6 +325,16 @@ app.post("/v1/billing/play", requireUser, async (c) => {
   return c.json({ result, account: await account(c.env, after) });
 });
 
+/**
+ * Feedback from the apps: the week question, thumbs on a dictation, or the feedback sheet (feedback.ts).
+ * Body { source, answer, reasons, message, style, app, lastError, details, reviewed }. Returns { ok, id }.
+ */
+app.post("/v1/feedback", requireUser, async (c) => {
+  const body = await c.req.json<FeedbackInput>().catch(() => ({} as FeedbackInput));
+  const r = await saveFeedback(c.env, c.get("user"), body, c.req.header("X-Sayd-Version") ?? null, c.req.header("X-Sayd-Device") ?? null);
+  return c.json({ ok: true, id: r.id });
+});
+
 /** A short-lived link to Polar's customer portal (change card, invoices, cancel). Returns { url }. */
 app.post("/v1/billing/portal", requireUser, async (c) => c.json({ url: await portalLink(c.env, c.get("user")) }));
 
@@ -445,6 +457,10 @@ app.post("/v1/admin/test-emails", requireUser, async (c) => {
 
 // Local testing only (DEV_RETURN_CODES=1, never set on the live Worker): the dashboard's account actions over HTTP,
 // because the AdminRPC entrypoint can't be called from the test script.
+app.get("/__dev/user-orders/:id", async (c) => {
+  if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
+  return c.json(await userOrders(c.env, c.req.param("id")));
+});
 app.post("/__dev/user-action/:id", async (c) => {
   if (c.env.DEV_RETURN_CODES !== "1") return c.json({ error: "not_found" }, 404);
   return c.json(await userAction(c.env, c.req.param("id"), await c.req.json<UserAction>()));
@@ -590,6 +606,14 @@ export class AdminRPC extends WorkerEntrypoint<Env> {
   /** One action on one account from the dashboard (give Pro, words, edit, sign out, suspend, delete). */
   async userAction(id: string, a: UserAction) {
     return userAction(this.env, id, a);
+  }
+  /** Every order a person has across Google Play and Polar, for the user page's Plan and billing tab. */
+  async userOrders(id: string) {
+    try {
+      return await userOrders(this.env, id);
+    } catch (e) {
+      return { orders: [], problems: [e instanceof Error ? e.message : "Couldn't load orders."] };
+    }
   }
   /** Where alert emails go, for the dashboard's Alerts screen. */
   async alertsTo(): Promise<string | null> {

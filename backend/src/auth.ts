@@ -1,5 +1,6 @@
 // Sign-in: a 6-digit email code, Google or Apple (src/apple.ts), then a long-lived session token.
 
+import { touchPlatform } from "./platforms";
 import type { Context, Next } from "hono";
 import type { Env, User, Variables } from "./env";
 import { signInEmail } from "./emails";
@@ -92,7 +93,17 @@ export async function requireUser(c: C, next: Next) {
   // Which Sayd version and which Mac this sign-in uses (for the admin dashboard). Written only when it changes.
   const version = clientValue(c.req.header("X-Sayd-Version"));
   const device = clientValue(c.req.header("X-Sayd-Device"));
-  if ((version && version !== row.session_version) || (device && device !== row.session_device)) {
+  const changed = (version && version !== row.session_version) || (device && device !== row.session_device);
+  // Where this person uses Sayd and how they signed up (platforms.ts): hourly, with the session's own write.
+  if (changed || t - row.session_used > 3600) {
+    const touch = touchPlatform(c.env, row as User, version ?? row.session_version, device ?? row.session_device, t).catch(() => {});
+    try {
+      c.executionCtx.waitUntil(touch);
+    } catch {
+      await touch;
+    }
+  }
+  if (changed) {
     const write = c.env.DB.prepare("UPDATE sessions SET app_version = coalesce(?, app_version), device = coalesce(?, device) WHERE token_hash = ?")
       .bind(version, device, tokenHash)
       .run()

@@ -8,7 +8,7 @@
 import type { Env } from "./env";
 import { dollars } from "./util";
 
-export type Email = { subject: string; html: string; text: string };
+export type Email = { subject: string; html: string; text: string; replyTo?: string };
 
 const SANS = "'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const SERIF = "'Geist Serif',Georgia,'Times New Roman',serif";
@@ -521,7 +521,7 @@ export function budgetAlertEmail(
 }
 
 /** To the owner (ALERTS_TO): something needs a look (AI capacity, errors, a payment webhook, bounces, a refund). */
-export function alertEmail(env: Env, a: { title: string; lines: string[]; url?: string; button?: string; tag: string }): Email {
+export function alertEmail(env: Env, a: { title: string; lines: string[]; url?: string; button?: string; tag: string; why?: string }): Email {
   const url = a.url ?? "https://admin.getsayd.xyz/alerts";
   return {
     subject: a.title,
@@ -533,7 +533,7 @@ export function alertEmail(env: Env, a: { title: string; lines: string[]; url?: 
       heading: a.title,
       body: a.lines.map(escapeHtml).join("<br><br>"),
       button: { label: a.button ?? "Open the dashboard", url },
-      why: "You're getting this because you turned on this alert in Sayd's admin dashboard.",
+      why: a.why ?? "You're getting this because you turned on this alert in Sayd's admin dashboard.",
     }),
     text: plain([...a.lines.flatMap((l) => [l, ""]), url]),
   };
@@ -632,7 +632,7 @@ export async function sendEmail(env: Env, to: string, mail: Email): Promise<bool
       body: JSON.stringify({
         from: env.EMAIL_FROM,
         to: [to],
-        ...(env.REPLY_TO ? { reply_to: env.REPLY_TO } : {}),
+        ...(mail.replyTo || env.REPLY_TO ? { reply_to: mail.replyTo || env.REPLY_TO } : {}),
         subject: mail.subject,
         text: mail.text,
         html: mail.html,

@@ -103,6 +103,8 @@ async function play<T>(env: Env, method: string, path: string, body?: unknown): 
 
 type SubV2 = {
   subscriptionState?: string;
+  latestOrderId?: string;
+  etag?: string;
   linkedPurchaseToken?: string;
   acknowledgementState?: string;
   testPurchase?: object;
@@ -112,6 +114,7 @@ type SubV2 = {
     expiryTime?: string;
     autoRenewingPlan?: { autoRenewEnabled?: boolean; recurringPrice?: { currencyCode?: string; units?: string; nanos?: number } };
     offerDetails?: { basePlanId?: string };
+    latestSuccessfulOrderId?: string;
   }[];
 };
 
@@ -152,20 +155,24 @@ async function rowFor(env: Env, token: string) {
   return env.DB.prepare("SELECT * FROM play_purchases WHERE token = ?").bind(token).first<Row>();
 }
 
-async function saveRow(env: Env, r: { token: string; userId: string; productId: string; kind: "sub" | "founder"; state: string; expires: number | null; test: boolean }) {
+async function saveRow(env: Env, r: { token: string; userId: string; productId: string; kind: "sub" | "founder"; state: string; expires: number | null; test: boolean; orderId?: string | null }) {
   await env.DB.prepare(
-    `INSERT INTO play_purchases (token, user_id, product_id, kind, state, expires_at, is_test, checked_at, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
-     ON CONFLICT (token) DO UPDATE SET state = excluded.state, expires_at = excluded.expires_at, checked_at = excluded.checked_at`
+    `INSERT INTO play_purchases (token, user_id, product_id, kind, state, expires_at, is_test, checked_at, created_at, order_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)
+     ON CONFLICT (token) DO UPDATE SET state = excluded.state, expires_at = excluded.expires_at, checked_at = excluded.checked_at,
+       order_id = COALESCE(excluded.order_id, play_purchases.order_id)`
   )
-    .bind(r.token, r.userId, r.productId, r.kind, r.state, r.expires, r.test ? 1 : 0, now())
+    .bind(r.token, r.userId, r.productId, r.kind, r.state, r.expires, r.test ? 1 : 0, now(), r.orderId ?? null)
     .run();
 }
+
+/** The newest order of a subscription (Play keeps the old top-level field for older purchases). */
+const latestOrder = (sub: SubV2) => sub.lineItems?.[0]?.latestSuccessfulOrderId || sub.latestOrderId || null;
 
 /** Applies a checked subscription to the account it belongs to. Returns "pro", "free" or "pending". */
 async function applySubscription(env: Env, userId: string, token: string, productId: string, sub: SubV2): Promise<string> {
   const s = readSubscription(sub);
-  await saveRow(env, { token, userId, productId, kind: "sub", state: s.state, expires: s.expires, test: s.test });
+  await saveRow(env, { token, userId, productId, kind: "sub", state: s.state, expires: s.expires, test: s.test, orderId: latestOrder(sub) });
   // An upgrade, a resubscribe or a plan change gives a new token; the old one stops counting.
   if (sub.linkedPurchaseToken && sub.linkedPurchaseToken !== token) {
     await env.DB.prepare("UPDATE play_purchases SET state = 'REPLACED' WHERE token = ?").bind(sub.linkedPurchaseToken).run();
@@ -213,7 +220,7 @@ export async function verifyPlayPurchase(env: Env, user: User, token: string, pr
       throw new AuthError(409, "other_account", "This Google Play purchase belongs to another Sayd account. Sign in with that account to use it.");
     }
     const state = p.purchaseState === 0 ? "PURCHASED" : p.purchaseState === 2 ? "PENDING" : "CANCELED";
-    await saveRow(env, { token, userId: user.id, productId, kind: "founder", state, expires: null, test: p.purchaseType === 0 });
+    await saveRow(env, { token, userId: user.id, productId, kind: "founder", state, expires: null, test: p.purchaseType === 0, orderId: p.orderId ?? null });
     if (state === "PENDING") return "pending";
     if (state === "CANCELED") {
       await env.DB.prepare("UPDATE users SET plan = 'free' WHERE id = ? AND plan = 'founder' AND founder_order_id = ?").bind(user.id, PLAY_PREFIX + (p.orderId ?? token)).run();
@@ -299,4 +306,161 @@ export async function recheckPlaySubscriptions(env: Env): Promise<number> {
     }
   }
   return n;
+}
+
+// MARK: The admin dashboard's Billing card (Yves, 20 Nov 2026: manage Play Pro from the dashboard)
+
+/** The account's newest Play subscription (the one users.subscription_id points to). */
+async function currentSub(env: Env, user: User): Promise<{ token: string; sub: SubV2; productId: string }> {
+  if (!isPlaySubscription(user.subscription_id)) throw new AuthError(400, "not_play", "This person doesn't pay through Google Play.");
+  const token = tokenOf(user.subscription_id!);
+  const row = await rowFor(env, token);
+  const { status, json } = await play<SubV2>(env, "GET", `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`);
+  if (status >= 400 || !json) throw new AuthError(400, "bad_purchase", "Google Play no longer knows this subscription.");
+  return { token, sub: json, productId: row?.product_id ?? env.PLAY_PRODUCT_PRO ?? "sayd_pro" };
+}
+
+/** Stops renewal. Pro stays until the paid time runs out, then ends by itself. */
+export async function adminPlayCancel(env: Env, user: User): Promise<{ endsAt: number | null }> {
+  const { token, productId } = await currentSub(env, user);
+  await cancelPlaySubscription(env, user.subscription_id!);
+  const again = await play<SubV2>(env, "GET", `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`);
+  if (again.json) await applySubscription(env, user.id, token, productId, again.json);
+  const s = again.json ? readSubscription(again.json) : null;
+  return { endsAt: s?.ends ?? s?.expires ?? null };
+}
+
+/** Refunds the latest payment in full and ends Pro now. A founding place bought on Play is refunded and taken back. */
+export async function adminPlayRefund(env: Env, user: User): Promise<{ orderId: string | null }> {
+  if (user.plan === "founder" && user.founder_order_id?.startsWith(PLAY_PREFIX)) {
+    const orderId = user.founder_order_id.slice(PLAY_PREFIX.length);
+    const { status } = await play(env, "POST", `/orders/${encodeURIComponent(orderId)}:refund?revoke=true`);
+    if (status >= 400) throw new AuthError(502, "play_refused", "Google Play didn't refund this order. It may be older than 3 years or refunded already.");
+    await env.DB.prepare("UPDATE play_purchases SET state = 'CANCELED' WHERE user_id = ? AND kind = 'founder'").bind(user.id).run();
+    await env.DB.prepare("UPDATE users SET plan = 'free', founder_order_id = NULL WHERE id = ?").bind(user.id).run();
+    return { orderId };
+  }
+  const { token, sub } = await currentSub(env, user);
+  const { status } = await play(env, "POST", `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}:revoke`, { revocationContext: { fullRefund: {} } });
+  if (status >= 400) throw new AuthError(502, "play_refused", "Google Play didn't refund this subscription. It may have ended already.");
+  await env.DB.prepare("UPDATE play_purchases SET state = 'SUBSCRIPTION_STATE_EXPIRED', checked_at = ? WHERE token = ?").bind(now(), token).run();
+  await env.DB.prepare(
+    "UPDATE users SET plan = CASE WHEN plan = 'founder' THEN 'founder' ELSE 'free' END, renews_at = NULL, ends_at = NULL WHERE id = ? AND subscription_id = ?"
+  ).bind(user.id, user.subscription_id).run();
+  return { orderId: latestOrder(sub) };
+}
+
+/** Moves the next renewal later by `days` (1 to 365). The person keeps Pro for those days at no charge. */
+export async function adminPlayExtend(env: Env, user: User, days: number): Promise<{ until: number | null }> {
+  const d = Math.round(days);
+  if (!Number.isFinite(d) || d < 1 || d > 365) throw new AuthError(400, "bad_days", "Pick 1 to 365 days.");
+  const { token, sub, productId } = await currentSub(env, user);
+  if (!sub.etag) throw new AuthError(502, "play_refused", "Google Play didn't allow moving this renewal. Try again in a moment.");
+  const { status, json } = await play<{ itemExpiryTimeDetails?: { expiryTime?: string }[] }>(
+    env, "POST", `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}:defer`,
+    { deferralContext: { etag: sub.etag, deferDuration: `${d * 86400}s` } }
+  );
+  if (status >= 400) throw new AuthError(502, "play_refused", "Google Play didn't allow moving this renewal. It may be cancelled or on hold.");
+  const again = await play<SubV2>(env, "GET", `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`);
+  if (again.json) await applySubscription(env, user.id, token, productId, again.json);
+  return { until: toUnix(json?.itemExpiryTimeDetails?.[0]?.expiryTime) };
+}
+
+// MARK: Orders for the dashboard
+
+type Money = { currencyCode?: string; units?: string; nanos?: number };
+type PlayOrder = {
+  orderId?: string;
+  purchaseToken?: string;
+  state?: string;
+  createTime?: string;
+  buyerAddress?: { buyerCountry?: string; buyerState?: string };
+  total?: Money;
+  tax?: Money;
+  developerRevenueInBuyerCurrency?: Money;
+  lineItems?: { productId?: string; productTitle?: string; subscriptionDetails?: { basePlanId?: string } }[];
+  orderHistory?: { refundEvent?: { eventTime?: string; refundDetails?: { total?: Money } }; partialRefundEvents?: { refundDetails?: { total?: Money } }[] };
+};
+
+export type StoreOrder = {
+  store: "play" | "app_store" | "polar";
+  id: string;
+  at: number | null;
+  what: string;
+  status: "paid" | "refunded" | "partly_refunded" | "pending" | "canceled";
+  currency: string;
+  total: number;      // in the currency's main unit, such as 8970 (NGN) or 6 (USD)
+  tax: number | null;
+  fee: number | null; // the store's fee, worked out from what Sayd keeps
+  net: number | null; // what Sayd keeps after tax and the store's fee
+  refunded: number | null;
+  country: string | null;
+  test: boolean;
+  renewal: boolean;
+  link: string | null;
+};
+
+const amount = (m?: Money) => (m ? Number(m.units ?? 0) + (m.nanos ?? 0) / 1e9 : null);
+const round2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
+
+/** Every order id a subscription has had: Play numbers renewals "GPA.1234..0", "GPA.1234..1" after the first. */
+export function orderIdsFrom(latest: string): string[] {
+  const m = /^(.*)\.\.(\d+)$/.exec(latest);
+  if (!m) return [latest];
+  const n = Number(m[2]);
+  const ids = [m[1]];
+  for (let i = 0; i <= Math.min(n, 120); i++) ids.push(`${m[1]}..${i}`);
+  return ids;
+}
+
+/** All of a person's Google Play orders, newest first, from Play's Orders API. */
+export async function playOrders(env: Env, userId: string): Promise<StoreOrder[]> {
+  if (!env.PLAY_SERVICE_ACCOUNT) return [];
+  const rows = await env.DB.prepare("SELECT token, product_id, kind, order_id, is_test FROM play_purchases WHERE user_id = ?")
+    .bind(userId)
+    .all<{ token: string; product_id: string; kind: string; order_id: string | null; is_test: number }>();
+  const ids = new Set<string>();
+  const tests = new Set<string>();
+  for (const r of rows.results ?? []) {
+    if (!r.order_id) continue;
+    for (const id of r.kind === "sub" ? orderIdsFrom(r.order_id) : [r.order_id]) {
+      ids.add(id);
+      if (r.is_test) tests.add(id);
+    }
+  }
+  if (!ids.size) return [];
+  const list = [...ids].slice(0, 1000);
+  const q = list.map((id) => `orderIds=${encodeURIComponent(id)}`).join("&");
+  const { json } = await play<{ orders?: PlayOrder[] }>(env, "GET", `/orders:batchGet?${q}`);
+  const out: StoreOrder[] = [];
+  for (const o of json?.orders ?? []) {
+    const id = o.orderId ?? "";
+    const total = amount(o.total) ?? 0;
+    const tax = amount(o.tax);
+    const net = amount(o.developerRevenueInBuyerCurrency);
+    const refundedFull = amount(o.orderHistory?.refundEvent?.refundDetails?.total);
+    const partial = (o.orderHistory?.partialRefundEvents ?? []).reduce((a, e) => a + (amount(e.refundDetails?.total) ?? 0), 0);
+    const item = o.lineItems?.[0];
+    const plan = item?.subscriptionDetails?.basePlanId;
+    const status: StoreOrder["status"] =
+      o.state === "REFUNDED" ? "refunded" : o.state === "PARTIALLY_REFUNDED" ? "partly_refunded" : o.state === "PENDING" || o.state === "PENDING_REFUND" ? "pending" : o.state === "CANCELED" ? "canceled" : "paid";
+    out.push({
+      store: "play",
+      id,
+      at: toUnix(o.createTime),
+      what: plan === "yearly" ? "Pro yearly" : plan === "monthly" ? "Pro monthly" : item?.productId === env.PLAY_PRODUCT_FOUNDER ? "Founding member" : item?.productTitle || item?.productId || "Sayd",
+      status,
+      currency: o.total?.currencyCode ?? "",
+      total: round2(total)!,
+      tax: round2(tax),
+      fee: net !== null && status === "paid" ? round2(Math.max(0, total - (tax ?? 0) - net)) : null,
+      net: round2(net),
+      refunded: round2(refundedFull ?? (partial || null)),
+      country: o.buyerAddress?.buyerCountry ?? null,
+      test: tests.has(id),
+      renewal: /\.\.\d+$/.test(id),
+      link: null, // Play Console › Order management › search the order ID
+    });
+  }
+  return out.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 }
