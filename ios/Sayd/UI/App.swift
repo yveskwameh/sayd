@@ -36,6 +36,12 @@ struct RootView: View {
             }
             .accessibilityHidden(state.talk != .closed || state.confirm != nil)
 
+            if SessionEngine.shared.showScreen && state.screen == .main {
+                SessionScreen(state: state) { animate(.smooth(300)) { SessionEngine.shared.showScreen = false } }
+                    .transition(.opacity)
+                    .zIndex(4)
+            }
+
             if state.talk != .closed {
                 TalkScreen(state: state, talk: talk)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -149,6 +155,7 @@ final class TalkController {
                 state.refresh()
             }
             state.firstTalk = first
+            SessionEngine.shared.end()
             let r = Recorder()
             do {
                 try r.start()

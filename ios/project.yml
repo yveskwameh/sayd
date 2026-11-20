@@ -47,7 +47,7 @@ targets:
   SaydKeyboard:
     type: app-extension
     platform: iOS
-    sources: [Keyboard, Shared/AppGroup.swift]
+    sources: [Keyboard, Shared/AppGroup.swift, Shared/Bridge.swift, Sayd/UI/Theme.swift, Sayd/Fonts, Sayd/Assets.xcassets]
     info:
       path: Keyboard/Info.plist
       properties:
@@ -72,13 +72,14 @@ targets:
   SaydWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Shared]
+    sources: [Widgets, Shared, Sayd/Fonts, Sayd/Assets.xcassets]
     info:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Sayd
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [geist_regular.ttf, geist_medium.ttf, geist_semibold.ttf, geist_serif_regular.ttf]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

@@ -347,6 +347,14 @@ private struct SessionsPage: View {
             SettingRow(icon: "hi_wave", title: "Between dictations", sub: "The orange dot stays on, but Sayd only keeps what you say after you tap the mic.")
             SettingRow(icon: "hi_clock", title: "When it ends", sub: "After the quiet time below, or when you end it on the Lock Screen. Then open Sayd again.", divider: false)
         }
+        Group2("Now") {
+            let engine = SessionEngine.shared
+            SettingRow(icon: "hi_mic", title: engine.on ? "A session is on" : "No session right now",
+                       sub: engine.on ? "Tap to end it now" : "Tap to start one. The Sayd keyboard's mic works until it ends.",
+                       divider: false) {
+                if engine.on { engine.end() } else { Task { await engine.start() } }
+            }
+        }
         Group2("End a session after") {
             VStack(alignment: .leading, spacing: 10) {
                 let values = [5, 15, 60]

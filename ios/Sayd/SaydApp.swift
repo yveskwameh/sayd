@@ -10,7 +10,17 @@ struct SaydApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(state: state)
-                .onAppear { state.refresh(initial: true); Task { await refreshAccount() } }
+                .onOpenURL { url in
+                    // sayd://session, from the Sayd keyboard: start a session and show the session screen.
+                    guard url.scheme == "sayd", url.host == "session", Store.token != nil else { return }
+                    SessionEngine.shared.showScreen = true
+                    Task { await SessionEngine.shared.start() }
+                }
+                .onAppear {
+                    state.refresh(initial: true)
+                    SessionEngine.shared.onSaved = { [state] in state.refresh() }
+                    Task { await refreshAccount() }
+                }
                 .onChange(of: phase) { _, now in
                     guard now == .active else { return }
                     state.refresh()
