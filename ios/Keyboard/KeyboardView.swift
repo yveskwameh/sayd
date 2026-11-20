@@ -256,7 +256,7 @@ private struct KeyboardBody: View {
     private var listening: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                LiveWords(text: model.live).frame(maxWidth: .infinity, alignment: .trailing)
+                LiveWords(text: model.live).frame(maxWidth: .infinity, alignment: model.live.isEmpty ? .leading : .trailing)
                 TimelineView(.periodic(from: .now, by: 1)) { t in
                     let s = max(0, Int(t.date.timeIntervalSince(model.startedAt)))
                     Text(String(format: "Listening · %d:%02d", s / 60, s % 60)).sayd(11.5, c.onHeroMuted)

@@ -22,7 +22,7 @@ final class KeyboardViewController: UIInputViewController {
             h.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             h.view.topAnchor.constraint(equalTo: view.topAnchor),
             h.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            view.heightAnchor.constraint(equalToConstant: 262),
+            view.heightAnchor.constraint(equalToConstant: 216),
         ])
         h.didMove(toParent: self)
         host = h

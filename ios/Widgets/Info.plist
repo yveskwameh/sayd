@@ -25,5 +25,12 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>geist_regular.ttf</string>
+		<string>geist_medium.ttf</string>
+		<string>geist_semibold.ttf</string>
+		<string>geist_serif_regular.ttf</string>
+	</array>
 </dict>
 </plist>

@@ -32,7 +32,7 @@ targets:
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "Sayd listens while you dictate so it can turn your speech into text."
-        NSSpeechRecognitionUsageDescription: "Sayd can turn your speech into text on your iPhone in private mode."
+        NSSpeechRecognitionUsageDescription: "Sayd shows your words in its keyboard as you talk. This happens on your iPhone."
         CFBundleURLTypes:
           - CFBundleURLName: com.yveskwameh.sayd
             CFBundleURLSchemes: [sayd]
