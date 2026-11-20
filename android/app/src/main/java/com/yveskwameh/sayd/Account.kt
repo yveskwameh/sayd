@@ -11,6 +11,8 @@ object Account {
     const val WEEKLY_PRO_TASTE = 1_000
 
     @Volatile var name: String? = null
+    /** The Sayd user id, given to Google Play so a purchase can only count for this account (Billing.kt). */
+    @Volatile var id: String? = null
     @Volatile var plan: String = "free"
     @Volatile var cloudWords: Int = 0
     /** Free's Pro words left this week; null until the server has said. */
@@ -31,7 +33,10 @@ object Account {
     fun allows(mode: String) = isPro || mode == "instant" || mode == "pidgin" || tasting
 
     fun apply(reply: JSONObject) {
-        reply.optJSONObject("user")?.let { u -> name = u.optString("name", name ?: "") }
+        reply.optJSONObject("user")?.let { u ->
+            name = u.optString("name", name ?: "")
+            u.optString("id", "").takeIf { it.isNotEmpty() }?.let { id = it }
+        }
         reply.optJSONObject("plan")?.let { p -> plan = p.optString("plan", "free"); known = true }
         applyUsage(reply.optJSONObject("usage"))
     }
@@ -45,6 +50,6 @@ object Account {
     }
 
     fun forget() {
-        name = null; plan = "free"; cloudWords = 0; tasteLeft = null; known = false
+        name = null; id = null; plan = "free"; cloudWords = 0; tasteLeft = null; known = false
     }
 }

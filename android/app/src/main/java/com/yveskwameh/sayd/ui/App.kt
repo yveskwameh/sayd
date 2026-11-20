@@ -71,6 +71,8 @@ interface Host {
     fun openAccessibility()
     fun requestBattery()
     fun openUrl(url: String)
+    /** Opens Google Play's purchase sheet for Pro (Play build only, Billing.kt). */
+    fun buyPro(plan: com.yveskwameh.sayd.Billing.Plan)
     fun lightBars(light: Boolean)
 }
 
@@ -368,6 +370,8 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
         appearance = { Store.setAppearance(ctx, it); state.appearance = it },
         checkSetup = { state.closeDetails(); state.skipDone = false; state.setupStep = 0; state.screen = Screen.Setup },
         goPro = { host.openUrl("https://getsayd.xyz/pricing") },
+        buyPro = { host.buyPro(it) },
+        managePlay = { host.openUrl(com.yveskwameh.sayd.Billing.manageUrl()) },
         signOut = {
             val t = Store.token(ctx)
             Store.setToken(ctx, null, null)

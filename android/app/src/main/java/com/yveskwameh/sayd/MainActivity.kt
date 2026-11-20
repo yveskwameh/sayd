@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity(), Host {
         Updates.changed = { state.updates++ }
         if (BuildConfig.DEBUG) intent?.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
         Updates.start(this)
+        // Pro through Google Play (Play build only): prices, and purchases sent to Sayd's server.
+        Billing.onChange = { state.refresh(); state.billing++ }
+        Billing.start(this) { Store.token(this) }
         // Debug builds only: shows the welcome and sign-in screens without signing out (the account stays).
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("previewSignIn", false) == true) { state.previewSignIn = true; state.screen = com.yveskwameh.sayd.ui.Screen.SignIn }
         // Debug builds only: Home, History and Settings without an account (an emulator with no sign-in). Nothing is sent.
@@ -75,6 +78,8 @@ class MainActivity : ComponentActivity(), Host {
                 runOnUiThread {
                     if (!ok) Store.setToken(this, null, null)
                     state.refresh()
+                    // Renewals and cancellations made in Google Play reach the server on every open.
+                    if (ok) Billing.start(this) { Store.token(this) }
                 }
             }.start()
         }
@@ -118,6 +123,16 @@ class MainActivity : ComponentActivity(), Host {
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    override fun buyPro(plan: Billing.Plan) {
+        val id = Account.id
+        if (id == null) {
+            Billing.message = "Couldn't load your account yet. Check your connection and try again."
+            state.billing++
+            return
+        }
+        Billing.buy(this, plan, id)
     }
 
     override fun openUrl(url: String) {

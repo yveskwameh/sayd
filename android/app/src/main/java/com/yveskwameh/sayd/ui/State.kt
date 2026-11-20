@@ -53,6 +53,8 @@ class SaydState(private val app: Context) {
     var email by mutableStateOf<String?>(null)
     var planTitle by mutableStateOf("Free")
     var isPro by mutableStateOf(false)
+    /** Bumped when Google Play's prices or a purchase change (Billing.kt), so Plan and account redraws. */
+    var billing by mutableStateOf(0)
     var cloudLeft by mutableIntStateOf(Account.FREE_CLOUD_WORDS)
 
     var micOn by mutableStateOf(false)

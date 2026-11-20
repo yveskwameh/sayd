@@ -1,0 +1,230 @@
+package com.yveskwameh.sayd
+
+import android.app.Activity
+import android.content.Context
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import kotlin.concurrent.thread
+
+/**
+ * Pro bought inside the app through Google Play's billing (20 Nov 2026). Only the Play build sells this way
+ * (BuildConfig.PLAY_BILLING): Google Play's payments policy doesn't let the Play version send people to the website.
+ *
+ * The purchase belongs to the Sayd account. Play is told the Sayd user id (obfuscatedAccountId), and every purchase
+ * goes to Sayd's server (POST /v1/billing/play), which checks it with Google, gives Pro on every device and
+ * acknowledges it. Purchases are sent again whenever the app opens, so one made while offline still counts.
+ *
+ * Play Console: subscription "sayd_pro" (base plans "monthly" and "yearly") and one-time product "sayd_founder".
+ */
+object Billing {
+    const val PRO = "sayd_pro"
+    const val FOUNDER = "sayd_founder"
+
+    enum class Plan(val basePlan: String?) { Monthly("monthly"), Yearly("yearly"), Founder(null) }
+
+    /** Prices as Google Play shows them to this person, in their own currency. Null until Play has answered. */
+    @Volatile var prices: Map<Plan, String> = emptyMap()
+        private set
+    /** True while a purchase is with Google Play or with Sayd's server. */
+    @Volatile var busy = false
+        private set
+    /** True when this Google account has a Sayd Pro subscription from Google Play (Manage goes to Google Play). */
+    @Volatile var ownsPlay = false
+        private set
+    /** The last thing to tell the person (a problem, or that a payment is waiting), or null. */
+    @Volatile var message: String? = null
+
+    /** Called on the main thread whenever prices, busy, message or the plan change, so the screens redraw. */
+    var onChange: (() -> Unit)? = null
+
+    private var client: BillingClient? = null
+    private var details: Map<String, ProductDetails> = emptyMap()
+    private var appContext: Context? = null
+    private var tokenFor: (() -> String?)? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun changed() = main.post { onChange?.invoke() }
+
+    /**
+     * Connects to Google Play, reads the prices and sends any purchases Play knows about to Sayd's server.
+     * `token` gives the current Sayd session token (null when signed out). Safe to call on every app open.
+     */
+    fun start(context: Context, token: () -> String?) {
+        if (!BuildConfig.PLAY_BILLING) return
+        appContext = context.applicationContext
+        tokenFor = token
+        val c = client ?: BillingClient.newBuilder(context.applicationContext)
+            .setListener { result, purchases -> onPurchases(result, purchases) }
+            .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+            .enableAutoServiceReconnection()
+            .build()
+            .also { client = it }
+        if (c.isReady) {
+            loadPrices()
+            sync()
+            return
+        }
+        c.startConnection(object : BillingClientStateListener {
+            override fun onBillingSetupFinished(result: BillingResult) {
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    loadPrices()
+                    sync()
+                } else {
+                    SaydLog.add("billing: setup ${result.responseCode}")
+                }
+            }
+
+            override fun onBillingServiceDisconnected() {
+                // enableAutoServiceReconnection reconnects on the next call.
+            }
+        })
+    }
+
+    private fun loadPrices() {
+        val c = client ?: return
+        val subs = QueryProductDetailsParams.newBuilder().setProductList(
+            listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(PRO).setProductType(BillingClient.ProductType.SUBS).build())
+        ).build()
+        val once = QueryProductDetailsParams.newBuilder().setProductList(
+            listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(FOUNDER).setProductType(BillingClient.ProductType.INAPP).build())
+        ).build()
+        for (params in listOf(subs, once)) {
+            c.queryProductDetailsAsync(params) { result, list ->
+                if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                    SaydLog.add("billing: prices ${result.responseCode}")
+                    return@queryProductDetailsAsync
+                }
+                val found = list.productDetailsList
+                synchronized(this) { details = details + found.associateBy { it.productId } }
+                val p = prices.toMutableMap()
+                for (d in found) {
+                    if (d.productId == PRO) {
+                        for (offer in d.subscriptionOfferDetails.orEmpty()) {
+                            if (offer.offerId != null) continue // base plans only, no offers
+                            val price = offer.pricingPhases.pricingPhaseList.lastOrNull()?.formattedPrice ?: continue
+                            when (offer.basePlanId) {
+                                "monthly" -> p[Plan.Monthly] = price
+                                "yearly" -> p[Plan.Yearly] = price
+                            }
+                        }
+                    } else if (d.productId == FOUNDER) {
+                        d.oneTimePurchaseOfferDetails?.formattedPrice?.let { p[Plan.Founder] = it }
+                    }
+                }
+                prices = p
+                changed()
+            }
+        }
+    }
+
+    /** Opens Google Play's purchase sheet. `accountId` is the Sayd user id, so the purchase can only count for it. */
+    fun buy(activity: Activity, plan: Plan, accountId: String) {
+        val c = client
+        if (c == null || !c.isReady) {
+            message = "Google Play isn't ready yet. Check your connection and try again."
+            changed()
+            return
+        }
+        val product = details[if (plan == Plan.Founder) FOUNDER else PRO]
+        if (product == null) {
+            message = "Couldn't load Pro from Google Play. Try again in a moment."
+            changed()
+            loadPrices()
+            return
+        }
+        val builder = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product)
+        if (plan != Plan.Founder) {
+            val offer = product.subscriptionOfferDetails?.firstOrNull { it.basePlanId == plan.basePlan && it.offerId == null }
+            if (offer == null) {
+                message = "That plan isn't available on Google Play right now."
+                changed()
+                return
+            }
+            builder.setOfferToken(offer.offerToken)
+        }
+        val params = BillingFlowParams.newBuilder()
+            .setProductDetailsParamsList(listOf(builder.build()))
+            .setObfuscatedAccountId(accountId)
+            .build()
+        message = null
+        busy = true
+        changed()
+        val result = c.launchBillingFlow(activity, params)
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            busy = false
+            message = problem(result.responseCode)
+            changed()
+        }
+    }
+
+    private fun onPurchases(result: BillingResult, purchases: List<Purchase>?) {
+        when (result.responseCode) {
+            BillingClient.BillingResponseCode.OK -> send(purchases.orEmpty(), fromSheet = true)
+            BillingClient.BillingResponseCode.USER_CANCELED -> { busy = false; changed() }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> { busy = false; sync() }
+            else -> { busy = false; message = problem(result.responseCode); changed() }
+        }
+    }
+
+    /** Sends every purchase Play knows about to Sayd's server (on open, and after "already owned"). */
+    fun sync() {
+        val c = client ?: return
+        if (!c.isReady) return
+        for (type in listOf(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
+            c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build()) { result, list ->
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) send(list, fromSheet = false)
+            }
+        }
+    }
+
+    private fun send(purchases: List<Purchase>, fromSheet: Boolean) {
+        val token = tokenFor?.invoke()
+        if (token == null) {
+            busy = false
+            changed()
+            return
+        }
+        thread(name = "sayd-billing") {
+            var waiting = false
+            for (p in purchases) {
+                if (p.purchaseState == Purchase.PurchaseState.PENDING) { waiting = true; continue }
+                if (p.purchaseState != Purchase.PurchaseState.PURCHASED) continue
+                val product = p.products.firstOrNull() ?: continue
+                if (product == PRO) ownsPlay = true
+                // Acknowledged purchases are sent too, so a renewal or a cancellation reaches the server sooner
+                // than its own 15-minute check.
+                try {
+                    val reply = Api.playPurchase(token, p.purchaseToken, product)
+                    if (reply.optString("result") == "pending") waiting = true
+                } catch (e: ApiError) {
+                    if (fromSheet) message = e.message
+                    SaydLog.add("billing: server said ${e.code}")
+                } catch (e: Exception) {
+                    if (fromSheet) message = "Your payment went through, but Sayd couldn't confirm it yet. It will count the next time you open Sayd with a connection."
+                    SaydLog.add("billing: couldn't reach Sayd (${e.javaClass.simpleName})")
+                }
+            }
+            if (fromSheet && waiting) message = "Google Play is waiting for your payment. Pro starts as soon as it goes through."
+            busy = false
+            changed()
+        }
+    }
+
+    private fun problem(code: Int): String = when (code) {
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE, BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
+        BillingClient.BillingResponseCode.NETWORK_ERROR -> "Couldn't reach Google Play. Check your connection and try again."
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> "Google Play billing isn't available on this phone or account."
+        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE -> "That plan isn't available on Google Play right now."
+        else -> "Google Play couldn't finish the payment. Nothing was charged. Try again."
+    }
+
+    /** Google Play's own page for managing the subscription (change plan, payment method, cancel). */
+    fun manageUrl(): String = "https://play.google.com/store/account/subscriptions?package=${BuildConfig.APPLICATION_ID}&sku=$PRO"
+}

@@ -74,6 +74,16 @@ object Api {
         send("DELETE", "/v1/me", body, token)
     }
 
+    /**
+     * A Google Play purchase (Billing.kt): Sayd's server checks it with Google, gives the plan and acknowledges it.
+     * Returns { result: "pro" | "founder" | "free" | "pending", account }. Safe to send again.
+     */
+    fun playPurchase(token: String, purchaseToken: String, productId: String): JSONObject {
+        val reply = send("POST", "/v1/billing/play", JSONObject().put("token", purchaseToken).put("productId", productId), token)
+        reply.optJSONObject("account")?.let { Account.apply(it) }
+        return reply
+    }
+
     fun signOut(token: String) {
         try {
             send("POST", "/v1/auth/signout", null, token)

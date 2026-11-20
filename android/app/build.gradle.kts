@@ -60,12 +60,15 @@ android {
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "WEB_CHECKOUT", "true")
             buildConfigField("boolean", "BATTERY_PROMPT", "true")
+            buildConfigField("boolean", "PLAY_BILLING", "false")
         }
         create("play") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "WEB_CHECKOUT", "false")
             buildConfigField("boolean", "BATTERY_PROMPT", "false")
+            // Pro is sold through Google Play's billing in the Play build (Billing.kt, 20 Nov 2026).
+            buildConfigField("boolean", "PLAY_BILLING", "true")
         }
     }
 
@@ -102,4 +105,6 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    // Pro bought in the app through Google Play (Billing.kt). Only the Play build turns it on (PLAY_BILLING).
+    implementation("com.android.billingclient:billing:8.3.0")
 }

@@ -2,6 +2,13 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 20 Nov 2026: Pro through Google Play billing (for build 20)
+- Yves picked in-app Pro through Google Play: the Play build can't send people to the website to pay, and Google's billing choice programme covers only the US, UK and EEA.
+- Billing.kt (Play Billing Library 8.3.0, Play build only through BuildConfig.PLAY_BILLING): reads the prices in the person's currency, opens Google Play's sheet with the Sayd user id as obfuscatedAccountId, sends every purchase to POST /v1/billing/play (the server checks it with Google, gives the plan and acknowledges it), and sends purchases again on every open so renewals and cancellations arrive soon.
+- Plan and account (Play build, Free): plans Yearly, Monthly and Founding member with Google Play's prices, What Pro adds, Get Pro, and "Billed by Google Play. Renews until you cancel". Pro with a Play subscription: Manage on Google Play.
+- Play Console: subscription `sayd_pro` (base plans `monthly`, `yearly`) and one-time `sayd_founder`. Play only allows creating them after a bundle with the billing library is uploaded, so build 20 goes to internal testing first.
+- Backend side is on `app` (src/play.ts). Not yet built or run on the phone.
+
 ## 20 Nov 2026: the two Play warnings (for build 20)
 - Play warns on every bundle: "no deobfuscation file" and "native code without debug symbols". Neither blocks review.
 - Fix in app/build.gradle.kts, release: R8 on (isMinifyEnabled, isShrinkResources, proguard-android-optimize.txt plus app/proguard-rules.pro). The rules keep names (-dontobfuscate) so Sentry crash reports stay readable; R8 still writes mapping.txt and AGP puts it in the bundle. `ndk { debugSymbolLevel = "SYMBOL_TABLE" }` puts the symbol table of the only native library (androidx.graphics.path, from Compose) in the bundle; this needs the NDK installed in Android Studio.
