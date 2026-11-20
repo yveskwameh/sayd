@@ -2,6 +2,11 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 20 Nov 2026: the two Play warnings (for build 20)
+- Play warns on every bundle: "no deobfuscation file" and "native code without debug symbols". Neither blocks review.
+- Fix in app/build.gradle.kts, release: R8 on (isMinifyEnabled, isShrinkResources, proguard-android-optimize.txt plus app/proguard-rules.pro). The rules keep names (-dontobfuscate) so Sentry crash reports stay readable; R8 still writes mapping.txt and AGP puts it in the bundle. `ndk { debugSymbolLevel = "SYMBOL_TABLE" }` puts the symbol table of the only native library (androidx.graphics.path, from Compose) in the bundle; this needs the NDK installed in Android Studio.
+- To check on build 20: the bundle contains BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map and BUNDLE-METADATA/com.android.tools.build.debugsymbols/; the app works the same on the phone (R8 can remove code only reached by reflection; none found in the app's own code); Play shows no warnings.
+
 ## 18 Nov 2026: 0.1.9 (build 19) published to internal testing
 - Yves built it (BUILD SUCCESSFUL on the first try) and uploaded it. Claude checked it in Play Console: 19 (0.1.9) replaces 18, no errors, the same two warnings, no devices lost (8,720 phones). Notes: "History shows the words of each dictation. A Dictionary list you can add to and remove from. Easier to read in dark mode and with TalkBack. Pick each app's style from a list." Yves approved Save and publish.
 - Testers: a second tester was added to "Sayd testers" and installed from the join link (after a first failed try, most likely the invite not having reached Play yet). Play Console's "0 testers opted in" counts the closed test only, so internal testers never show there. Next: closed test setup (app content, store listing, closed track, 12 testers for 14 days).

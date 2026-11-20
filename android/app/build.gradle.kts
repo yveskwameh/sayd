@@ -37,7 +37,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 (20 Nov 2026): shrinks the app and writes mapping.txt, which goes into the bundle, so Play stops
+            // warning "no deobfuscation file". proguard-rules.pro keeps class names readable (-dontobfuscate), so
+            // Sentry crash reports stay readable without uploading the mapping to Sentry.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Native code comes only from libraries (androidx.graphics.path from Compose). The symbol table goes into
+            // the bundle so Play stops warning "you've not uploaded debug symbols". Needs the NDK installed.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
