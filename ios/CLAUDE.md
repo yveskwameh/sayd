@@ -53,7 +53,7 @@ Parity:
 
 ## 4b. Two product rules (Yves, 20 Nov 2026)
 - Never cost people their autocorrect: the Sayd Keyboard is a voice keyboard. People type on their own keyboard and Sayd hands them back after inserting.
-- Listen only while dictating: no idle session or open mic between dictations. The mic starts in Sayd for one dictation and stops when it ends.
+- Sessions, like Wispr (Yves, 20 Nov, replaces "listen only while dictating"): people must never be sent to Sayd and back for each dictation. A session started once in Sayd keeps the mic open in the background (audio mode); every dictation in any app is then a mic tap on the Sayd Keyboard. Only audio after the mic tap is used. Audio between dictations is dropped as it arrives, never kept or sent. A session is always visible (orange dot, session Live Activity with End) and ends on End or after an idle time. A hidden web page recording inside the keyboard is tested on a real iPhone as a possible later replacement.
 
 ## 5. Shared code (copied from `app`, kept in step by hand)
 Every change to one of these on `app` is copied here in the same session, and the reverse. Update the table when you sync.

@@ -2,6 +2,9 @@
 
 Newest first. Same style as the Android build log.
 
+## 20 Nov 2026: sessions, like Wispr
+- Yves doesn't want a trip to Sayd and back for every dictation. He picked sessions: start once in Sayd, then dictate from the Sayd Keyboard in any app with no switching. Between dictations the mic stays open but the audio is thrown away on the phone. Privacy rule reworded: only what's said after tapping the mic is used, a session is always visible, one tap ends it. The in-keyboard web page recording is tested on the borrowed iPhone. Session designs come back into round 1.
+
 ## 20 Nov 2026: two rules from Yves
 - Never cost people their autocorrect or predictive text. Third-party keyboards get none of Apple's autocorrect, spell check or predictions, so the Sayd Keyboard is a voice keyboard: people type on their own keyboard, switch to Sayd to talk, and Sayd hands them back after the words go in. A few keys only (space, delete, return, numbers, punctuation) for fixes and guideline 4.4.1. Keyboard A and C dropped.
 - Listen only while dictating. No idle session keeping the mic open. iOS starts the mic only in the foreground, so each keyboard dictation opens Sayd, the mic runs for that dictation and stops on Done or Cancel. Session A, B and C dropped. The Live Activity shows only during a recording.
