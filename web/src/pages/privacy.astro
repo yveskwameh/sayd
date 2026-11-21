@@ -49,6 +49,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li><b>Our cloud hosting provider</b> (USA), which runs Sayd's server and database, protects it from attacks and forwards email sent to <a href={mail}>{LEGAL.email}</a>.</li>
     <li><b>Our AI speech and language providers</b> (USA), which turn audio into text and tidy it when you use Fast, without keeping it. If we add a new kind of provider, we will update this list.</li>
     <li><b>Our crash reporting provider</b> (European Union), which receives anonymous crash reports from the Sayd app unless you turn them off.</li>
+    <li><b>Our product analytics provider</b> (European Union), which receives anonymous usage events and screen recordings with every word hidden from Sayd for Android, unless you turn them off (see Anonymous usage data below).</li>
     <li><b>Apple</b> and <b>Google</b>, when you choose to sign in with them.</li>
     <li><b>Our email delivery provider</b> (USA), which sends sign-in codes and account emails. We don't send newsletters or marketing emails.</li>
     <li><b>A public AI model library</b>, which sees the download request when the on-device model is downloaded.</li>
@@ -73,9 +74,13 @@ const mail = `mailto:${LEGAL.email}`;
     <li>No account, email, name, device id or IP address is kept with them, so they can't be linked to you. They never include audio or what you said or wrote.</li>
     <li>It's on when you install Sayd. Turn it off any time in Sayd's Settings, AI and privacy, "Share anonymous usage data"; counts not yet sent are deleted from your Mac.</li>
     <li>The daily totals are kept for up to 400 days.</li>
+    <li><b>On Android</b>, Sayd sends anonymous usage events to our product analytics provider (European Union): which of Sayd's screens you open and which of its buttons you tap, when Sayd opens and closes, your Sayd and Android versions and your phone model. It also records Sayd's own screens as you use them, with every piece of text and every image hidden, so a recording never shows what you said or what Sayd wrote. Only Sayd's screens are recorded, never other apps or Sayd's tab over them. Events carry a random ID made on your phone, never your account, email, name or IP address. They're kept for up to a year and recordings for 30 days. Turn it off any time in Sayd's Settings, AI and privacy, "Share how you use Sayd".</li>
     <li>If Sayd crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened, your Sayd version, your macOS, Windows or Android version, and on Android your phone model. No IP address, account, device id, computer or phone name, file paths with your name, or anything you said or typed is sent with it. They're kept for 30 days. On the Mac the same switch turns crash reports off; on Windows, turn off "Share anonymous crash reports" in Settings, AI and privacy; on Android, turn off "Share crash reports" in Settings, AI and privacy.</li>
   </ul>
   <p>The legal basis is our legitimate interest in making Sayd better.</p>
+
+  <h2>Feedback you send</h2>
+  <p>When you answer "How was this week with Sayd?", tap thumbs up or down after a dictation, or send feedback from Sayd, Sayd's server keeps your answer, any reasons you tick, what you write, the source of the feedback, and the style and app the dictation was in (never its text). If "Include app details" is on, it also keeps your Sayd version, phone model and the last error Sayd saw. Feedback with a message is emailed to us so we can read it and reply. It's kept while your account is open and deleted with it. The legal basis is our legitimate interest in making Sayd better.</p>
 
   <h2>Technical logs</h2>
   <p>Sayd's server keeps short technical logs, such as how long a request took and whether it failed. It also counts all cloud requests and failures every 15 minutes, with no link to anyone, so we hear quickly when something breaks; those totals are kept for two days. None of this includes what you said or wrote. Our hosting provider may process your IP address to keep the service secure.</p>
