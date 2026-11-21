@@ -112,10 +112,13 @@ fun SheetHost(state: SaydState, host: Host) {
             enter = slideInVertically(smooth(420)) { it },
             exit = slideOutVertically(smooth(300)) { it },
         ) {
+            // smooth() reads the phone's animation setting, so it's taken here, outside the transition lambda.
+            val fadeInSpec = smooth<Float>(260)
+            val fadeOutSpec = smooth<Float>(160)
             SheetCard {
                 AnimatedContent(
                     last,
-                    transitionSpec = { fadeIn(smooth(260)) togetherWith fadeOut(smooth(160)) },
+                    transitionSpec = { fadeIn(fadeInSpec) togetherWith fadeOut(fadeOutSpec) },
                     contentKey = { it?.javaClass },
                     label = "sheet",
                 ) { s ->
