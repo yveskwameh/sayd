@@ -33,6 +33,11 @@ class MainActivity : ComponentActivity(), Host {
         micDone = null
     }
 
+    /** Google Play's update screens (PlayUpdates.kt). A cancelled flexible update just stays on Google's side. */
+    private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        SaydLog.add("play update: Google's screen closed (${r.resultCode})")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -44,6 +49,8 @@ class MainActivity : ComponentActivity(), Host {
         Updates.changed = { state.updates++ }
         if (BuildConfig.DEBUG) intent?.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
         Updates.start(this)
+        PlayUpdates.changed = { state.updates++ }
+        openFeedbackFrom(intent)
         // Pro through Google Play (Play build only): prices, and purchases sent to Sayd's server.
         Billing.onChange = { state.refresh(); state.billing++ }
         Billing.start(this) { Store.token(this) }
@@ -53,10 +60,15 @@ class MainActivity : ComponentActivity(), Host {
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("previewMain", false) == true) { state.previewSignIn = true; state.screen = com.yveskwameh.sayd.ui.Screen.Main }
         // Debug builds only: adb shell am start -n com.yveskwameh.sayd/.MainActivity --ez sendTestReport true
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("sendTestReport", false) == true) CrashReports.sendTest(this)
+        // Debug builds only, for testing build 22's feedback: --ez askWeek true shows the week question now,
+        // --ez thumbsNext true makes the next paste in another app ask for thumbs.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("askWeek", false) == true) state.pendingSheet = com.yveskwameh.sayd.ui.Sheet.Week("debug")
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("thumbsNext", false) == true) Store.setPastesSinceThumbs(this, 9)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openFeedbackFrom(intent)
         if (BuildConfig.DEBUG) intent.getStringExtra("updateFeed")?.let { Updates.debugFeed = it; Updates.check(this) }
     }
 
@@ -64,6 +76,7 @@ class MainActivity : ComponentActivity(), Host {
         super.onResume()
         DevAccess.reEnableBubble(this)
         Updates.opened(this)
+        PlayUpdates.check(this, updateFlow)
         state.refresh()
         // Coming back from Android's settings: move past the card whose switch is now on.
         state.recheckSetup()
@@ -85,7 +98,22 @@ class MainActivity : ComponentActivity(), Host {
         }
     }
 
+    /** Thumbs down after a paste (BubbleService) opens Sayd on the feedback sheet, with that dictation's style and app. */
+    private fun openFeedbackFrom(i: Intent?) {
+        if (i?.getBooleanExtra("thumbsDown", false) != true) return
+        i.removeExtra("thumbsDown")
+        state.pendingSheet = com.yveskwameh.sayd.ui.Sheet.Tell(
+            Feedback.Source.Thumbs, "down", i.getStringExtra("style"), i.getStringExtra("app"),
+        )
+    }
+
     // MARK: Host
+
+    override fun askReview(done: (Boolean) -> Unit) = PlayUpdates.askReview(this, done)
+
+    override fun rateSayd() = PlayUpdates.rate(this)
+
+    override fun finishPlayUpdate() = PlayUpdates.restart()
 
     override fun requestMic(done: (Boolean) -> Unit) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

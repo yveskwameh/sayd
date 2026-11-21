@@ -74,6 +74,12 @@ interface Host {
     /** Opens Google Play's purchase sheet for Pro (Play build only, Billing.kt). */
     fun buyPro(plan: com.yveskwameh.sayd.Billing.Plan)
     fun lightBars(light: Boolean)
+    /** Google Play's review card. `done(true)` when Google's flow ran, false when it couldn't start. */
+    fun askReview(done: (Boolean) -> Unit)
+    /** Settings › Rate Sayd: Google's card, or Sayd's Play page when the card can't show. */
+    fun rateSayd()
+    /** Restarts into a Google Play update that has downloaded (PlayUpdates.kt). */
+    fun finishPlayUpdate()
 }
 
 @Composable
@@ -158,7 +164,10 @@ fun SaydApp(state: SaydState, host: Host) {
                     if (state.firstTalk) { state.screen = Screen.Main; state.tab = Tab.Home }
                 }
                 is Dictation.NothingHeard -> state.talk = Talk.Problem("Sayd didn't catch any words. Try again.")
-                is ApiError -> state.talk = Talk.Problem(result.message ?: "That didn't go through. Try again.")
+                is ApiError -> {
+                    Store.noteFailure(ctx, "server ${result.status} ${result.code}")
+                    state.talk = Talk.Problem(result.message ?: "That didn't go through. Try again.")
+                }
                 else -> {
                     Store.saveFailed(ctx, wav, Store.Failed(ctx.packageName, mode, "No connection", System.currentTimeMillis()))
                     state.refresh()
@@ -281,7 +290,28 @@ fun SaydApp(state: SaydState, host: Host) {
                 onRestyle = { restyle(it) },
                 onCopyClose = { copyAndClose() },
                 onAgain = { state.talk = Talk.Closed; startTalk(state.firstTalk) },
+                onTellUs = {
+                    state.talk = Talk.Closed
+                    state.sheet = Sheet.Tell(com.yveskwameh.sayd.Feedback.Source.Failed, app = ctx.packageName)
+                },
             )
+
+            // The week question, at a success moment, only on Home with nothing else open (Feedback.kt).
+            LaunchedEffect(state.screen, state.tab, state.talk, state.detail, state.history.size) {
+                if (state.screen != Screen.Main || state.tab != Tab.Home || state.talk != Talk.Closed || state.detail != Detail.None) return@LaunchedEffect
+                if (state.sheet != null || state.confirm != null || state.previewSignIn) return@LaunchedEffect
+                // Let Home settle (and a dictation land) first.
+                delay(1500)
+                if (state.sheet != null || state.talk != Talk.Closed || state.tab != Tab.Home) return@LaunchedEffect
+                val moment = withContext(Dispatchers.IO) { com.yveskwameh.sayd.Feedback.momentNow(ctx, state.stats.streak, state.isPro) }
+                if (moment != null && state.sheet == null && state.talk == Talk.Closed) state.sheet = Sheet.Week(moment)
+            }
+            // Thumbs down in another app (BubbleService) opens Sayd on this sheet.
+            LaunchedEffect(state.pendingSheet) {
+                state.pendingSheet?.let { state.sheet = it; state.pendingSheet = null }
+            }
+
+            SheetHost(state, host)
 
             val toast = state.toast
             if (toast != null) {
@@ -418,6 +448,13 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             state.shareCrashReports = !state.shareCrashReports
             com.yveskwameh.sayd.CrashReports.update(ctx)
         },
+        shareUsage = {
+            Store.setShareUsage(ctx, !state.shareUsage)
+            state.shareUsage = !state.shareUsage
+            com.yveskwameh.sayd.Analytics.update(ctx)
+        },
+        feedback = { source -> state.sheet = Sheet.Tell(source) },
+        rate = { host.rateSayd() },
         update = { runUpdate(ctx, state) },
         sendTestReport = { com.yveskwameh.sayd.CrashReports.sendTest(ctx); state.toast = "Test report sent" },
     )

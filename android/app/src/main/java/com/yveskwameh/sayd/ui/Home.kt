@@ -67,6 +67,7 @@ fun HomeScreen(state: SaydState, onOpenHistory: () -> Unit, onOpenEntry: (Long) 
             ) { Txt(if (state.isPro) state.planTitle else "Free plan", style = textStyle(13.sp, C.accentText, FontWeight.SemiBold)) }
         }
         UpdateCard(state)
+        PlayUpdateBar(state)
         HealthCard(state)
         if (land) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -419,6 +420,30 @@ private fun UpdateCard(state: SaydState) {
         if (u.state == com.yveskwameh.sayd.Updates.State.Ready) {
             PrimaryButton("Update", fill = C.heroAccent, ink = C.onHeroAccent) { runUpdate(ctx, state) }
         }
+    }
+}
+
+/**
+ * U2 (Yves, 20 Nov 2026): one slim line when Google Play has downloaded an update. Restart installs it and Google
+ * opens Sayd again. Play build only (PlayUpdates.kt).
+ */
+@Composable
+private fun PlayUpdateBar(state: SaydState) {
+    state.updates // redraws when the updater changes
+    if (com.yveskwameh.sayd.PlayUpdates.state != com.yveskwameh.sayd.PlayUpdates.State.Ready) return
+    Row(
+        Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(C.accentSoft)
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt("A new version of Sayd is ready", Modifier.weight(1f), textStyle(13.5.sp, C.accentText, FontWeight.SemiBold), maxLines = 1)
+        Box(
+            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(C.accent)
+                .tap(label = "Restart to update Sayd") { com.yveskwameh.sayd.PlayUpdates.restart() }
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) { Txt("Restart", style = textStyle(13.5.sp, C.onAccent, FontWeight.SemiBold)) }
     }
 }
 

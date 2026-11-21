@@ -21,7 +21,8 @@ class Offline(message: String, cause: Throwable? = null) : IOException(message, 
 /** Sayd's own server, the same routes the Mac and Windows apps use. Call these off the main thread. */
 object Api {
     private const val BASE = "https://api.getsayd.xyz"
-    private const val VERSION = "android-0.0.4"
+    /** "android-0.2.1": the real version, so the server and the dashboard know which build sent it (was fixed at 0.0.4). */
+    private val VERSION = "android-${BuildConfig.VERSION_NAME}"
     private val device = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(60)
 
     /** How long to wait for a connection. Was 10 s, which slow mobile networks ran past (14 Nov 2026). */
@@ -82,6 +83,14 @@ object Api {
         val reply = send("POST", "/v1/billing/play", JSONObject().put("token", purchaseToken).put("productId", productId), token)
         reply.optJSONObject("account")?.let { Account.apply(it) }
         return reply
+    }
+
+    /**
+     * Feedback (build 22): the week question, thumbs and the feedback sheet, the same route as the other apps.
+     * `body` has source, answer, reasons, message, style, app, lastError, details and reviewed (backend feedback.ts).
+     */
+    fun feedback(token: String, body: JSONObject) {
+        send("POST", "/v1/feedback", body, token)
     }
 
     fun signOut(token: String) {

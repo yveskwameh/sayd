@@ -116,6 +116,8 @@ object Store {
 
     @Synchronized
     fun add(c: Context, e: Entry) {
+        // Every dictation that went through counts toward the review moments (Feedback.kt), even after History is cleared.
+        prefs(c).edit().putInt("goodCount", goodCount(c) + 1).apply()
         val old = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
         val next = JSONArray()
         next.put(
@@ -160,6 +162,7 @@ object Store {
     private fun failedFile(c: Context) = File(c.filesDir, "failed.wav")
 
     fun saveFailed(c: Context, wav: ByteArray, f: Failed) {
+        noteFailure(c, f.reason)
         failedFile(c).writeBytes(wav)
         prefs(c).edit().putString("failed", JSONObject().put("app", f.app ?: "").put("mode", f.mode)
             .put("reason", f.reason).put("time", f.time).toString()).apply()
@@ -180,4 +183,33 @@ object Store {
         failedFile(c).delete()
         prefs(c).edit().remove("failed").apply()
     }
+
+    // MARK: Feedback and review moments (build 22, Feedback.kt)
+
+    /** Dictations that went through on this phone, ever. */
+    fun goodCount(c: Context) = prefs(c).getInt("goodCount", 0)
+
+    /** When the last dictation failed and why, so Sayd never asks how the week went right after one. */
+    fun noteFailure(c: Context, reason: String) =
+        prefs(c).edit().putLong("lastFailureAt", System.currentTimeMillis()).putString("lastError", reason.take(80)).apply()
+    fun lastFailureAt(c: Context) = prefs(c).getLong("lastFailureAt", 0L)
+    fun lastError(c: Context): String? = prefs(c).getString("lastError", null)
+
+    /** The week question: when it was last asked, which moments were used, and when someone said Great. */
+    fun weekAskedAt(c: Context) = prefs(c).getLong("weekAskedAt", 0L)
+    fun setWeekAskedAt(c: Context, t: Long) = prefs(c).edit().putLong("weekAskedAt", t).apply()
+    fun momentsUsed(c: Context): Set<String> = prefs(c).getStringSet("momentsUsed", emptySet()) ?: emptySet()
+    fun useMoment(c: Context, m: String) = prefs(c).edit().putStringSet("momentsUsed", momentsUsed(c) + m).apply()
+
+    /** The first day this phone saw the account on Pro, for "first week on Pro". */
+    fun proSince(c: Context) = prefs(c).getLong("proSince", 0L)
+    fun setProSince(c: Context, t: Long) = prefs(c).edit().putLong("proSince", t).apply()
+
+    /** Thumbs on pastes: dictations since the last ask, so it's about 1 in 10 and never twice in a row. */
+    fun pastesSinceThumbs(c: Context) = prefs(c).getInt("pastesSinceThumbs", 0)
+    fun setPastesSinceThumbs(c: Context, n: Int) = prefs(c).edit().putInt("pastesSinceThumbs", n).apply()
+
+    /** Settings › AI and privacy › Share how you use Sayd (PostHog, Analytics.kt). On by default (Yves, 20 Nov 2026). */
+    fun shareUsage(c: Context): Boolean = prefs(c).getBoolean("shareUsage", true)
+    fun setShareUsage(c: Context, on: Boolean) = prefs(c).edit().putBoolean("shareUsage", on).apply()
 }

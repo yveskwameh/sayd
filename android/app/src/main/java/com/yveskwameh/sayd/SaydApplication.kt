@@ -8,5 +8,6 @@ class SaydApplication : Application() {
         super.onCreate()
         SaydLog.init(this)
         CrashReports.update(this)
+        Analytics.update(this)
     }
 }

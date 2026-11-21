@@ -77,6 +77,12 @@ class SettingsActions(
     val goal: (Int) -> Unit,
     val micStyle: (String) -> Unit,
     val shareCrashReports: () -> Unit,
+    /** Settings › AI and privacy › Share how you use Sayd (Analytics.kt). */
+    val shareUsage: () -> Unit,
+    /** The feedback sheet, from Settings or the Pro section (build 22). */
+    val feedback: (com.yveskwameh.sayd.Feedback.Source) -> Unit,
+    /** Google Play's review card, or Sayd's Play page. */
+    val rate: () -> Unit,
     val sendTestReport: () -> Unit,
     val update: () -> Unit,
     /** reason, note, then done(null) on success or done(message) when it couldn't. */
@@ -171,7 +177,7 @@ private fun RowScope.SwitchTile(title: String, sub: String, on: Boolean, onClick
 
 /** Sayd's switch: a pill track with a sliding knob. `onHero` is the version on a deep green tile. */
 @Composable
-private fun Toggle(on: Boolean, onHero: Boolean = false) {
+internal fun Toggle(on: Boolean, onHero: Boolean = false) {
     val track by animateColorAsState(if (on) (if (onHero) C.heroAccent else C.accent) else C.line, smooth(300), label = "track")
     val knobX by animateDpAsState(if (on) 18.dp else 0.dp, springy(0.55f, 500f), label = "knob")
     Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
@@ -415,7 +421,12 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                         SettingRow(
                             R.drawable.hi_chart, "Share crash reports",
                             "Where in Sayd's code it broke, Sayd's version and Android's. Never your words, your account or your phone's name.",
-                            divider = false, switch = state.shareCrashReports, onClick = actions.shareCrashReports,
+                            switch = state.shareCrashReports, onClick = actions.shareCrashReports,
+                        )
+                        SettingRow(
+                            R.drawable.hi_trend, "Share how you use Sayd",
+                            "Which screens and buttons you use, and recordings of the screen with every word hidden. Never what you say.",
+                            divider = false, switch = state.shareUsage, onClick = actions.shareUsage,
                         )
                     }
                     Group("Turning speech into words") {
@@ -474,6 +485,11 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                             )
                         }
                         SettingRow(R.drawable.hi_trash, "Delete account", "Deletes it from Sayd's server", divider = false, chevron = true) { onOpen(Detail.DeleteAccount) }
+                    }
+                    // Build 22 (approved S): Help above About.
+                    Group("Help") {
+                        SettingRow(R.drawable.hi_message, "Send feedback", "Tell us what to fix or add", chevron = true) { actions.feedback(com.yveskwameh.sayd.Feedback.Source.Settings) }
+                        SettingRow(R.drawable.hi_star, "Rate Sayd", "On Google Play", divider = false, chevron = true, onClick = actions.rate)
                     }
                     Group("About") {
                         state.updates // redraws when the updater changes
@@ -825,4 +841,6 @@ private fun PlayPro(state: SaydState, actions: SettingsActions) {
         if (pick == Billing.Plan.Founder) "Paid once through Google Play." else "Billed by Google Play. Renews until you cancel, which you can do anytime in Google Play.",
         Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
     )
+    // Build 22: feedback one tap away on the Pro screen.
+    TextLink("Questions about Pro? Tell us", Modifier.padding(top = 4.dp), icon = R.drawable.hi_message) { actions.feedback(com.yveskwameh.sayd.Feedback.Source.Pro) }
 }

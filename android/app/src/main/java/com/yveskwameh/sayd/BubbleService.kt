@@ -118,6 +118,7 @@ class BubbleService : AccessibilityService() {
         // Also let go of the microphone service, or Android keeps showing the mic as in use (seen 13 Nov 2026).
         stopService(Intent(this, MicService::class.java))
         lowerOtherSounds(false)
+        hideThumbs()
         super.onDestroy()
     }
 
@@ -1035,17 +1036,21 @@ class BubbleService : AccessibilityService() {
                 Store.add(this, Store.Entry(System.currentTimeMillis(), app, result.mode, result.raw, result.text, how.label, result.engine, seconds.toDouble()))
                 SaydLog.add("done: ${Writer.shortTitle(result.mode)}, ${how.label}")
                 val words = result.text.split(Regex("""\s+""")).count { it.isNotEmpty() }
+                // T2 (build 22): about 1 in 10 pastes, ask "Did this come out right?" once the Undo pill has gone.
+                val askThumbs = how != Inserter.How.CLIPBOARD && Feedback.thumbsNow(this)
                 main.post {
                     inserter = ins
                     doneText = if (how == Inserter.How.CLIPBOARD) "Copied. Long-press and Paste"
                     else "${Writer.shortTitle(result.mode)} · $words ${if (words == 1) "word" else "words"}"
                     result.note?.let { toast(it) }
                     showDone()
+                    if (askThumbs) main.postDelayed({ showThumbs(result.mode, app) }, 4300)
                 }
             } catch (e: Dictation.NothingHeard) {
                 main.post { toast(e.message ?: ""); moveTo(State.IDLE) }
             } catch (e: ApiError) {
                 SaydLog.add("server: ${e.status} ${e.code}")
+                Store.noteFailure(this, "server ${e.status} ${e.code}")
                 if (e.code == "signed_out") Store.setToken(this, null, null)
                 val retryable = e.status >= 500 || e.status == 429
                 if (retryable) Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "Sayd's server was busy", System.currentTimeMillis()))
@@ -1089,6 +1094,81 @@ class BubbleService : AccessibilityService() {
                 moveTo(State.IDLE)
             }
         }
+    }
+
+    // MARK: Thumbs after a paste (T2, approved by Yves 20 Nov 2026)
+
+    private var thumbs: View? = null
+    private val thumbsGone = Runnable { hideThumbs() }
+
+    /**
+     * Sayd's own small bar above the keyboard in the app the words went into: "Did this come out right?" with thumbs
+     * up and down, and a thin line that runs out over 6 seconds, then it goes by itself. Thumbs up is counted. Thumbs
+     * down opens Sayd on the feedback sheet with the dictation's style and app, never its text.
+     */
+    private fun showThumbs(mode: String, app: String?) {
+        if (state != State.IDLE || recorder != null) return
+        val kb = keyboardBounds() ?: return
+        hideThumbs()
+        val bar = FrameLayout(this).apply { background = rounded(INK, 18) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(8), dp(10))
+        }
+        row.addView(label("Did this come out right?", SURFACE, 14f, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fun thumb(icon: Int, what: String, onTap: () -> Unit) = circle(icon, Color.argb(64, 127, 127, 127), SURFACE, 40, onTap).apply {
+            contentDescription = what
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        }
+        row.addView(thumb(R.drawable.hi_thumb_up, "Yes, it came out right") {
+            hideThumbs()
+            Feedback.send(this, Feedback.Source.Thumbs, "up", style = mode, app = app)
+            toast("Thanks")
+        })
+        row.addView(thumb(R.drawable.hi_thumb_down, "No, tell Sayd what went wrong") {
+            hideThumbs()
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("thumbsDown", true).putExtra("style", mode).putExtra("app", app))
+        })
+        bar.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The 6-second line along the bottom edge.
+        val line = View(this).apply { background = rounded(MINT, 2); pivotX = 0f }
+        bar.addView(line, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM).apply {
+            leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(5)
+        })
+        val width = resources.displayMetrics.widthPixels - dp(28)
+        val p = WindowManager.LayoutParams(
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(14)
+            y = kb.top - dp(64) - dp(10)
+        }
+        try {
+            wm.addView(bar, p)
+            thumbs = bar
+            bar.alpha = 0f
+            bar.translationY = dp(12).toFloat()
+            bar.animate().alpha(1f).translationY(0f).setDuration(260).start()
+            line.animate().scaleX(0f).setDuration(6000).setInterpolator(android.view.animation.LinearInterpolator()).start()
+            main.postDelayed(thumbsGone, 6000)
+            SaydLog.add("thumbs: asked in $app")
+        } catch (e: Exception) {
+            SaydLog.add("thumbs: couldn't show (${e.message})")
+        }
+    }
+
+    private fun hideThumbs() {
+        main.removeCallbacks(thumbsGone)
+        val v = thumbs ?: return
+        thumbs = null
+        try { wm.removeView(v) } catch (_: Exception) {}
     }
 
     // MARK: Lowering other sounds while you talk (like "Lower other sounds" on the Mac)

@@ -18,6 +18,10 @@ android {
         versionName = providers.gradleProperty("saydVersionName").orNull ?: "0.0.4"
         // Google sign-in (GoogleSignIn.kt): the Web OAuth client ID from Google Cloud, the same project as the Mac and
         // Windows sign-in. Not a secret. Empty hides the Google button. The backend's GOOGLE_CLIENT_IDS must list it.
+        // PostHog (Analytics.kt, build 22): the EU project's token, public (it can only send events). From
+        // -PposthogToken=phc_… or POSTHOG_TOKEN in ~/.gradle/gradle.properties. Empty keeps analytics off.
+        val posthogToken = providers.gradleProperty("posthogToken").orNull ?: providers.gradleProperty("POSTHOG_TOKEN").orNull ?: ""
+        buildConfigField("String", "POSTHOG_TOKEN", "\"$posthogToken\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"6285970191-2l6j96cms0gehn6dm64quurdipu26vo5.apps.googleusercontent.com\"")
     }
 
@@ -107,4 +111,9 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Pro bought in the app through Google Play (Billing.kt). Only the Play build turns it on (PLAY_BILLING).
     implementation("com.android.billingclient:billing:8.3.0")
+    // Build 22: Google Play's in-app updates and review card (PlayUpdates.kt).
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("com.google.android.play:review-ktx:2.0.2")
+    // Build 22: product analytics and session replay with every word hidden (Analytics.kt). 3.x, not 4.0 (out 20 Nov).
+    implementation("com.posthog:posthog-android:3.77.1")
 }

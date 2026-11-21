@@ -100,6 +100,12 @@ class SaydState(private val app: Context) {
     var toast by mutableStateOf<String?>(null)
     /** A question before anything that can't be taken back (Confirm.kt). Shown over everything. */
     var confirm by mutableStateOf<ConfirmRequest?>(null)
+    /** The week question, the feedback sheet or its thank-you (Sheets.kt). Shown over everything but a confirm. */
+    var sheet by mutableStateOf<Sheet?>(null)
+    /** A sheet asked for from outside the screens (thumbs down in another app), opened once Sayd is on screen. */
+    var pendingSheet by mutableStateOf<Sheet?>(null)
+    /** Settings › AI and privacy › Share how you use Sayd (Analytics.kt). */
+    var shareUsage by mutableStateOf(true)
     /** Debug builds: shows the sign-in screens over a signed-in account, without signing out. */
     var previewSignIn = false
 
@@ -121,6 +127,7 @@ class SaydState(private val app: Context) {
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)
         shareCrashReports = Store.shareCrashReports(app)
+        shareUsage = Store.shareUsage(app)
         micStyle = Store.micStyle(app)
         appearance = Store.appearance(app)
         tucked = Store.tuckedApps(app)

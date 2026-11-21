@@ -75,6 +75,7 @@ fun Flood(
     onRestyle: (String) -> Unit,
     onCopyClose: () -> Unit,
     onAgain: () -> Unit,
+    onTellUs: () -> Unit = {},
 ) {
     val open = state.talk != Talk.Closed
     val radius = remember { Animatable(0f) }
@@ -125,7 +126,7 @@ fun Flood(
                     Talk.Listening -> Listening(state, wave, onCancel, onDone)
                     is Talk.Writing -> Writing(t.mode)
                     is Talk.Result -> Result(state, t, onRestyle, onCopyClose, onAgain)
-                    is Talk.Problem -> Problem(t.message, onCancel, onAgain)
+                    is Talk.Problem -> Problem(t.message, onCancel, onAgain, onTellUs)
                 }
             }
         }
@@ -232,10 +233,12 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
 }
 
 @Composable
-private fun Problem(message: String, onClose: () -> Unit, onAgain: () -> Unit) {
+private fun Problem(message: String, onClose: () -> Unit, onAgain: () -> Unit, onTellUs: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Hi(R.drawable.hi_alert, C.heroAccent, 28.dp)
         Txt(message, Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(26.sp, C.onHero, serif = true, lineHeight = 34.sp))
+        // Build 22: one tap to say what went wrong.
+        TextLink("Tell us what went wrong", Modifier.padding(top = 10.dp), C.heroAccent, R.drawable.hi_message, onTellUs)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Try again", Modifier.weight(1f), R.drawable.hi_mic, C.heroAccent, C.onHeroAccent, onAgain)
