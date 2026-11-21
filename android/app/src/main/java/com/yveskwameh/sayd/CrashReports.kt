@@ -63,6 +63,18 @@ object CrashReports {
         }
     }
 
+    /**
+     * A failure on Sayd's side that didn't crash the app (Problems.kt): a short message, no words from the person.
+     * Only when crash reports are on.
+     */
+    fun reportProblem(c: Context, what: String) {
+        if (!Store.shareCrashReports(c)) return
+        try {
+            if (!running) start(c)
+            Sentry.captureMessage(what, SentryLevel.ERROR)
+        } catch (_: Exception) {}
+    }
+
     /** Debug builds: sends a test report, to check reports reach Sentry. Nothing crashes. */
     fun sendTest(c: Context) {
         if (!running) start(c)

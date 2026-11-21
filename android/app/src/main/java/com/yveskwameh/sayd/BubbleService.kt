@@ -1053,15 +1053,20 @@ class BubbleService : AccessibilityService() {
                 Store.noteFailure(this, "server ${e.status} ${e.code}")
                 if (e.code == "signed_out") Store.setToken(this, null, null)
                 val retryable = e.status >= 500 || e.status == 429
-                if (retryable) Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "Sayd's server was busy", System.currentTimeMillis()))
-                main.post { toast(if (retryable) "Didn't go through. Open Sayd to try again." else e.message ?: "Sayd's server didn't answer."); moveTo(State.IDLE) }
+                if (retryable) {
+                    Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "Sayd's side", System.currentTimeMillis()))
+                    Problems.report(this, e, "strip")
+                }
+                val p = Problems.describe(this, e)
+                main.post { toast(if (retryable) "${p.short} Your recording is kept in Sayd." else p.message); moveTo(State.IDLE) }
             } catch (e: Exception) {
                 // Keep the recording on the phone so it can be tried again without saying it again.
                 SaydLog.add("server: failed ${e.javaClass.simpleName}: ${e.message}")
-                Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "No internet", System.currentTimeMillis()))
-                // No connection (Api.Offline, 14 Nov 2026): say so, and where the recording is.
-                val text = if (e is Offline) "Couldn't reach Sayd. Your recording is kept in Sayd to try again."
-                    else "Didn't go through. Open Sayd to try again."
+                // No internet, or Sayd's side (21 Nov 2026): say which, and where the recording is.
+                val p = Problems.describe(this, e)
+                Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), if (p.kind == Problems.Kind.Offline) "No internet" else "Sayd's side", System.currentTimeMillis()))
+                if (p.kind == Problems.Kind.Ours) Problems.report(this, e, "strip")
+                val text = "${p.short} Your recording is kept in Sayd."
                 main.post { toast(text); moveTo(State.IDLE) }
             }
         }

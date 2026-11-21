@@ -126,7 +126,7 @@ fun Flood(
                     Talk.Listening -> Listening(state, wave, onCancel, onDone)
                     is Talk.Writing -> Writing(t.mode)
                     is Talk.Result -> Result(state, t, onRestyle, onCopyClose, onAgain)
-                    is Talk.Problem -> Problem(t.message, onCancel, onAgain, onTellUs)
+                    is Talk.Problem -> Problem(t.message, t.ours, t.note, onCancel, onAgain, onTellUs)
                 }
             }
         }
@@ -233,12 +233,14 @@ private fun Result(state: SaydState, r: Talk.Result, onRestyle: (String) -> Unit
 }
 
 @Composable
-private fun Problem(message: String, onClose: () -> Unit, onAgain: () -> Unit, onTellUs: () -> Unit) {
+private fun Problem(message: String, ours: Boolean, note: String?, onClose: () -> Unit, onAgain: () -> Unit, onTellUs: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Hi(R.drawable.hi_alert, C.heroAccent, 28.dp)
         Txt(message, Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(26.sp, C.onHero, serif = true, lineHeight = 34.sp))
-        // Build 22: one tap to say what went wrong.
-        TextLink("Tell us what went wrong", Modifier.padding(top = 10.dp), C.heroAccent, R.drawable.hi_message, onTellUs)
+        note?.let { Txt(it, Modifier.padding(top = 8.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp)) }
+        // Build 22: when it's on Sayd's side, one tap to send a report with the details. No internet needs no report.
+        if (ours) TextLink("Send a report", Modifier.padding(top = 10.dp), C.heroAccent, R.drawable.hi_message, onTellUs)
+        else TextLink("Tell us what went wrong", Modifier.padding(top = 10.dp), C.heroAccent, R.drawable.hi_message, onTellUs)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Try again", Modifier.weight(1f), R.drawable.hi_mic, C.heroAccent, C.onHeroAccent, onAgain)

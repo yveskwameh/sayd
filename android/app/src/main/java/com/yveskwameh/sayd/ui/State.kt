@@ -32,7 +32,8 @@ sealed class Talk {
     data object Listening : Talk()
     data class Writing(val mode: String) : Talk()
     data class Result(val raw: String, val text: String, val mode: String, val note: String?) : Talk()
-    data class Problem(val message: String) : Talk()
+    /** `ours` when it went wrong on Sayd's side: the screen then offers to send a report (Problems.kt). */
+    data class Problem(val message: String, val ours: Boolean = false, val note: String? = null) : Talk()
 }
 
 /** The four styles in the order the pill shows them. */

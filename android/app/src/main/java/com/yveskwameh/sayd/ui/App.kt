@@ -164,15 +164,23 @@ fun SaydApp(state: SaydState, host: Host) {
                     if (state.firstTalk) { state.screen = Screen.Main; state.tab = Tab.Home }
                 }
                 is Dictation.NothingHeard -> state.talk = Talk.Problem("Sayd didn't catch any words. Try again.")
-                is ApiError -> {
-                    Store.noteFailure(ctx, "server ${result.status} ${result.code}")
-                    state.talk = Talk.Problem(result.message ?: "That didn't go through. Try again.")
+                is Throwable -> {
+                    // Say whose side it's on (21 Nov 2026): no internet, or something on Sayd's side.
+                    val p = com.yveskwameh.sayd.Problems.describe(ctx, result)
+                    Store.noteFailure(ctx, if (result is ApiError) "server ${result.status} ${result.code}" else result.javaClass.simpleName)
+                    if (p.kind != com.yveskwameh.sayd.Problems.Kind.Refused) {
+                        Store.saveFailed(ctx, wav, Store.Failed(ctx.packageName, mode, if (p.kind == com.yveskwameh.sayd.Problems.Kind.Offline) "No internet" else "Sayd's side", System.currentTimeMillis()))
+                        state.refresh()
+                    }
+                    if (p.kind == com.yveskwameh.sayd.Problems.Kind.Ours) com.yveskwameh.sayd.Problems.report(ctx, result, "app")
+                    val note = when (p.kind) {
+                        com.yveskwameh.sayd.Problems.Kind.Refused -> null
+                        com.yveskwameh.sayd.Problems.Kind.Offline -> "Your recording is kept in History for 24 hours."
+                        com.yveskwameh.sayd.Problems.Kind.Ours -> if (Store.shareCrashReports(ctx)) "Your recording is kept in History for 24 hours. We've been told about this." else "Your recording is kept in History for 24 hours."
+                    }
+                    state.talk = Talk.Problem(p.message, ours = p.kind == com.yveskwameh.sayd.Problems.Kind.Ours, note = note)
                 }
-                else -> {
-                    Store.saveFailed(ctx, wav, Store.Failed(ctx.packageName, mode, "No connection", System.currentTimeMillis()))
-                    state.refresh()
-                    state.talk = Talk.Problem("That didn't go through. It's kept in History for 24 hours so you can try again.")
-                }
+                else -> state.talk = Talk.Problem("Something went wrong on our side, not yours. Try again in a moment.", ours = true)
             }
         }
     }
