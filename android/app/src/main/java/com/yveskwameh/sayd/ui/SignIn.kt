@@ -321,19 +321,13 @@ private fun SignInSheet(onOpenUrl: (String) -> Unit, onSignedIn: (String, String
     }
     LaunchedEffect(wait) { if (wait > 0) { delay(1000); wait-- } }
 
-    Column(
-        Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.surface)
-            .tap(label = null, scale = 1f) {} // keeps taps inside the sheet from closing it
-            .navigationBarsPadding().imePadding().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 20.dp),
-    ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(C.line))
-        Spacer(Modifier.height(16.dp))
+    // The app's one sheet (Sheets.kt), shared with the feedback sheets.
+    SheetSurface {
         val inS = smooth<Float>(250); val outS = smooth<Float>(150)
         AnimatedContent(sent, transitionSpec = { fadeIn(inS) togetherWith fadeOut(outS) }, label = "sheet") { codeStep ->
             Column {
                 if (!codeStep) {
-                    Txt("Sign in or create your account", Modifier.semantics { heading() }, textStyle(26.sp, C.ink, serif = true, lineHeight = 32.sp))
-                    Txt("Use the same email as on your computer and your plan comes with you.", Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    SheetHeading("Sign in or create your account", "Use the same email as on your computer and your plan comes with you.")
                     Spacer(Modifier.height(16.dp))
                     if (GoogleSignIn.available) {
                         GoogleButton(googleBusy) { google() }
@@ -362,8 +356,7 @@ private fun SignInSheet(onOpenUrl: (String) -> Unit, onSignedIn: (String, String
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(if (busy) "Sending" else "Send me a code", Modifier.fillMaxWidth(), onClick = { send() })
                 } else {
-                    Txt("Enter the code", Modifier.semantics { heading() }, textStyle(26.sp, C.ink, serif = true, lineHeight = 32.sp))
-                    Txt("We sent 6 digits to $email.", Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+                    SheetHeading("Enter the code", "We sent 6 digits to $email.")
                     Spacer(Modifier.height(16.dp))
                     CodeBoxes(code) { code = it; if (it.length == 6) verify() }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,12 +83,15 @@ import kotlin.math.atan2
  * Shown over everything but the confirm dialog, from SaydApp.
  */
 sealed class Sheet {
-    data class Week(val moment: String) : Sheet()
+    /** `start` is the answer chosen when it opens: Great, or what was picked before going on and coming back. */
+    data class Week(val moment: String, val start: String = "great") : Sheet()
     data class Tell(
         val source: Feedback.Source,
         val answer: String? = null,
         val style: String? = null,
         val app: String? = null,
+        /** The week question this came from, so Back returns to it with the same answer chosen. */
+        val from: Week? = null,
     ) : Sheet()
     data object Thanks : Sheet()
 }
@@ -97,7 +102,11 @@ fun SheetHost(state: SaydState, host: Host) {
     // The last sheet stays drawn while it slides away.
     var last by remember { mutableStateOf<Sheet?>(null) }
     if (sheet != null) last = sheet
-    BackHandler(enabled = sheet != null) { state.sheet = null }
+    // Back from the feedback sheet returns to the week question it came from, with the same answer chosen.
+    BackHandler(enabled = sheet != null) {
+        val from = (sheet as? Sheet.Tell)?.from
+        state.sheet = if (sheet is Sheet.Tell && from != null) from.copy(start = sheet.answer ?: from.start) else null
+    }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(sheet != null, enter = fadeIn(smooth(260)), exit = fadeOut(smooth(220))) {
@@ -115,7 +124,7 @@ fun SheetHost(state: SaydState, host: Host) {
             // smooth() reads the phone's animation setting, so it's taken here, outside the transition lambda.
             val fadeInSpec = smooth<Float>(260)
             val fadeOutSpec = smooth<Float>(160)
-            SheetCard {
+            SheetSurface {
                 AnimatedContent(
                     last,
                     transitionSpec = { fadeIn(fadeInSpec) togetherWith fadeOut(fadeOutSpec) },
@@ -134,23 +143,40 @@ fun SheetHost(state: SaydState, host: Host) {
     }
 }
 
-/** The sheet itself: surface, top corners, the grab line, and room for the keyboard. */
+/**
+ * One sheet for the whole app (Yves, 21 Nov 2026): sign-in and the feedback sheets share the same surface, corners,
+ * grab line, padding and left-aligned title, so every sheet looks and reads the same.
+ */
 @Composable
-private fun SheetCard(content: @Composable () -> Unit) {
+fun SheetSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth().widthIn(max = 560.dp)
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(C.surface)
-            // Taps on the sheet never reach the scrim under it.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .tap(label = null, scale = 1f) {} // keeps taps inside the sheet from closing it
             .navigationBarsPadding()
             .imePadding()
-            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
+            .padding(horizontal = 24.dp)
+            .padding(top = 12.dp, bottom = 20.dp),
     ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(4.dp)).background(C.line))
-        Spacer(Modifier.height(14.dp))
+        Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(C.line))
+        Spacer(Modifier.height(16.dp))
         content()
     }
+}
+
+/** The sheet title, left-aligned, with an optional line under it and an optional Back above it (like Settings pages). */
+@Composable
+fun SheetHeading(title: String, sub: String? = null, onBack: (() -> Unit)? = null) {
+    if (onBack != null) Row(
+        Modifier.padding(bottom = 6.dp).heightIn(min = 44.dp).tap(label = "Back", onClick = onBack).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Hi(R.drawable.hi_arrow_left, C.ink, 22.dp)
+        Txt("Back", Modifier.padding(start = 6.dp), textStyle(15.sp, C.ink, FontWeight.Medium))
+    }
+    Txt(title, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, textStyle(26.sp, C.ink, serif = true, lineHeight = 32.sp))
+    if (sub != null) Txt(sub, Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
 }
 
 // MARK: W3, the week question
@@ -161,15 +187,12 @@ private val answers = listOf("bad" to "Not good", "okay" to "Okay", "great" to "
 @Composable
 private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
     val ctx = LocalContext.current
-    var picked by remember { mutableIntStateOf(2) } // Great is chosen when it opens
+    var picked by remember(sheet) { mutableIntStateOf(answers.indexOfFirst { it.first == sheet.start }.coerceAtLeast(0)) }
     LaunchedEffect(sheet.moment) { Feedback.asked(ctx, sheet.moment) }
     Column(Modifier.fillMaxWidth()) {
-        Txt(
-            "How was this week with Sayd?", Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            textStyle(21.sp, C.ink, serif = true, align = TextAlign.Center, lineHeight = 27.sp),
-        )
+        SheetHeading("How was this week with Sayd?")
         // One even gap above and below the face and before Continue (Yves, 21 Nov 2026: the face looked cramped).
-        WeekFace(answers[picked].first, Modifier.align(Alignment.CenterHorizontally).padding(top = WEEK_GAP, bottom = WEEK_GAP).size(148.dp))
+        WeekFace(answers[picked].first, Modifier.padding(top = WEEK_GAP, bottom = WEEK_GAP).size(148.dp))
         Segmented(answers.map { it.second }, picked, labelPrefix = "This week was ") { picked = it }
         PrimaryButton("Continue", Modifier.padding(top = WEEK_GAP).fillMaxWidth()) {
             val answer = answers[picked].first
@@ -179,10 +202,10 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
                 // Google decides whether its card shows. Whether it did is sent with the answer.
                 host.askReview { shown -> Feedback.send(ctx, Feedback.Source.Week, "great", reviewed = shown) }
             } else {
-                state.sheet = Sheet.Tell(Feedback.Source.Week, answer)
+                state.sheet = Sheet.Tell(Feedback.Source.Week, answer, from = sheet)
             }
         }
-        TextLink("Not now", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), C.muted) { state.sheet = null }
+        TextLink("Not now", Modifier.padding(top = 8.dp), C.muted) { state.sheet = null }
     }
 }
 
@@ -249,7 +272,8 @@ private fun TellSheet(state: SaydState, sheet: Sheet.Tell) {
     // Okay or Not good closed without sending: the answer still counts, with nothing else.
     DisposableEffect(sheet) {
         onDispose {
-            if (!sent[0] && sheet.answer != null) Feedback.send(ctx, sheet.source, sheet.answer, style = sheet.style, app = sheet.app, details = false)
+            // Back to the week question doesn't count as an answer yet.
+            if (!sent[0] && sheet.answer != null && state.sheet !is Sheet.Week) Feedback.send(ctx, sheet.source, sheet.answer, style = sheet.style, app = sheet.app, details = false)
         }
     }
     val (title, sub) = when {
@@ -258,8 +282,7 @@ private fun TellSheet(state: SaydState, sheet: Sheet.Tell) {
         else -> "Tell us more" to "What should we fix or add?"
     }
     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState())) {
-        Txt(title, style = textStyle(25.sp, C.ink, serif = true, lineHeight = 30.sp))
-        Txt(sub, Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, lineHeight = 20.sp))
+        SheetHeading(title, sub, sheet.from?.let { w -> { state.sheet = w.copy(start = sheet.answer ?: w.start) } })
         FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Feedback.reasons.forEach { (key, label) ->
                 val on = key in ticked
@@ -327,15 +350,11 @@ private fun TellSheet(state: SaydState, sheet: Sheet.Tell) {
 @Composable
 private fun ThanksSheet(state: SaydState) {
     LaunchedEffect(Unit) { delay(3000); if (state.sheet == Sheet.Thanks) state.sheet = null }
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(C.accentSoft), contentAlignment = Alignment.Center) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.padding(bottom = 14.dp).size(56.dp).clip(CircleShape).background(C.accentSoft), contentAlignment = Alignment.Center) {
             Hi(R.drawable.hi_tick, C.accentText, 26.dp)
         }
-        Txt("Thank you", Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, textStyle(25.sp, C.ink, serif = true))
-        Txt(
-            "Yves reads every message. If you asked something, the reply comes to your email.",
-            Modifier.padding(top = 6.dp), textStyle(14.sp, C.muted, align = TextAlign.Center, lineHeight = 20.sp),
-        )
+        SheetHeading("Thank you", "Yves reads every message. If you asked something, the reply comes to your email.")
         PrimaryButton("Done", Modifier.padding(top = 16.dp).fillMaxWidth(), fill = C.sunken, ink = C.ink) { state.sheet = null }
     }
 }
