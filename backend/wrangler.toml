@@ -101,3 +101,11 @@ POLAR_PRODUCT_PASS12 = "b3307811-5c2c-4275-b5b4-fd9ddd419239"   # Sayd Pro, 12 m
 PLAY_PACKAGE = "com.yveskwameh.sayd"
 PLAY_PRODUCT_PRO = "sayd_pro"            # subscription, base plans "monthly" and "yearly"
 PLAY_PRODUCT_FOUNDER = "sayd_founder"    # one-time product, Founding member
+# App Store billing for the iPhone app (20 Nov 2026, src/appstore.ts). Product ids are made in App Store Connect ›
+# Sayd › Monetization. The In-App Purchase key's .p8 is the GitHub secret APPSTORE_PRIVATE_KEY; until it and the two ids
+# below are set, buying in the iPhone app answers "isn't ready yet" and nothing else changes.
+APPSTORE_KEY_ID = ""
+APPSTORE_ISSUER_ID = ""
+APPSTORE_PRODUCT_MONTHLY = "sayd_pro_monthly"
+APPSTORE_PRODUCT_YEARLY = "sayd_pro_yearly"
+APPSTORE_PRODUCT_FOUNDER = "sayd_founder"

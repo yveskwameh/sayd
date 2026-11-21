@@ -192,3 +192,17 @@ Google Play's payments policy says the Play version can't send people to the web
 - Manage billing for a Play subscriber opens Google Play's subscriptions page. Keep Pro answers `on_google_play` (renewal is turned back on in Google Play). Deleting the account cancels the Play subscription (`DEVELOPER_REQUESTED_STOP_PAYMENTS`). Price moves, the yearly reminder and "Pro started" emails skip Play subscribers (Google sends its own).
 - The service account: Google Cloud console, the same project as Sayd's Google sign-in › IAM and admin › Service accounts › Create (no roles needed) › Keys › Add key › JSON. Enable the "Google Play Android Developer API" in that project. Then Play Console › Users and permissions › Invite new users › the service account's email › App permissions › Sayd › View financial data, and Manage orders and subscriptions. Put the whole JSON file in the GitHub secret `PLAY_SERVICE_ACCOUNT` (the deploy copies it into the Worker). Until it's set, buying in the app answers "isn't ready yet".
 - Local tests: `node test/play-key.mjs` once (a throwaway service account and a stand-in for Google on port 8797, written to .dev.vars).
+
+## Pro bought on iPhone (App Store, 20 Nov 2026)
+
+`src/appstore.ts`. The iPhone app buys with StoreKit and sends the transaction id to `POST /v1/billing/appstore`; the Worker asks Apple's App Store Server API (live first, then the sandbox for TestFlight and App Review), ties the purchase to the account and sets the plan. `users.subscription_id` is `appstore:<original transaction id>`. Every 15 minutes, subscriptions whose paid time ran out are checked again.
+
+1. App Store Connect › Apps › Sayd › Monetization › Subscriptions: a group "Sayd Pro" with `sayd_pro_monthly` ($6) and `sayd_pro_yearly` ($54). In-App Purchases: a non-consumable `sayd_founder` ($79). The ids are in wrangler.toml (`APPSTORE_PRODUCT_*`).
+2. App Store Connect › Users and Access › Integrations › In-App Purchase: generate a key. Put its Key ID in `APPSTORE_KEY_ID` and the Issuer ID in `APPSTORE_ISSUER_ID` (wrangler.toml), and the downloaded .p8 file's text in the GitHub secret `APPSTORE_PRIVATE_KEY`.
+3. Until those are set, buying in the iPhone app answers "isn't ready yet" and nothing else changes.
+- Apple doesn't let a seller cancel someone's App Store subscription, so deleting an account can't stop it; the app tells the person to cancel in Settings.
+- Local tests: `node test/appstore-key.mjs` once (a throwaway key and a stand-in for Apple on port 8796, written to .dev.vars).
+
+## Sign in with Apple on iPhone (20 Nov 2026)
+
+The iPhone app uses Apple's built-in sheet and sends the identity token to `POST /v1/auth/apple/native`. Its audience is the bundle id (`APPLE_APP_ID`), so nothing new needs setting up, other than turning on the Sign in with Apple capability for the App ID com.yveskwameh.sayd in the Apple Developer portal.

@@ -836,6 +836,19 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   check("apple: deleting the account revokes Apple's token", del.status === 200 && revokes.at(-1)?.ok === true && revokes.at(-1)?.token === "rt-c1" && revokes.at(-1)?.hint === "refresh_token", JSON.stringify(revokes));
   check("apple: Apple's token isn't kept in the 30-day copy", !String(sqlRows(`SELECT user_json FROM deleted_users WHERE email = '${aEmail.toLowerCase()}'`)[0]?.user_json ?? "").includes('"apple_refresh":"'));
 
+  // The iPhone app's built-in Sign in with Apple: the identity token's audience is the bundle id.
+  {
+    const nEmail = `apple.ios+${stamp}@example.com`;
+    const iosClaims = (extra = {}) => ({ iss: "https://appleid.apple.com", aud: "com.yveskwameh.sayd", exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), sub: "apple-ios-" + stamp, email: nEmail, email_verified: true, ...extra });
+    const n1 = await call("POST", "/v1/auth/apple/native", { body: { identityToken: appleToken(iosClaims()), name: "Chidi Obi" } });
+    check("apple ios: a token for the bundle id signs in with the name", n1.status === 200 && typeof n1.json?.token === "string" && n1.json?.user?.email === nEmail && n1.json?.user?.name === "Chidi Obi" && n1.json?.user?.method === "apple", JSON.stringify(n1.json));
+    const n2 = await call("POST", "/v1/auth/apple/native", { body: { identityToken: appleToken(iosClaims({ email: undefined })) } });
+    check("apple ios: signing in again finds the same account by Apple's id", n2.status === 200 && n2.json?.user?.id === n1.json?.user?.id, JSON.stringify(n2.json?.user));
+    check("apple ios: a token for the web Services ID is refused here", (await call("POST", "/v1/auth/apple/native", { body: { identityToken: appleToken(iosClaims({ aud: SVC, sub: "x-" + stamp })) } })).status === 401);
+    check("apple ios: a tampered token is refused", (await call("POST", "/v1/auth/apple/native", { body: { identityToken: appleToken(iosClaims(), { tamper: true }) } })).status === 401);
+    check("apple ios: an expired token is refused", (await call("POST", "/v1/auth/apple/native", { body: { identityToken: appleToken(iosClaims({ exp: Math.floor(Date.now() / 1000) - 10 })) } })).status === 401);
+    check("apple ios: no token is refused", (await call("POST", "/v1/auth/apple/native", { body: {} })).status === 401);
+  }
   appleServer.close();
   certs2.close();
 }
@@ -1263,6 +1276,103 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
     check("admin billing: the founding place is taken back", meF.json?.plan?.plan === "free");
   }
   google.close();
+}
+
+// App Store billing (appstore.ts). A stand-in for Apple's App Store Server API on port 8796 checks the ES256 token
+// (made with the key from `node test/appstore-key.mjs`) and answers for a few transactions.
+{
+  const fs = await import("node:fs");
+  const { createHash, createPublicKey, createVerify } = await import("node:crypto");
+  const pub = createPublicKey(fs.readFileSync(new URL("./appstore-test-key.pem", import.meta.url), "utf8"));
+  const txs = new Map();
+  const statuses = new Map();
+  const jws = (o) => `e30.${Buffer.from(JSON.stringify(o)).toString("base64url")}.sig`;
+  const tokenOK = (auth) => {
+    const [h, p, s] = String(auth ?? "").replace(/^Bearer /, "").split(".");
+    if (!s) return false;
+    const head = JSON.parse(Buffer.from(h, "base64url").toString());
+    const body = JSON.parse(Buffer.from(p, "base64url").toString());
+    const v = createVerify("SHA256");
+    v.update(`${h}.${p}`);
+    return v.verify({ key: pub, dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url")) && head.alg === "ES256" && head.kid === "ASCTEST123"
+      && body.iss === "issuer-test" && body.aud === "appstoreconnect-v1" && body.bid === "com.yveskwameh.sayd";
+  };
+  const store = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (!tokenOK(req.headers.authorization)) { res.statusCode = 401; return res.end("{}"); }
+    let m;
+    if ((m = req.url.match(/^\/inApps\/v1\/transactions\/(\d+)$/))) {
+      const t = txs.get(m[1]);
+      if (!t) { res.statusCode = 404; return res.end("{}"); }
+      return res.end(JSON.stringify({ signedTransactionInfo: jws(t) }));
+    }
+    if ((m = req.url.match(/^\/inApps\/v1\/subscriptions\/(\d+)$/))) {
+      const st = statuses.get(m[1]);
+      if (!st) { res.statusCode = 404; return res.end("{}"); }
+      return res.end(JSON.stringify({ data: [{ lastTransactions: [{ originalTransactionId: m[1], status: st.status, signedTransactionInfo: jws(st.tx), signedRenewalInfo: jws({ autoRenewStatus: st.autoRenew ? 1 : 0 }) }] }] }));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => store.listen(8796, "127.0.0.1", r));
+
+  const uuidFor = (id) => {
+    const h = createHash("sha256").update("sayd-account:" + id).digest("hex").slice(0, 32);
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  };
+  const signIn = async (who) => {
+    const e = `appstore.${who}+${Date.now()}@example.com`;
+    const s = await call("POST", "/v1/auth/email/start", { body: { email: e } });
+    const v = await call("POST", "/v1/auth/email/verify", { body: { email: e, code: s.json?.devCode } });
+    return { token: v.json?.token, id: v.json?.user?.id };
+  };
+  const later = (days) => Date.now() + days * 86400000;
+  const buy = (t, transactionId) => call("POST", "/v1/billing/appstore", { token: t, body: { transactionId } });
+
+  const a = await signIn("a");
+  txs.set("1001", { transactionId: "1001", originalTransactionId: "5001", productId: "sayd_pro_yearly", bundleId: "com.yveskwameh.sayd", appAccountToken: uuidFor(a.id), expiresDate: later(365), environment: "Sandbox" });
+  statuses.set("5001", { status: 1, autoRenew: true, tx: txs.get("1001") });
+  const r1 = await buy(a.token, "1001");
+  check("appstore: an active yearly subscription gives Pro, yearly", r1.status === 200 && r1.json?.result === "pro" && r1.json?.account?.plan?.billing === "yearly" && !!r1.json?.account?.plan?.renewsAt, JSON.stringify(r1.json));
+  check("appstore: the account's subscription is appstore:<original id>", sqlRows(`SELECT subscription_id FROM users WHERE id = '${a.id}'`)[0]?.subscription_id === "appstore:5001");
+  check("appstore: sending it again is fine", (await buy(a.token, "1001")).json?.result === "pro");
+  check("appstore: a sandbox purchase is marked as a test", sqlRows("SELECT is_test FROM appstore_purchases WHERE original_id = '5001'")[0]?.is_test === 1);
+
+  const b = await signIn("b");
+  check("appstore: another account can't use the same purchase", (await buy(b.token, "1001")).status === 409);
+  txs.set("1002", { transactionId: "1002", originalTransactionId: "5002", productId: "sayd_pro_monthly", bundleId: "com.yveskwameh.sayd", appAccountToken: uuidFor(a.id), expiresDate: later(30) });
+  check("appstore: a purchase made for another account is refused", (await buy(b.token, "1002")).status === 409);
+  check("appstore: an unknown transaction is refused", (await buy(b.token, "9999")).status === 400);
+  check("appstore: a transaction id that isn't a number is refused", (await buy(b.token, "abc")).status === 400);
+  txs.set("1003", { transactionId: "1003", originalTransactionId: "5003", productId: "coins", bundleId: "com.yveskwameh.sayd", appAccountToken: uuidFor(b.id) });
+  check("appstore: a product Sayd doesn't sell is refused", (await buy(b.token, "1003")).status === 400);
+  txs.set("1004", { transactionId: "1004", originalTransactionId: "5004", productId: "sayd_pro_monthly", bundleId: "com.other.app", appAccountToken: uuidFor(b.id) });
+  check("appstore: another app's purchase is refused", (await buy(b.token, "1004")).status === 400);
+
+  // Renewal turned off: Pro stays until the paid time ends.
+  txs.set("1005", { transactionId: "1005", originalTransactionId: "5005", productId: "sayd_pro_monthly", bundleId: "com.yveskwameh.sayd", appAccountToken: uuidFor(b.id), expiresDate: later(20) });
+  statuses.set("5005", { status: 1, autoRenew: false, tx: txs.get("1005") });
+  const r5 = await buy(b.token, "1005");
+  check("appstore: renewal off keeps Pro with an end date", r5.json?.result === "pro" && r5.json?.account?.plan?.billing === "monthly" && !!r5.json?.account?.plan?.endsAt && !r5.json?.account?.plan?.renewsAt, JSON.stringify(r5.json?.account?.plan));
+  const portal = await call("POST", "/v1/billing/portal", { token: b.token });
+  check("appstore: Manage billing opens the App Store's subscriptions page", portal.json?.url === "https://apps.apple.com/account/subscriptions", JSON.stringify(portal.json));
+  const resume = await call("POST", "/v1/billing/resume", { token: b.token });
+  check("appstore: Keep Pro points to the App Store", resume.status === 409 && resume.json?.error === "on_app_store", JSON.stringify(resume.json));
+
+  // Refunded (revoked) ends Pro.
+  statuses.set("5005", { status: 5, autoRenew: false, tx: { ...txs.get("1005"), revocationDate: Date.now() } });
+  const r6 = await buy(b.token, "1005");
+  check("appstore: a refunded subscription ends Pro", r6.json?.result === "free" && r6.json?.account?.plan?.plan === "free", JSON.stringify(r6.json));
+
+  // Founding member, bought once.
+  const c = await signIn("c");
+  txs.set("1006", { transactionId: "1006", originalTransactionId: "5006", productId: "sayd_founder", bundleId: "com.yveskwameh.sayd", appAccountToken: uuidFor(c.id) });
+  const f = await buy(c.token, "1006");
+  check("appstore: a Founding member purchase makes a founder with a seat", f.json?.result === "founder" && f.json?.account?.plan?.plan === "founder" && f.json?.account?.plan?.founderSeat >= 1, JSON.stringify(f.json));
+  check("appstore: the founding order is kept as appstore:<id>", sqlRows(`SELECT founder_order_id FROM users WHERE id = '${c.id}'`)[0]?.founder_order_id === "appstore:5006");
+  txs.set("1006", { ...txs.get("1006"), revocationDate: Date.now() });
+  check("appstore: a refunded Founding member purchase ends it", (await buy(c.token, "1006")).json?.account?.plan?.plan === "free");
+  store.close();
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -66,10 +66,11 @@ jobs:
           APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
           REVIEW_CODE: ${{ secrets.REVIEW_CODE }}
           PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
         run: |
           # Only secrets that are set are sent. The file lives in the runner's temp folder and is deleted at once.
           node -e '
-            const names = ["AUTH_SECRET","GROQ_API_KEY","CEREBRAS_API_KEY","GEMINI_API_KEY","ANTHROPIC_API_KEY","MOONSHOT_API_KEY","RESEND_API_KEY","POLAR_WEBHOOK_SECRET","POLAR_ACCESS_TOKEN","WEB_DEPLOY_HOOK","GOOGLE_DESKTOP_SECRET","APPLE_PRIVATE_KEY","REVIEW_CODE","PLAY_SERVICE_ACCOUNT"];
+            const names = ["AUTH_SECRET","GROQ_API_KEY","CEREBRAS_API_KEY","GEMINI_API_KEY","ANTHROPIC_API_KEY","MOONSHOT_API_KEY","RESEND_API_KEY","POLAR_WEBHOOK_SECRET","POLAR_ACCESS_TOKEN","WEB_DEPLOY_HOOK","GOOGLE_DESKTOP_SECRET","APPLE_PRIVATE_KEY","REVIEW_CODE","PLAY_SERVICE_ACCOUNT","APPSTORE_PRIVATE_KEY"];
             const out = {};
             for (const n of names) if (process.env[n]) out[n] = process.env[n];
             if (!out.AUTH_SECRET) { console.error("AUTH_SECRET is missing in GitHub secrets."); process.exit(1); }

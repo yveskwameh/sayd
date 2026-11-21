@@ -20,6 +20,7 @@ export type Env = {
   WEB_DEPLOY_HOOK?: string;
   REVIEW_CODE?: string;              // 6 digits: the fixed sign-in code for REVIEW_EMAIL (store reviewers), never emailed
   APPLE_PRIVATE_KEY?: string;        // Sign in with Apple key (.p8, PEM): signs the client secret for revoking on account deletion
+  APPSTORE_PRIVATE_KEY?: string;     // App Store Connect In-App Purchase key (.p8, PEM): the App Store Server API (appstore.ts)
   PLAY_SERVICE_ACCOUNT?: string;     // Google Cloud service account JSON key with Play Console access (Pro bought on Android, play.ts)
   GOOGLE_DESKTOP_SECRET?: string;    // the "Sayd Windows" Desktop app client's secret: the Windows app's Google code swap          // sayd-web's Cloudflare deploy hook: rebuilds the website after a price change
 
@@ -52,6 +53,12 @@ export type Env = {
   POLAR_PRODUCT_PASS3?: string;      // Pro passes, paid once: 3 months and 12 months (empty until the products exist on Polar)
   POLAR_PRODUCT_PASS12?: string;
   POLAR_ENV?: string;
+  APPSTORE_KEY_ID?: string;          // the In-App Purchase key's id (App Store Connect › Users and Access › Integrations)
+  APPSTORE_ISSUER_ID?: string;       // the issuer id shown on that page
+  APPSTORE_PRODUCT_MONTHLY?: string; // App Store product ids: Pro monthly and yearly (one subscription group) and Founding member
+  APPSTORE_PRODUCT_YEARLY?: string;
+  APPSTORE_PRODUCT_FOUNDER?: string;
+  APPSTORE_API_URL?: string;         // local testing only; defaults to Apple's live, then sandbox, server
   PLAY_PACKAGE?: string;             // the Android app on Google Play (com.yveskwameh.sayd)
   PLAY_PRODUCT_PRO?: string;         // Play subscription with base plans "monthly" and "yearly" (empty until set up in Play Console)
   PLAY_PRODUCT_FOUNDER?: string;     // Play one-time product: Founding member
@@ -80,7 +87,7 @@ export type User = {
   welcomed_at?: number | null;       // when the welcome email went out
   renewal_reminded_for?: number | null; // the renews_at a yearly reminder was sent for
   created_at: number;
-  subscription_id?: string | null;   // the Polar subscription, or "play:<token>" for Pro bought on Google Play
+  subscription_id?: string | null;   // the Polar subscription, or "play:<token>" for Pro bought on Google Play, "appstore:<id>" on the App Store
   founder_seat?: number | null;      // founding members: their place, 1 to 500, in order of purchase
   is_test?: number;                  // 1 = test account: no income in the dashboard, no public founding place
   founder_order_id?: string | null;  // the Polar order of a founding purchase

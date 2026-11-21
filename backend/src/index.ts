@@ -6,7 +6,8 @@ import { chatFirst, modelsFor, ProviderError, transcribe } from "./ai";
 import { saveFeedback, type FeedbackInput } from "./feedback";
 import { userOrders } from "./storebilling";
 import { AuthError, needsName, requireUser, sendEmailCode, setName, signInWithGoogle, signInWithGoogleCode, signOut, verifyEmailCode } from "./auth";
-import { appleCallback, appleFinish, appleNotification, appleStart, type AppleForm } from "./apple";
+import { appleCallback, appleFinish, appleNative, appleNotification, appleStart, type AppleForm } from "./apple";
+import { recheckAppStoreSubscriptions, verifyAppStorePurchase } from "./appstore";
 import type { Env, User, Variables } from "./env";
 import { recheckPlaySubscriptions, verifyPlayPurchase } from "./play";
 import { foundersTaken, handlePolar, portalLink, resumeSubscription, startCheckout, userIdFor, verifyPolar, type PolarEvent } from "./polar";
@@ -68,7 +69,7 @@ app.use("*", async (c, next) => {
 // messages are not limited here: they're checked by their signatures.
 const AUTH_ROUTES: [string, string][] = [
   ["/v1/auth/email/start", "email_start"], ["/v1/auth/email/verify", "email_verify"], ["/v1/auth/google", "google"],
-  ["/v1/auth/google/code", "google_code"], ["/v1/auth/apple/start", "apple_start"], ["/v1/auth/apple/finish", "apple_finish"],
+  ["/v1/auth/google/code", "google_code"], ["/v1/auth/apple/start", "apple_start"], ["/v1/auth/apple/finish", "apple_finish"], ["/v1/auth/apple/native", "apple_native"],
 ];
 for (const [path, name] of AUTH_ROUTES) {
   app.use(path, async (c, next) => ((await ipLimited(c, "auth", name)) ? c.json(ipReply, 429) : next()));
@@ -142,6 +143,14 @@ app.post("/v1/auth/apple/callback", async (c) => {
 app.post("/v1/auth/apple/finish", async (c) => {
   const { state, code, verifier } = await c.req.json<{ state?: string; code?: string; verifier?: string }>();
   const { token, user } = await appleFinish(c.env, state ?? "", code ?? "", verifier ?? "");
+  c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
+  return c.json({ token, ...(await account(c.env, user)) });
+});
+
+/** The iPhone app's built-in Sign in with Apple: { identityToken, name } (apple.ts appleNative). */
+app.post("/v1/auth/apple/native", async (c) => {
+  const { identityToken, name } = await c.req.json<{ identityToken?: string; name?: string }>().catch(() => ({} as { identityToken?: string; name?: string }));
+  const { token, user } = await appleNative(c.env, String(identityToken ?? ""), String(name ?? ""));
   c.executionCtx.waitUntil(welcomeIfNew(c.env, user));
   return c.json({ token, ...(await account(c.env, user)) });
 });
@@ -333,6 +342,22 @@ app.post("/v1/feedback", requireUser, async (c) => {
   const body = await c.req.json<FeedbackInput>().catch(() => ({} as FeedbackInput));
   const r = await saveFeedback(c.env, c.get("user"), body, c.req.header("X-Sayd-Version") ?? null, c.req.header("X-Sayd-Device") ?? null);
   return c.json({ ok: true, id: r.id });
+});
+
+/**
+ * Pro bought in the iPhone app through the App Store: { transactionId } from StoreKit. Checked with Apple's App Store
+ * Server API and tied to this account (appstore.ts). The app sends its transactions again on every open and on
+ * Restore, so this is safe to repeat. Returns { result, account }.
+ */
+app.post("/v1/billing/appstore", requireUser, async (c) => {
+  const body = await c.req.json<{ transactionId?: string }>().catch(() => ({} as { transactionId?: string }));
+  const before = c.get("user");
+  const result = await verifyAppStorePurchase(c.env, before, String(body.transactionId ?? ""));
+  const after = (await loadUser(c.env, before.id)) ?? before;
+  // Like Play: no "Pro started" email, because Apple charges in the buyer's own currency and sends the receipt.
+  const emails = result === "founder" || result === "free" ? afterPlanChange(c.env, before, result) : Promise.resolve();
+  c.executionCtx.waitUntil(emails.then(() => notePlanChange(c.env, before, result)));
+  return c.json({ result, account: await account(c.env, after) });
 });
 
 /** A short-lived link to Polar's customer portal (change card, invoices, cancel). Returns { url }. */
@@ -739,6 +764,8 @@ export default {
     ctx.waitUntil(endExpiredPasses(env));
     // Pro bought on Google Play: subscriptions whose paid time ran out are checked again (renewed, cancelled, refunded).
     ctx.waitUntil(recheckPlaySubscriptions(env).catch(() => 0));
+    // Pro bought on the App Store: the same re-check with Apple.
+    ctx.waitUntil(recheckAppStoreSubscriptions(env).catch(() => 0));
     // Gifts dated for today go out (9am the buyer's time, within 15 minutes).
     ctx.waitUntil(sendDueGifts(env));
     if (event.cron !== DAILY_CRON) return;

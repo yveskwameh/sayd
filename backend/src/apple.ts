@@ -137,6 +137,31 @@ async function findOrCreateAppleUser(env: Env, claims: AppleClaims, name: string
   return user;
 }
 
+// MARK: The iPhone app's built-in Sign in with Apple (20 Nov 2026)
+
+/**
+ * The iPhone app uses Apple's own Sign in with Apple sheet, which App Review expects on iOS. The app sends the
+ * identity token Apple gave it (audience: the app's bundle id, APPLE_APP_ID) and, the first time only, the name.
+ * Same account rules as the web flow. No refresh token is kept for these, so deleting the account doesn't revoke
+ * the Apple link; the person can remove Sayd in their Apple Account's settings.
+ */
+export async function appleNative(env: Env, identityToken: string, name: string): Promise<{ token: string; user: User }> {
+  const bad = new AuthError(401, "bad_apple_token", "Sign in with Apple didn't work. Try again, or use your email.");
+  if (!env.APPLE_APP_ID) throw new AuthError(503, "apple_not_set_up", "Sign in with Apple isn't set up yet. Use Google or email for now.");
+  if (!identityToken || identityToken.length > 5000) throw bad;
+  let claims: AppleClaims;
+  try {
+    claims = await verifyAppleToken(env, identityToken, [env.APPLE_APP_ID]);
+  } catch (e) {
+    console.log(JSON.stringify({ event: "apple_token_refused", why: String((e as Error).message ?? e), from: "ios" }));
+    throw bad;
+  }
+  const user = await findOrCreateAppleUser(env, claims, name.trim().slice(0, 80)).catch(() => {
+    throw bad;
+  });
+  return { token: await createSession(env, user.id), user };
+}
+
 // MARK: 4. Finish
 
 export async function appleFinish(env: Env, state: string, code: string, verifier: string): Promise<{ token: string; user: User }> {
