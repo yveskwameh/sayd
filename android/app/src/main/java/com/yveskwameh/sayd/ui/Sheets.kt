@@ -155,6 +155,7 @@ private fun SheetCard(content: @Composable () -> Unit) {
 
 // MARK: W3, the week question
 
+private val WEEK_GAP = 24.dp
 private val answers = listOf("bad" to "Not good", "okay" to "Okay", "great" to "Great")
 
 @Composable
@@ -167,9 +168,10 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
             "How was this week with Sayd?", Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             textStyle(21.sp, C.ink, serif = true, align = TextAlign.Center, lineHeight = 27.sp),
         )
-        WeekFace(answers[picked].first, Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 4.dp).size(132.dp))
+        // One even gap above and below the face and before Continue (Yves, 21 Nov 2026: the face looked cramped).
+        WeekFace(answers[picked].first, Modifier.align(Alignment.CenterHorizontally).padding(top = WEEK_GAP, bottom = WEEK_GAP).size(148.dp))
         Segmented(answers.map { it.second }, picked, labelPrefix = "This week was ") { picked = it }
-        PrimaryButton("Continue", Modifier.padding(top = 14.dp).fillMaxWidth()) {
+        PrimaryButton("Continue", Modifier.padding(top = WEEK_GAP).fillMaxWidth()) {
             val answer = answers[picked].first
             if (answer == "great") {
                 Feedback.saidGreat(ctx)
@@ -180,7 +182,7 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
                 state.sheet = Sheet.Tell(Feedback.Source.Week, answer)
             }
         }
-        TextLink("Not now", Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp), C.muted) { state.sheet = null }
+        TextLink("Not now", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), C.muted) { state.sheet = null }
     }
 }
 
