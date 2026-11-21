@@ -190,7 +190,7 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
     var picked by remember(sheet) { mutableIntStateOf(answers.indexOfFirst { it.first == sheet.start }.coerceAtLeast(0)) }
     LaunchedEffect(sheet.moment) { Feedback.asked(ctx, sheet.moment) }
     Column(Modifier.fillMaxWidth()) {
-        SheetHeading("How was this week with Sayd?", "Your answer goes straight to the person who makes Sayd and decides what gets fixed next.")
+        SheetHeading("How was this week with Sayd?", "Your answer helps decide what gets fixed next.")
         // One even gap above and below the face and before Continue (Yves, 21 Nov 2026: the face looked cramped).
         // Text reads from the left, the face is the centrepiece (Yves, 21 Nov 2026), 222dp (148 + 50%).
         WeekFace(answers[picked].first, Modifier.align(Alignment.CenterHorizontally).padding(top = WEEK_GAP, bottom = WEEK_GAP).size(222.dp))
