@@ -104,6 +104,8 @@ object Feedback {
      * dictations on the phone (they're still learning the tab).
      */
     fun thumbsNow(c: Context): Boolean {
+        // Debug builds: the --ez thumbsNext test hook sets 99, so the next paste asks whatever else is true.
+        if (BuildConfig.DEBUG && Store.pastesSinceThumbs(c) >= 99) { Store.setPastesSinceThumbs(c, 0); return true }
         if (Store.goodCount(c) < 3) return false
         val n = Store.pastesSinceThumbs(c) + 1
         val ask = n >= 10 || (n >= 4 && Math.random() < 0.1)

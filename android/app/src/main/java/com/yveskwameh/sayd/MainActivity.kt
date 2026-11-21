@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity(), Host {
         // Debug builds only, for testing build 22's feedback: --ez askWeek true shows the week question now,
         // --ez thumbsNext true makes the next paste in another app ask for thumbs.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("askWeek", false) == true) state.pendingSheet = com.yveskwameh.sayd.ui.Sheet.Week("debug")
-        if (BuildConfig.DEBUG && intent?.getBooleanExtra("thumbsNext", false) == true) Store.setPastesSinceThumbs(this, 9)
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("thumbsNext", false) == true) Store.setPastesSinceThumbs(this, 99)
     }
 
     override fun onNewIntent(intent: Intent) {
