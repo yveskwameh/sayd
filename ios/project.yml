@@ -93,3 +93,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd.widgets
+schemes:
+  Sayd:
+    build:
+      targets:
+        Sayd: all
+    run:
+      config: Debug
+      # Xcode's local test store (no Apple Account or phone check). Sandbox and TestFlight purchases use the real
+      # products in App Store Connect; clear this in Edit Scheme › Run › Options to test against them.
+      storeKitConfiguration: Sayd.storekit
+    archive:
+      config: Release

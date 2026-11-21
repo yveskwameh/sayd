@@ -1,0 +1,98 @@
+{
+  "identifier" : "5A7D2E61",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "79.0",
+      "familyShareable" : false,
+      "internalID" : "6837664023",
+      "localizations" : [
+        {
+          "description" : "Pay once and keep Sayd Pro for life",
+          "displayName" : "Sayd Founding Member",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "sayd_founder",
+      "referenceName" : "Sayd Founding Member",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6837662333",
+    "_developerTeamID" : "L3QP7R7FMZ",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "22602218",
+      "localizations" : [
+
+      ],
+      "name" : "Sayd Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "54.0",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6837663323",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "No weekly word limit and every writing style",
+              "displayName" : "Sayd Pro Yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "sayd_pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Sayd Pro Yearly",
+          "subscriptionGroupID" : "22602218",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "6.0",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6837662382",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "No weekly word limit and every writing style",
+              "displayName" : "Sayd Pro Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "sayd_pro_monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Sayd Pro Monthly",
+          "subscriptionGroupID" : "22602218",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
