@@ -192,7 +192,8 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
     Column(Modifier.fillMaxWidth()) {
         SheetHeading("How was this week with Sayd?")
         // One even gap above and below the face and before Continue (Yves, 21 Nov 2026: the face looked cramped).
-        WeekFace(answers[picked].first, Modifier.padding(top = WEEK_GAP, bottom = WEEK_GAP).size(148.dp))
+        // Text reads from the left, the face is the centrepiece (Yves, 21 Nov 2026), 222dp (148 + 50%).
+        WeekFace(answers[picked].first, Modifier.align(Alignment.CenterHorizontally).padding(top = WEEK_GAP, bottom = WEEK_GAP).size(222.dp))
         Segmented(answers.map { it.second }, picked, labelPrefix = "This week was ") { picked = it }
         PrimaryButton("Continue", Modifier.padding(top = WEEK_GAP).fillMaxWidth()) {
             val answer = answers[picked].first
@@ -205,7 +206,8 @@ private fun WeekSheet(state: SaydState, host: Host, sheet: Sheet.Week) {
                 state.sheet = Sheet.Tell(Feedback.Source.Week, answer, from = sheet)
             }
         }
-        TextLink("Not now", Modifier.padding(top = 8.dp), C.muted) { state.sheet = null }
+        // The secondary action sits centred under the full-width Continue.
+        TextLink("Not now", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), C.muted) { state.sheet = null }
     }
 }
 
