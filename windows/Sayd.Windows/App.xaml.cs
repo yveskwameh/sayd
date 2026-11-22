@@ -227,10 +227,10 @@ public partial class App : Application
 
     /// A feedback screen to show over the window (Pages/FeedbackSheets.cs): now, or when the window next opens.
     public event Action? FeedbackRequested;
-    public FeedbackSheet? PendingFeedback { get; set; }
+    internal FeedbackSheet? PendingFeedback { get; set; }
 
     /// Opens the feedback sheet over Sayd's window, opening the window if it's closed.
-    public void OpenFeedback(Feedback.Source source, string? answer = null, string? style = null, string? app = null)
+    internal void OpenFeedback(Feedback.Source source, string? answer = null, string? style = null, string? app = null)
     {
         if (CurrentNotice is Notice.Thumbs or Notice.Failed) { noticeToken++; CurrentNotice = Notice.None; HidePill(); Changed?.Invoke(); }
         PendingFeedback = new FeedbackSheet.Tell(source, answer, style, app);
