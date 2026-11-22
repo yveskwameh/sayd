@@ -245,7 +245,7 @@ final class AppState: ObservableObject {
         if handsFree && phase == .listening { return true }
         switch notice {
         case .some(.pasted(_, _, let copied)): return !copied
-        case .some(.nothingHeard), .some(.limitReached), .some(.tasteUsed), .some(.update), .some(.failed), .some(.signIn): return true
+        case .some(.nothingHeard), .some(.limitReached), .some(.tasteUsed), .some(.update), .some(.failed), .some(.signIn), .some(.thumbs): return true
         default: return false
         }
     }

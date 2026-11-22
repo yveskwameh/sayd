@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 /// Where the pill appears on screen.
 enum PillSpot: String, CaseIterable, Identifiable {
@@ -24,6 +25,7 @@ final class OverlayController {
     private var hideToken = 0
     private weak var state: AppState?
     private let size = NSSize(width: 460, height: 76)
+    private var watching: AnyCancellable?
 
     func attach(state: AppState) {
         self.state = state
@@ -41,11 +43,26 @@ final class OverlayController {
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.acceptsMouseMovedEvents = true
+        // The pill never makes Sayd the active app, and macOS ignores cursor changes from an app in the background,
+        // so the hand never showed over the pill's buttons (Yves, 23 Nov 2026). This lets Sayd set the cursor while
+        // another app is in front, the way window managers and screenshot tools do. Only pillPointer() uses it.
+        BackgroundCursor.enable()
 
         let host = ClickThroughHostingView(rootView: OverlayView(state: state))
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
         self.panel = panel
+        // Whether the pill takes clicks follows what it shows (Done while hands-free, Undo, Try again, thumbs), so a
+        // button never sits under a pill that lets clicks fall through to the app behind. Before, this was only set
+        // when the pill appeared, so a change while it was already showing could leave its buttons dead.
+        watching = state.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, let panel = self.panel, let state = self.state else { return }
+                let ignore = !state.pillInteractive
+                if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
+            }
     }
 
     func show() {
@@ -108,6 +125,18 @@ final class OverlayController {
 /// Lets the pill's buttons work on the first click, without Sayd taking focus from your app.
 final class ClickThroughHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Hover (the hand cursor, the buttons' hover feel) has to work while Sayd is in the background, so the pill
+    /// tracks the pointer whether or not Sayd is the active app.
+    private var always: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let always { removeTrackingArea(always) }
+        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect, .cursorUpdate],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        always = area
+    }
 }
 
 /// The pill itself. Matches the Evergreen design: the app's icon on the left,
@@ -232,6 +261,7 @@ struct OverlayView: View {
                     .background(Capsule().fill(Palette.accentSoft))
                 }
                 .buttonStyle(.pointer)
+                .pillPointer()
             } else {
                 if state.rewriteFailed == nil {
                     Text("\(words) \(words == 1 ? "word" : "words")").font(.geist(12)).foregroundStyle(Palette.muted)
@@ -306,8 +336,8 @@ struct OverlayView: View {
         case .failed(let id):
             let offline = state.failed.first(where: { $0.id == id })?.reason == "No internet connection"
             HugeIcon(offline ? "hi-wifioff" : "hi-refresh", size: 18).foregroundStyle(Palette.warnText)
-            Text(offline ? "No internet. Check your connection" : "Didn't go through on our side")
-                .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+            Text(offline ? "No internet" : "Didn't go through")
+                .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             PillAction(label: "Try again", icon: "hi-refresh", primary: true) { state.retry(id, fromPill: true) }
             if !offline {
                 PillAction(label: "Tell us", icon: "hi-message") { state.openFeedback(.failed) }
@@ -384,6 +414,22 @@ private struct PillAction: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.pointer)
+        .pillPointer()
+    }
+}
+
+extension View {
+    /// The hand cursor over the pill's buttons. The pill never makes Sayd the active app (so your app keeps its
+    /// typing), and macOS only applies an app's own cursors while it's active, so the usual link pointer never
+    /// showed there. This sets the hand on every move over the button and puts the arrow back when the pointer leaves.
+    func pillPointer() -> some View {
+        onContinuousHover { phase in
+            switch phase {
+            case .active: NSCursor.pointingHand.set()
+            case .ended: NSCursor.arrow.set()
+            }
+        }
+        .onHover { inside in (inside ? NSCursor.pointingHand : NSCursor.arrow).set() }
     }
 }
 
@@ -427,3 +473,28 @@ private struct Shimmer: View {
             }
     }
 }
+
+/// Lets Sayd change the cursor while another app is active (CoreGraphics' "SetsCursorInBackground" setting on Sayd's
+/// own window-server connection). Not in Apple's public headers, so it's looked up when Sayd starts and simply does
+/// nothing if a future macOS removes it.
+enum BackgroundCursor {
+    private typealias DefaultConnection = @convention(c) () -> Int32
+    private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    private static var done = false
+
+    static func enable() {
+        guard !done else { return }
+        done = true
+        guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
+              let connectionSymbol = dlsym(handle, "_CGSDefaultConnection"),
+              let setSymbol = dlsym(handle, "CGSSetConnectionProperty") else {
+            debugLog("Sayd: background cursor not available")
+            return
+        }
+        let connection = unsafeBitCast(connectionSymbol, to: DefaultConnection.self)()
+        let set = unsafeBitCast(setSymbol, to: SetProperty.self)
+        let result = set(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+        debugLog("Sayd: background cursor", result == 0 ? "on" : "failed (\(result))")
+    }
+}
+
