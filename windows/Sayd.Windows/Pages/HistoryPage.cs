@@ -216,10 +216,13 @@ internal sealed class HistoryPage : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(Ui.AppIcon(item.ExePath, 28, this));
         int secs = (int)Math.Round(item.SpeakSeconds ?? 0);
         var title = Ui.Text($"Your {secs / 60}:{secs % 60:00} recording", 13, "regular", Br("Ink"));
-        var sub = Ui.Text($"{item.Reason}. Kept on this PC for 24 hours so you can try again.", 11.5, "regular", Br("Muted"));
+        bool offline = item.Reason is "No internet connection" or "No internet";
+        var sub = Ui.Text(offline ? "No internet connection. Check your Wi-Fi, then try again. Kept on this PC for 24 hours."
+                                  : $"{item.Reason}. Kept on this PC for 24 hours so you can try again.", 11.5, "regular", Br("Muted"));
         sub.TextTrimming = TextTrimming.CharacterEllipsis;
         var texts = Ui.Column(2, title, sub);
         Grid.SetColumn(texts, 1); grid.Children.Add(texts);
@@ -237,6 +240,13 @@ internal sealed class HistoryPage : UserControl
             () => App.Shared.DeleteFailed(item.Id), "Delete the recording");
         delete.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(delete, 4); grid.Children.Add(delete);
+        if (!offline)
+        {
+            var tell = Ui.Plain(new Border { Width = 28, Height = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = Ui.Icon("hi-message", 15, Br("Muted")) },
+                () => App.Shared.OpenFeedback(Feedback.Source.Failed, style: item.Mode, app: item.AppName), "Tell us what went wrong");
+            tell.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(tell, 5); grid.Children.Add(tell);
+        }
         return new Border
         {
             CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = grid, Margin = new Thickness(0, 0, 0, 4),

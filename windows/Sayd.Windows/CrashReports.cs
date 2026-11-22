@@ -37,6 +37,19 @@ internal static class CrashReports
         try { SentrySdk.CaptureException(e); SentrySdk.FlushAsync(TimeSpan.FromSeconds(2)).Wait(TimeSpan.FromSeconds(3)); } catch { }
     }
 
+    /// A dictation that failed on Sayd's side (not a lost connection), so we hear about it without anyone writing in.
+    /// Only the error, never what was said. Nothing is sent with the switch off.
+    public static void ReportProblem(string what, Exception? e)
+    {
+        if (running == null) return;
+        try
+        {
+            if (e != null) SentrySdk.CaptureException(e, scope => scope.SetTag("problem", what));
+            else SentrySdk.CaptureMessage("Dictation didn't go through: " + what, SentryLevel.Error);
+        }
+        catch { }
+    }
+
     private static void Start()
     {
         running = SentrySdk.Init(o =>

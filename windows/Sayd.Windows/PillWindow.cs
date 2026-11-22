@@ -217,6 +217,7 @@ internal sealed class PillWindow : Window
                 App.Notice.Failed => "failed-" + app.FailedShown,
                 App.Notice.Update => "update-" + Updates.Now + Updates.Required + Updates.Progress,
                 App.Notice.SignIn => "signin-" + app.NoticeText,
+                App.Notice.Thumbs => "thumbs",
                 _ => "idle",
             },
         };
@@ -331,10 +332,20 @@ internal sealed class PillWindow : Window
                 break;
             case var failed when failed.StartsWith("failed-"):
                 // A dictation that didn't go through: its recording is kept, so Try again sends it again.
-                content.Children.Add(Ui.Icon("hi-refresh", 18, Br("WarnText")));
-                content.Children.Add(Ui.Text("Didn't go through", 13, "semibold", Br("Ink")));
+                // No internet says so; anything else is ours, with Tell us next to Try again (Yves, 21 Nov 2026).
+                bool offline = app.NoticeText == "No internet connection";
+                content.Children.Add(Ui.Icon(offline ? "hi-wifioff" : "hi-refresh", 18, Br("WarnText")));
+                content.Children.Add(Ui.Text(offline ? "No internet. Check your connection" : "Didn't go through on our side", 13, "semibold", Br("Ink")));
                 if (app.FailedShown is Guid failedId)
                     content.Children.Add(Action("Try again", "hi-refresh", true, () => App.Shared.Retry(failedId, fromPill: true)));
+                if (!offline) content.Children.Add(Action("Tell us", "hi-message", false, () => App.Shared.OpenFeedback(Feedback.Source.Failed)));
+                break;
+            case "thumbs":
+                // Now and then after a paste (Feedback.ThumbsNow): one tap to say whether it came out right.
+                content.Children.Add(Ui.Icon("hi-message", 18, Br("AccentText")));
+                content.Children.Add(Ui.Text("Did this come out right?", 13, "semibold", Br("Ink")));
+                content.Children.Add(Action("Yes", "hi-thumb-up", false, () => App.Shared.Thumbs(up: true)));
+                content.Children.Add(Action("No", "hi-thumb-down", false, () => App.Shared.Thumbs(up: false)));
                 break;
             case "taste":
                 content.Children.Add(Ui.Icon("hi-sparkles", 18, Br("Gold")));

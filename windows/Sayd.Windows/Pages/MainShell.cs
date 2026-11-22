@@ -50,6 +50,19 @@ internal sealed class MainShell : UserControl
     /// Too old to dictate: the update card covers the window until the update is installed.
     private void OnUpdates() { if (Updates.Required) Overlays.UpdateRequired(overlay); }
 
+    /// Something already over the window (a celebration, the limit sheet, search, a dialog): the week question waits.
+    private bool Busy() => overlay.Children.Count > 0;
+
+    private void OnFeedback() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (App.Shared.PendingFeedback is not FeedbackSheet sheet) return;
+        App.Shared.PendingFeedback = null;
+        // One feedback screen at a time: a new one replaces the old.
+        foreach (var old in System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<FrameworkElement>(overlay.Children)))
+            if (old.Tag as string == "feedback") overlay.Children.Remove(old);
+        FeedbackSheets.Show(overlay, sheet);
+    });
+
     private void OnCelebrations() => DispatcherQueue.TryEnqueue(() => Overlays.NextCelebration(overlay));
     private void OnShare() => DispatcherQueue.TryEnqueue(() =>
     {
@@ -67,8 +80,12 @@ internal sealed class MainShell : UserControl
             Build();
             Store.Changed += Refresh; App.Shared.Toast += ShowToast; App.Shared.PageRequest += OnPageRequest;
             App.Shared.LimitSheet += OnLimitSheet; App.Shared.CelebrationsChanged += OnCelebrations; App.Shared.ShareRequested += OnShare;
+            App.Shared.FeedbackRequested += OnFeedback;
             Updates.Changed += OnUpdates;
             OnUpdates();
+            // The week question at a success moment, a moment after the window opens (Feedback.MomentNow).
+            Motion.After(this, 1.5, () => { if (page == "Home" && !Busy()) App.Shared.AskWeekIfDue(); });
+            OnFeedback();
             // Waiting moments and the limit sheet show when the window opens.
             if (App.Shared.LimitSheetPending) OnLimitSheet();
             OnCelebrations();
@@ -78,6 +95,7 @@ internal sealed class MainShell : UserControl
         {
             Store.Changed -= Refresh; App.Shared.Toast -= ShowToast; App.Shared.PageRequest -= OnPageRequest;
             App.Shared.LimitSheet -= OnLimitSheet; App.Shared.CelebrationsChanged -= OnCelebrations; App.Shared.ShareRequested -= OnShare;
+            App.Shared.FeedbackRequested -= OnFeedback;
             Updates.Changed -= OnUpdates;
         };
         Ui.RebuildOnTheme(this, Build);

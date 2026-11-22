@@ -85,6 +85,16 @@ internal sealed class Settings
     public string TasteWeek { get; set; } = "";
     /// Words removed from the Dictionary, lowercased. Sayd never learns these again.
     public List<string> LearnDismissed { get; set; } = new();
+    /// Feedback (Feedback.cs): when the week question was last asked, which moments were used, dictations that went
+    /// through, the last failure, and the thumbs count.
+    public DateTime? FeedbackWeekAskedAt { get; set; }
+    public List<string> FeedbackMoments { get; set; } = new();
+    public int? FeedbackGood { get; set; }
+    public DateTime? FeedbackLastFailureAt { get; set; }
+    public string? FeedbackLastError { get; set; }
+    public int FeedbackSinceThumbs { get; set; }
+    public bool FeedbackThumbsNext { get; set; }
+    public DateTime? FeedbackProSince { get; set; }
 
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");

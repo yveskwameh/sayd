@@ -98,6 +98,10 @@ public partial class App : Application
         FailedStore.Prune();
         // Testing Try again: start Sayd with --fail-next-dictation and the next dictation fails on purpose.
         if (Environment.GetCommandLineArgs().Contains("--fail-next-dictation")) FailNextDictation = true;
+        // Testing the feedback flow: --thumbs-next asks with thumbs after the next paste, --ask-week shows the week
+        // question as soon as the window opens.
+        if (Environment.GetCommandLineArgs().Contains("--thumbs-next")) { Settings.Current.FeedbackThumbsNext = true; Settings.Current.Save(); }
+        if (Environment.GetCommandLineArgs().Contains("--ask-week")) PendingFeedback = new FeedbackSheet.Week("test");
         CelebrationCheck.Seed(Stats.Now);
         // Updates: checked a little after start, then every four hours; downloaded quietly, installed on restart.
         Updates.Start(queue);
@@ -219,6 +223,42 @@ public partial class App : Application
         OpenWindow();
         BringToFront();
         PageRequest?.Invoke(page, pane);
+    }
+
+    /// A feedback screen to show over the window (Pages/FeedbackSheets.cs): now, or when the window next opens.
+    public event Action? FeedbackRequested;
+    public FeedbackSheet? PendingFeedback { get; set; }
+
+    /// Opens the feedback sheet over Sayd's window, opening the window if it's closed.
+    public void OpenFeedback(Feedback.Source source, string? answer = null, string? style = null, string? app = null)
+    {
+        if (CurrentNotice is Notice.Thumbs or Notice.Failed) { noticeToken++; CurrentNotice = Notice.None; HidePill(); Changed?.Invoke(); }
+        PendingFeedback = new FeedbackSheet.Tell(source, answer, style, app);
+        OpenWindow();
+        BringToFront();
+        FeedbackRequested?.Invoke();
+    }
+
+    /// Thumbs on the pill. Up is counted. Down opens the feedback sheet with the dictation's style and app (never its words).
+    public void Thumbs(bool up)
+    {
+        var (style, app) = thumbsFor;
+        noticeToken++; CurrentNotice = Notice.None; HidePill(); Changed?.Invoke();
+        if (up) _ = Feedback.Send(Feedback.Source.Thumbs, "up", style: style, app: app);
+        else OpenFeedback(Feedback.Source.Thumbs, "down", style, app);
+    }
+    private (string? style, string? app) thumbsFor;
+
+    /// Asks the week question when the window opens at a success moment (Feedback.MomentNow).
+    public void AskWeekIfDue()
+    {
+        if (PendingFeedback != null) return;
+        var stats = Stats.Now;
+        if (Feedback.MomentNow(stats.Streak, Account.IsPro, Store.History.Count) is string moment)
+        {
+            PendingFeedback = new FeedbackSheet.Week(moment);
+            FeedbackRequested?.Invoke();
+        }
     }
 
     /// The week's cloud words just ran out: the limit sheet shows over the window (now, or when it next opens).
@@ -463,7 +503,7 @@ public partial class App : Application
     // MARK: Dictation
 
     public enum Phase { Idle, Listening, Working }
-    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed, Taste, SignIn }
+    public enum Notice { None, Pasted, NothingHeard, Error, Limit, StyleSwitched, Celebrate, Copied, Update, Failed, Taste, SignIn, Thumbs }
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     /// Writing with an AI style ("Polishing") rather than just writing down.
@@ -752,6 +792,17 @@ public partial class App : Application
             SetPhase(Phase.Idle);
             SetStatus($"{(copy ? "Copied" : "Pasted")} in {watch.Elapsed.TotalSeconds:0.0} s");
             ShowNotice(copy ? Notice.Copied : Notice.Pasted, "", 4, Stats.Words(text));
+            // Counts toward the week question, and now and then asks with thumbs once the Pasted notice is gone.
+            Feedback.DictationWentThrough(Store.History.Count);
+            if (!copy && retry == null && Feedback.ThumbsNow(Store.History.Count))
+            {
+                int thumbsToken = noticeToken;
+                thumbsFor = (style, TargetApp?.Name);
+                _ = Task.Delay(4300).ContinueWith(_ => queue.TryEnqueue(() =>
+                {
+                    if (CurrentPhase == Phase.Idle && noticeToken == thumbsToken) ShowNotice(Notice.Thumbs, "Did this come out right?", 6);
+                }));
+            }
             Celebrate(CelebrationCheck.NewMoments(before, Stats.Now));
             // The weekly taste of Pro (Free): count what a Pro style wrote. When it runs out, say so after the Pasted pill.
             if (tasting && style != "instant" && Account.AddTasteWords(Stats.Words(text)))
@@ -772,8 +823,12 @@ public partial class App : Application
         {
             Log(e);
             SetPhase(Phase.Idle);
-            string reason = e is System.Net.Http.HttpRequestException or TaskCanceledException ? "No internet" : "Something went wrong";
+            // No internet says so; anything else is ours (Yves, 21 Nov 2026), and goes to crash reports when they're on.
+            bool offline = !Feedback.Online;
+            string reason = offline ? "No internet connection" : "Something went wrong on our side";
             if (e is InvalidOperationException && e.Message.StartsWith("Failed on purpose")) reason = "Failed on purpose for testing";
+            Feedback.NoteFailure(reason);
+            if (!offline) CrashReports.ReportProblem(reason, e);
             // Keep the recording so it can be tried again without saying it again. Under half a second isn't worth it.
             var item = retry ?? (Practicing || wav.Length < 16_000 ? null : FailedStore.Add(wav, new FailedDictation
             {
@@ -786,7 +841,7 @@ public partial class App : Application
                 ShowNotice(Notice.Failed, reason, 12);
                 if (retry != null && !pasteRetry) SetStatus("It still didn't go through. Try again in a moment.");
             }
-            else ShowError(reason == "No internet" ? "No internet. Try again" : e.Message);
+            else ShowError(offline ? "No internet. Check your connection" : "Something went wrong on our side. Try again soon");
         }
         finally { busy = false; Polishing = false; Changed?.Invoke(); }
     }

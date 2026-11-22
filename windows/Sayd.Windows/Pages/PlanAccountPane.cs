@@ -81,13 +81,27 @@ internal sealed class PlanAccountPane : UserControl
                 Secondary("Enter code", () => Overlays.GiftCode(overlay)), divider: false));
         col.Children.Add(Group(this, null, gifts.ToArray()));
 
+        // Help (Android build 22): feedback goes to the dashboard and Yves's email, and Rate Sayd opens the Microsoft
+        // Store review page in the Store build (Feedback.ReviewUrl).
+        var help = new List<UIElement>
+        {
+            Row(this, "hi-message", "Send feedback", "Tell us what to fix or add. Yves reads every message",
+                Secondary("Write", () =>
+                {
+                    if (Account.SignedIn) App.Shared.OpenFeedback(Feedback.Source.Settings);
+                    else _ = Windows.System.Launcher.LaunchUriAsync(new Uri($"mailto:hello@getsayd.xyz?subject={Uri.EscapeDataString($"Sayd feedback ({SaydApi.AppVersion})")}"));
+                }), divider: Feedback.ReviewUrl != null),
+        };
+        if (Feedback.ReviewUrl != null)
+            help.Add(Row(this, "hi-star", "Rate Sayd", "A review in the Microsoft Store helps other people find Sayd",
+                Secondary("Rate", () => Feedback.OpenReview()), divider: false));
+        col.Children.Add(Group(this, "Help", help.ToArray()));
+
         col.Children.Add(Group(this, null,
             Row(this, "hi-info", "Version", $"Sayd {SaydApi.AppVersion}. {Updates.StatusLine}",
                 Updates.Now == Updates.State.Ready ? Primary("Restart to update", Updates.Restart)
                 : Updates.Now is Updates.State.Checking or Updates.State.Downloading or Updates.State.NotInstalled ? null
-                : Secondary("Check for updates", () => _ = Updates.Check(manual: true))),
-            Row(this, "hi-mail", "Send feedback", "Tell us what to fix or add",
-                Secondary("Write", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri($"mailto:hello@getsayd.xyz?subject={Uri.EscapeDataString($"Sayd feedback ({SaydApi.AppVersion})")}"))), divider: false)));
+                : Secondary("Check for updates", () => _ = Updates.Check(manual: true)), divider: false)));
 
         if (Account.SignedIn)
             col.Children.Add(Group(this, null, Row(this, "hi-trash", "Delete account", "Removes your account and everything Sayd keeps about it",
@@ -329,7 +343,19 @@ internal sealed class PlanAccountPane : UserControl
         var g = Guarantee(); g.HorizontalAlignment = HorizontalAlignment.Center; g.Margin = new Thickness(0, 12, 0, 0);
         var small = Ui.Text("Checkout opens in your browser. Our payment partner handles the payment securely.", 11.5, "regular", Br("Muted"), wrap: true);
         small.HorizontalAlignment = HorizontalAlignment.Center; small.TextAlignment = TextAlignment.Center; small.Margin = new Thickness(0, 6, 0, 0);
-        return Card(Ui.Column(0, head, price, CheckGrid(ProItems), buy, g, small));
+        var column = Ui.Column(0, head, price, CheckGrid(ProItems), buy, g);
+        if (Account.SignedIn)
+        {
+            var ask = new TextBlock { FontFamily = Ui.Font("GeistMedium"), FontSize = 12 };
+            ask.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Questions about Pro? ", Foreground = Br("Muted") });
+            ask.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Tell us", Foreground = Br("AccentText") });
+            var link = Ui.Plain(ask, () => App.Shared.OpenFeedback(Feedback.Source.Pro));
+            link.HorizontalAlignment = HorizontalAlignment.Center;
+            link.Margin = new Thickness(0, 8, 0, 0);
+            column.Children.Add(link);
+        }
+        column.Children.Add(small);
+        return Card(column);
     }
 
     private FrameworkElement FoundingCard()
