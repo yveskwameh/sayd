@@ -159,7 +159,9 @@ struct HistoryScreen: View {
                     .font(.geist(13))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text("\(item.reason). Kept on this Mac for 24 hours so you can try again.")
+                Text(item.reason == "No internet connection"
+                     ? "No internet connection. Check your Wi-Fi, then try again. Kept on this Mac for 24 hours."
+                     : "\(item.reason). Kept on this Mac for 24 hours so you can try again.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
@@ -188,6 +190,16 @@ struct HistoryScreen: View {
             }
             .buttonStyle(.pointer)
             .tip("Delete the recording")
+            if item.reason != "No internet connection" {
+                Button { state.openFeedback(.failed, style: item.mode.title, app: item.appName) } label: {
+                    HugeIcon("hi-message", size: 15)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pointer)
+                .tip("Tell us what went wrong")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

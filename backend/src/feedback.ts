@@ -17,6 +17,7 @@ export const REASONS: Record<string, string> = {
   words: "Words came out wrong",
   slow: "Too slow",
   tab: "The talk tab",
+  key: "The talk key", // Mac and Windows (22 Nov 2026)
   pidgin: "Pidgin",
   price: "Price of Pro",
   other: "Something else",

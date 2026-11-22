@@ -43,6 +43,8 @@ enum PillNotice: Equatable {
     /// The talk key was pressed with no account signed in, or before setup is finished: nothing is recorded,
     /// and Open Sayd shows the window. `signedIn` is true when only setup is left.
     case signIn(signedIn: Bool)
+    /// "Did this come out right?" after some pastes (Feedback.thumbsNow), with the style and app it went into.
+    case thumbs(mode: WritingMode, app: String?)
 }
 
 /// The last few loudness readings from the mic, newest last. Drives the waveforms.
@@ -1105,6 +1107,20 @@ final class AppState: ObservableObject {
         }
         lastPaste = (targetAppName, Date())
         addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+        if !practicing {
+            // Counts toward the week question's success moments, and now and then asks with thumbs on the pill once
+            // the Pasted notice is gone (Feedback.swift). Copies from History don't ask.
+            Feedback.dictationWentThrough(seed: history.count)
+            if retry == nil, !copyOnly, Feedback.thumbsNow(dictations: history.count) {
+                let app = targetAppName
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) { [weak self] in
+                    guard let self, self.phase == .idle, self.notice == nil || {
+                        if case .pasted = self.notice { return true }; return false
+                    }() else { return }
+                    self.showNotice(.thumbs(mode: mode, app: app), seconds: 6)
+                }
+            }
+        }
         // What you do with an AI style's result teaches Sayd how you write (StyleLearner, Pro). Counts only.
         if !practicing {
             StyleLearner.shared.pasted(bundleID: targetApp?.bundleID, mode: mode)
@@ -1173,7 +1189,13 @@ final class AppState: ObservableObject {
 
     /// Keeps the recording (and any words heard) of a dictation that failed, and offers Try again in the pill.
     /// Under half a second of audio isn't worth keeping: that shows the old error instead.
-    private func saveFailed(id: Int, reason: String) {
+    private func saveFailed(id: Int, reason given: String) {
+        // No internet says so, instead of blaming Sayd (Yves, 21 Nov 2026). Anything else is ours: it's reported to
+        // crash reports (when they're on) so we hear about it without anyone writing in.
+        let online = Net.online
+        let reason = online ? given : "No internet connection"
+        Feedback.noteFailure(reason)
+        if online { CrashReports.reportProblem(given) }
         let heard = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
         let audio = currentAudio?.id == id ? currentAudio?.samples : nil
         currentAudio = nil
@@ -1298,6 +1320,42 @@ final class AppState: ObservableObject {
     @Published var confirm: ConfirmRequest?
     /// Plan and account's "Have a code?" dialog is open.
     @Published var enteringGiftCode = false
+    /// The feedback screen over the window (week question, feedback sheet or thank you), if any. FeedbackViews.swift.
+    @Published var feedback: FeedbackSheet?
+
+    /// Opens the feedback sheet over Sayd's window, bringing the window forward if it's closed.
+    func openFeedback(_ source: Feedback.Source, answer: String? = nil, style: String? = nil, app: String? = nil) {
+        dismissNotice()
+        if source != .settings && source != .pro {
+            openMainWindow?()
+            NSApp.activate()
+        }
+        feedback = .tell(source: source, answer: answer, style: style, app: app)
+    }
+
+    /// Thumbs on the pill. Up is counted. Down opens the feedback sheet with the dictation's style and app (never
+    /// its words).
+    func thumbs(up: Bool, mode: WritingMode, app: String?) {
+        dismissNotice()
+        if up {
+            Task { await Feedback.send(.thumbs, answer: "up", style: mode.title, app: app) }
+        } else {
+            openFeedback(.thumbs, answer: "down", style: mode.title, app: app)
+        }
+    }
+
+    /// Asks the week question when the window opens at a success moment (Feedback.momentNow): on Home, signed in,
+    /// with nothing else over the window, after a moment so it doesn't land on top of the opening animation.
+    func askWeekIfDue() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.page == .home, self.feedback == nil, self.celebration == nil, self.confirm == nil,
+                  self.sharing == nil, !self.enteringGiftCode, self.giftOpened == nil, !Account.shared.limitSheetShowing,
+                  NSApp.isActive,
+                  let moment = Feedback.momentNow(streak: self.stats.streak, isPro: Account.shared.isPro, dictations: self.history.count)
+            else { return }
+            self.feedback = .week(moment: moment)
+        }
+    }
     /// A gift that was just opened, shown over the window until closed.
     @Published var giftOpened: Account.GiftOpened?
     /// The share window, when open (ShareImages.swift).

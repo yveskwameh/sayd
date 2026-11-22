@@ -871,6 +871,17 @@ struct SettingsScreen: View {
                     Button(state.failNextDictation ? "Cancel" : "Turn on") { state.failNextDictation.toggle() }
                         .buttonStyle(SecondaryButton())
                 }
+                SettingRow(icon: "hi-message", title: "Ask the week question", sub: "Shows \"How was this week with Sayd?\" now, without waiting for a success moment") {
+                    Button("Show") { state.feedback = .week(moment: "test") }
+                        .buttonStyle(SecondaryButton())
+                }
+                SettingRow(icon: "hi-thumb-up", title: "Ask with thumbs after the next paste", sub: "The pill asks \"Did this come out right?\" once") {
+                    Button("Turn on") {
+                        UserDefaults.standard.set(true, forKey: "feedback.thumbsNext")
+                        state.flash("The next paste asks with thumbs")
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
                 SettingRow(icon: "hi-refresh", title: "Run setup again", sub: "Walk through access, your key, practice and styles") {
                     Button("Start") { setupDone = false }
                         .buttonStyle(SecondaryButton())
@@ -919,8 +930,29 @@ struct SettingsScreen: View {
                 }
             }
 
+            // Help (Android build 22): feedback goes to the dashboard and Yves's email, with Rate Sayd once Sayd has
+            // a public review page for the Mac (Feedback.reviewURL).
+            SettingsGroup(title: "Help") {
+                SettingRow(icon: "hi-message", title: "Send feedback", sub: "Tell us what to fix or add. Yves reads every message",
+                           divider: Feedback.reviewURL != nil) {
+                    Button("Write") {
+                        if accountState.user != nil { state.openFeedback(.settings) }
+                        else if let url = URL(string: "mailto:hello@getsayd.xyz?subject=Sayd%20feedback%20(\(AppInfo.version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
+                if Feedback.reviewURL != nil {
+                    SettingRow(icon: "hi-star", title: "Rate Sayd", sub: "A public review helps other people find Sayd", divider: false) {
+                        Button("Rate") { Feedback.openReview() }
+                            .buttonStyle(SecondaryButton())
+                    }
+                }
+            }
+
             SettingsGroup {
-                SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version). \(updates.statusLine)") {
+                SettingRow(icon: "hi-info", title: "Version", sub: "Sayd \(AppInfo.version). \(updates.statusLine)", divider: false) {
                     switch updates.now {
                     case .ready:
                         Button("Restart to update") { updates.restart() }.buttonStyle(PrimaryButton())
@@ -932,14 +964,6 @@ struct SettingsScreen: View {
                 }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: tapVersion)
-                SettingRow(icon: "hi-mail", title: "Send feedback", sub: "Tell us what to fix or add", divider: false) {
-                    Button("Write") {
-                        if let url = URL(string: "mailto:hello@getsayd.xyz?subject=Sayd%20feedback%20(\(AppInfo.version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                    .buttonStyle(SecondaryButton())
-                }
             }
 
             if accountState.user != nil {

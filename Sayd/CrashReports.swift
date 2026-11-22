@@ -13,6 +13,13 @@ enum CrashReports {
     private static let dsn = "https://a2ad73071da1329a6147014c8b4c2c2f@o4512386739666944.ingest.de.sentry.io/4512386797731920"
     private static var running = false
 
+    /// A dictation that failed on Sayd's side (not a lost connection), sent as a message so we hear about it without
+    /// anyone writing in. Only the reason in plain words, never what was said. Nothing is sent with the switch off.
+    static func reportProblem(_ what: String) {
+        guard running else { return }
+        SentrySDK.capture(message: "Dictation didn't go through: \(what)") { scope in scope.setLevel(.error) }
+    }
+
     /// At launch, and whenever the switch changes.
     static func update() {
         let on = Telemetry.isEnabled

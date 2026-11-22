@@ -166,12 +166,16 @@ struct MainWindow: View {
             if updates.required { UpdateRequiredSheet().transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.18), value: updates.required)
+        .overlay { FeedbackHost(state: state) }
+        .animation(.easeOut(duration: 0.18), value: state.feedback)
         .onAppear {
             account.refreshWeek()
             state.showNextCelebration()
+            state.askWeekIfDue()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.showNextCelebration()
+            state.askWeekIfDue()
         }
         .overlay {
             if state.pickingApp {

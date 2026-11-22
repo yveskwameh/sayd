@@ -909,6 +909,18 @@ struct PlanAccountPane: View {
                 GuaranteeLine()
                     .frame(maxWidth: .infinity)
                     .padding(.top, 12)
+                if account.user != nil {
+                    Button { state.openFeedback(.pro) } label: {
+                        HStack(spacing: 4) {
+                            Text("Questions about Pro?").foregroundStyle(Palette.muted)
+                            Text("Tell us").foregroundStyle(Palette.accentText)
+                        }
+                        .font(.geist(12, .medium))
+                    }
+                    .buttonStyle(.pointer)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                }
                 Text("Checkout opens in your browser. Our payment partner handles the payment securely.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)

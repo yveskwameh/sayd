@@ -158,6 +158,7 @@ struct OverlayView: View {
             case .some(.update): return "update"
             case .some(.failed(let id)): return "failed-\(id)"
             case .some(.signIn(let signedIn)): return "signin-\(signedIn)"
+            case .some(.thumbs): return "thumbs"
             case .none: return "idle"
             }
         case .listening: return state.handsFree ? "handsfree" : "listening"
@@ -303,9 +304,19 @@ struct OverlayView: View {
                 NSApp.activate()
             }
         case .failed(let id):
-            HugeIcon("hi-refresh", size: 18).foregroundStyle(Palette.warnText)
-            Text("Didn't go through").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            let offline = state.failed.first(where: { $0.id == id })?.reason == "No internet connection"
+            HugeIcon(offline ? "hi-wifioff" : "hi-refresh", size: 18).foregroundStyle(Palette.warnText)
+            Text(offline ? "No internet. Check your connection" : "Didn't go through on our side")
+                .font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
             PillAction(label: "Try again", icon: "hi-refresh", primary: true) { state.retry(id, fromPill: true) }
+            if !offline {
+                PillAction(label: "Tell us", icon: "hi-message") { state.openFeedback(.failed) }
+            }
+        case .thumbs(let mode, let app):
+            HugeIcon("hi-message", size: 18).foregroundStyle(Palette.accentText)
+            Text("Did this come out right?").font(.geist(13, .semibold)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+            PillAction(label: "Yes", icon: "hi-thumb-up") { state.thumbs(up: true, mode: mode, app: app) }
+            PillAction(label: "No", icon: "hi-thumb-down") { state.thumbs(up: false, mode: mode, app: app) }
         case .nothingHeard:
             HugeIcon("hi-mic", size: 18).foregroundStyle(Palette.muted)
             HStack(spacing: 3) {

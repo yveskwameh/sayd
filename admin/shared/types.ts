@@ -145,6 +145,7 @@ export const FEEDBACK_REASONS: Record<string, string> = {
   words: 'Words came out wrong',
   slow: 'Too slow',
   tab: 'The talk tab',
+  key: 'The talk key',
   pidgin: 'Pidgin',
   price: 'Price of Pro',
   other: 'Something else',

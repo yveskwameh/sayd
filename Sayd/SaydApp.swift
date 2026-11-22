@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         CrashReports.update()
+        Net.start()
         Typeface.register()
         AppearanceMode.saved.apply()
         AudioDucker.shared.recoverAfterCrash()
