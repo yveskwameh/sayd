@@ -13,7 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     # Xcode's recommended settings (its "Update to recommended settings" warning), kept here so xcodegen keeps them.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     STRING_CATALOG_GENERATE_SYMBOLS: YES
@@ -34,6 +34,8 @@ targets:
         # Only HTTPS and Apple's own encryption, so App Store Connect skips the export compliance question.
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        # iPhone only, portrait only. App Store Connect refuses an upload with no orientations listed.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "Sayd listens while you dictate so it can turn your speech into text."
