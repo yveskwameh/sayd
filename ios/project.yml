@@ -31,6 +31,8 @@ targets:
         CFBundleDisplayName: Sayd
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS and Apple's own encryption, so App Store Connect skips the export compliance question.
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
