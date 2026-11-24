@@ -3,6 +3,19 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '24 November 2026',
+    version: '1.0.4',
+    title: 'Tell us how it went, and Sayd learns how you write',
+    items: [
+      { tag: 'new', text: 'Now and then, when you open Sayd after a good week, it asks how the week went. If something could be better, tick what got in the way and add a line. Yves reads every message.' },
+      { tag: 'new', text: 'Send feedback any time from Settings, Plan and account, Help. Questions about Pro? There\'s a Tell us link right under Upgrade.' },
+      { tag: 'new', text: 'Every so often after a paste, the pill asks "Did this come out right?". One tap answers it, and No opens a short form.' },
+      { tag: 'new', text: 'Sayd learns how you write in each app from your History on your computer, like how long your messages are and how you greet and sign off, so Polish and Structure sound more like you. It never quotes you, and you can turn it off or make it forget in Settings, Writing styles (Pro).' },
+      { tag: 'better', text: 'When a dictation doesn\'t go through, Sayd says whether your internet is off or the problem is on our side, keeps the recording for Try again, and lets you tell us what happened.' },
+      { tag: 'fixed', text: 'Mac: the pill\'s buttons, like Done, Undo and Try again, always respond to a click, and show the hand pointer when you hover over them.' },
+    ],
+  },
+  {
     date: '11 November 2026',
     version: '1.0.3',
     title: 'Say the web address, clearer writing, and one computer per account',

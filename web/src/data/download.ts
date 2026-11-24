@@ -12,7 +12,7 @@ export const WINDOWS = {
 
 export const MAC = {
   url: 'https://download.getsayd.xyz/mac/Sayd.dmg',
-  version: '1.0.3',
+  version: '1.0.4',
   requires: 'macOS 14 or later',
 };
 
