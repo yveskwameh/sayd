@@ -13,7 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "3"
     # Xcode's recommended settings (its "Update to recommended settings" warning), kept here so xcodegen keeps them.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     STRING_CATALOG_GENERATE_SYMBOLS: YES
@@ -36,6 +36,8 @@ targets:
         UILaunchScreen: {}
         # iPhone only, portrait only. App Store Connect refuses an upload with no orientations listed.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Opts out of iPad multitasking, which would otherwise require all four orientations.
+        UIRequiresFullScreen: true
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "Sayd listens while you dictate so it can turn your speech into text."
@@ -51,6 +53,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: Sayd
   SaydKeyboard:
     type: app-extension
@@ -77,6 +80,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd.keyboard
+        TARGETED_DEVICE_FAMILY: "1"
   SaydWidgets:
     type: app-extension
     platform: iOS
@@ -97,6 +101,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yveskwameh.sayd.widgets
+        TARGETED_DEVICE_FAMILY: "1"
 schemes:
   Sayd:
     build:
