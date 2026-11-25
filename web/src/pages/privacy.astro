@@ -18,9 +18,9 @@ const mail = `mailto:${LEGAL.email}`;
     <li>how you signed in (Apple, Google or an email code);</li>
     <li>your plan (Free, Pro or Founding);</li>
     <li>your billing (monthly or yearly) and your renewal date;</li>
-    <li>your subscription reference from our reseller;</li>
+    <li>your subscription reference from our reseller, or from Apple or Google Play if you bought Pro in the iPhone or Android app;</li>
     <li>how many cloud words you used each week (the count, never the words);</li>
-    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the computer or phone model and Mac, Windows or Android version it uses. An account works on one computer at a time, so signing in on another computer ends the earlier session;</li>
+    <li>your sign-in sessions, stored only in a scrambled form, which end after 180 days without use, and for each one the version of Sayd and the computer or phone model and Mac, Windows, Android or iOS version it uses. An account works on one computer at a time, so signing in on another computer ends the earlier session;</li>
     <li>how many cloud requests you make each day and how much they hold (seconds of audio, amount of text), counted per AI model: the counts, never the audio or the words;</li>
     <li>if we act on your account (for example to give you Pro for free, reset your weekly words or pause cloud features), what we did, when and why.</li>
   </ul>
@@ -38,6 +38,11 @@ const mail = `mailto:${LEGAL.email}`;
     <li><b>The app you're typing in:</b> Sayd checks which app is in front so it can use that app's writing style. This stays on your computer.</li>
     <li><b>On Android:</b> Sayd records only while you're talking to it (from Sayd's tab beside your keyboard or in the Sayd app), sends the recording through Sayd's server to our AI speech and language providers to turn it into words and write it in your style, the same way as Fast on a computer, and keeps none of it on the server. A recording with no sound is never sent. Your history (your last 200 dictations), Dictionary and settings stay on your phone and aren't included in your phone's backups. A recording that couldn't be sent stays on your phone for 24 hours so you can try again, then it's deleted.</li>
     <li><b>Typing for you on Android (Accessibility):</b> to put your words where your cursor is, Sayd uses Android's Accessibility service. It sees which text box you're in and which app it belongs to (so your history can say "WhatsApp" and each app can have its own style), that box's text only at the moment Sayd types into it, and where the buttons around the box are, so Sayd's tab never covers them. It doesn't read the rest of your screen, doesn't keep what you type, and sends none of this to us. Sayd asks before this is turned on, and you can turn it off in Android's Accessibility settings.</li>
+    <li><b>On iPhone:</b> Sayd records only after you tap the mic, in the Sayd app or on the Sayd keyboard, and sends the recording through Sayd's server to our AI speech and language providers to turn it into words and write it in your style, the same way as Fast on a computer, keeping none of it on the server. Your history (your last 500 dictations), Dictionary and settings stay on your iPhone. A recording that couldn't be sent stays on your iPhone for 24 hours so you can try again, then it's deleted.</li>
+    <li><b>Sessions on iPhone:</b> iPhone doesn't let a keyboard use the microphone, so to talk from the Sayd keyboard in another app you start a session in Sayd. During a session the microphone stays on so the keyboard can start a dictation, but anything before you tap the mic and after you finish is thrown away on your iPhone, never kept or sent. A session always shows on your Lock Screen and in the Dynamic Island, ends after the quiet time you choose in Settings, and one tap ends it.</li>
+    <li><b>Words as you speak (iPhone):</b> while you talk, the Sayd keyboard shows your words using Apple's speech recognition, which runs on your iPhone where your iPhone supports it. This preview is not kept.</li>
+    <li><b>The Sayd keyboard (iPhone):</b> to type your words where your cursor is, the Sayd keyboard needs Full Access, which iPhone asks you to allow. It reads only the text just before your cursor, at the moment it types, to know whether to add a space. It doesn't read or keep what you type with other keyboards, doesn't know which app you're in, and sends nothing you type to us. Without Full Access it still types spaces, punctuation and returns, but can't dictate. You can turn Full Access off in your iPhone's Settings, Apps, Sayd, Keyboards.</li>
+    <li><b>Updates on iPhone:</b> Sayd for iPhone comes from the App Store, which updates it.</li>
     <li><b>Updates on Android:</b> Sayd for Android comes from Google Play, which updates it.</li>
     <li><b>Updates on Windows:</b> Sayd for Windows checks download.getsayd.xyz for a new version a few times a day and downloads it from there. Those requests go through our cloud hosting provider and carry no account details.</li>
   </ul>
@@ -50,7 +55,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li><b>Our AI speech and language providers</b> (USA), which turn audio into text and tidy it when you use Fast, without keeping it. If we add a new kind of provider, we will update this list.</li>
     <li><b>Our crash reporting provider</b> (European Union), which receives anonymous crash reports from the Sayd app unless you turn them off.</li>
     <li><b>Our product analytics provider</b> (European Union), which receives anonymous usage events and screen recordings with every word hidden from Sayd for Android, unless you turn them off (see Anonymous usage data below).</li>
-    <li><b>Apple</b> and <b>Google</b>, when you choose to sign in with them.</li>
+    <li><b>Apple</b> and <b>Google</b>, when you choose to sign in with them, and when you buy Pro through the App Store or Google Play (see Payments below).</li>
     <li><b>Our email delivery provider</b> (USA), which sends sign-in codes and account emails. We don't send newsletters or marketing emails.</li>
     <li><b>A public AI model library</b>, which sees the download request when the on-device model is downloaded.</li>
     <li>Professional advisers and authorities, only where the law requires it.</li>
@@ -66,6 +71,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>They may use this data only to process and record the transaction, prevent fraud, meet tax and accounting law, and handle refunds and chargebacks. They never receive what you dictate.</li>
     <li>From the reseller we receive only your plan, its billing period, its renewal or end date and a subscription reference. We never receive your card details.</li>
   </ul>
+  <p><b>Buying in the iPhone or Android app.</b> If you buy Pro in Sayd for iPhone, Apple sells it through the App Store and handles the payment, tax, receipt, renewals and refunds, under Apple's own terms and privacy policy. If you buy it in Sayd for Android, Google Play does the same under Google's. We never see your payment details. To link the purchase to your account, Sayd gives the store a code made from your Sayd account ID, and Sayd's server then asks the store to confirm the purchase. From Apple or Google we receive only the product you bought, whether it's active, renewing, refunded or ended, its dates, a purchase reference and whether it was a test purchase. You manage or cancel these subscriptions in your App Store or Google Play account, not in Sayd.</p>
   <p>The reseller is shown on the checkout page and on your receipt. To find out exactly which companies hold your payment data, email <a href={mail}>{LEGAL.email}</a>.</p>
 
   <h2>Anonymous usage data</h2>
@@ -75,6 +81,7 @@ const mail = `mailto:${LEGAL.email}`;
     <li>It's on when you install Sayd. Turn it off any time in Sayd's Settings, AI and privacy, "Share anonymous usage data"; counts not yet sent are deleted from your Mac.</li>
     <li>The daily totals are kept for up to 400 days.</li>
     <li><b>On Android</b>, Sayd sends anonymous usage events to our product analytics provider (European Union): which of Sayd's screens you open and which of its buttons you tap, when Sayd opens and closes, your Sayd and Android versions and your phone model. It also records Sayd's own screens as you use them, with every piece of text and every image hidden, so a recording never shows what you said or what Sayd wrote. Only Sayd's screens are recorded, never other apps or Sayd's tab over them. Events carry a random ID made on your phone, never your account, email, name or IP address. They're kept for up to a year and recordings for 30 days. Turn it off any time in Sayd's Settings, AI and privacy, "Share how you use Sayd".</li>
+    <li><b>On iPhone</b>, Sayd sends no usage counts, usage events, screen recordings or crash reports.</li>
     <li>If Sayd crashes, a crash report goes to our crash reporting provider (European Union): where in Sayd's code the crash happened, your Sayd version, your macOS, Windows or Android version, and on Android your phone model. No IP address, account, device id, computer or phone name, file paths with your name, or anything you said or typed is sent with it. They're kept for 30 days. On the Mac the same switch turns crash reports off; on Windows, turn off "Share anonymous crash reports" in Settings, AI and privacy; on Android, turn off "Share crash reports" in Settings, AI and privacy.</li>
   </ul>
   <p>The legal basis is our legitimate interest in making Sayd better.</p>
@@ -93,7 +100,7 @@ const mail = `mailto:${LEGAL.email}`;
 
   <h2>How long we keep it</h2>
   <ul>
-    <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account, on a computer or on Android; see <a href="/delete-account">how to delete your account</a>), or email <a href={mail}>{LEGAL.email}</a> from your account's email address. Deleting signs you out everywhere and cancels any Pro subscription first, so you aren't charged again.</li>
+    <li>Everything Sayd's server stores: while your account is open. You can delete your account at any time in Sayd (Settings, Plan and account, Delete account, on a computer, on Android or on iPhone; see <a href="/delete-account">how to delete your account</a>), or email <a href={mail}>{LEGAL.email}</a> from your account's email address. Deleting signs you out everywhere and cancels any Pro subscription bought on our website or Google Play first, so you aren't charged again. A subscription bought through the App Store can only be cancelled by you, in your iPhone's Settings, your name, Subscriptions, and Sayd reminds you of this before you delete.</li>
     <li>A deleted account: kept for 30 days, so we can bring it back on the free plan if you change your mind and ask us, then erased. During those 30 days only Sayd's team can see it, with the reason you picked when deleting, if you picked one. If you want it erased straight away, email us and we will.</li>
     <li>After those 30 days we keep only an anonymous record: when the account was made and deleted, its plan, its total cloud word count and the reason picked. It has no email, name or anything else that identifies you, and helps us understand why people leave.</li>
     <li>Daily counts of your cloud requests: up to 400 days, and deleted when you delete your account.</li>
