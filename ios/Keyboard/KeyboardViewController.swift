@@ -35,7 +35,14 @@ final class KeyboardViewController: UIInputViewController {
         if hasFullAccess { UserDefaults(suiteName: SaydShared.appGroup)?.set(true, forKey: "keyboardFullAccess") }
         model.fullAccess = hasFullAccess
         model.dark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+        model.readField(textDocumentProxy.keyboardType)
         model.refresh()
+    }
+
+    /// A new text field can ask for numbers (a code, an amount, a phone number): the digit row comes up first there.
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        model.readField(textDocumentProxy.keyboardType)
     }
 
     /// Opens the Sayd app (sayd://session) to start a session. Keyboards can't call UIApplication.open directly,

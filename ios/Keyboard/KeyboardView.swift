@@ -17,6 +17,12 @@ final class KeyboardModel {
     var startedAt = Date()
     var problem = ""
     var picking = false
+    /// The digit row is showing instead of the punctuation row (the 123 key, or a field that asks for numbers).
+    var numbers = false
+    /// The field asks for numbers, so the digit row opens first; decimal fields also get the decimal key.
+    var numberField = false
+    var decimalField = false
+    private var lastType: UIKeyboardType?
     /// What this keyboard typed last, for Undo.
     var lastInserted = ""
     var lastMode = "polish"
@@ -65,6 +71,15 @@ final class KeyboardModel {
         animate(.springy()) { mode = m; picking = false }
     }
 
+    /// Reads what the field asks for. Only a change of field type moves the row, so the 123 key's choice sticks while typing.
+    func readField(_ type: UIKeyboardType?) {
+        guard type != lastType else { return }
+        lastType = type
+        numberField = [.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad, .numbersAndPunctuation].contains(type)
+        decimalField = type == .decimalPad || type == .numbersAndPunctuation
+        numbers = numberField
+    }
+    var decimalSeparator: String { Locale.current.decimalSeparator ?? "." }
     func openSettings() { controller?.openURL(URL(string: "app-settings:")!) }
 
     private func insert(_ text: String, mode: String) {
@@ -275,9 +290,10 @@ private struct KeyboardBody: View {
 
     // MARK: Keys
 
+    /// Punctuation, or the digits after the 123 key (and first in fields that ask for numbers).
     private var punctuation: some View {
-        HStack(spacing: 6) {
-            ForEach([".", ",", "?", "!", "'", "-", ":", "@"], id: \.self) { p in
+        HStack(spacing: model.numbers ? 5 : 6) {
+            ForEach(model.numbers ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] : [".", ",", "?", "!", "'", "-", ":", "@"], id: \.self) { p in
                 Key(label: p, fill: c.surface, ink: c.ink) { model.type(p) }
             }
         }
@@ -286,17 +302,26 @@ private struct KeyboardBody: View {
 
     private var bottomRow: some View {
         HStack(spacing: 6) {
+            Key(label: model.numbers ? ".?!" : "123", fill: c.sunken, ink: c.ink) {
+                animate(.smooth(180)) { model.numbers.toggle() }
+            }
+            .frame(width: 48)
+            .accessibilityLabel(model.numbers ? "Punctuation" : "Numbers")
             Key(label: "ABC", fill: model.phase == "added" ? c.surface : c.sunken, ink: c.ink, outline: model.phase == "added" ? c.accent : nil) {
                 model.nextKeyboard()
             }
-            .frame(width: 52)
+            .frame(width: 48)
             .accessibilityLabel("Back to your keyboard")
+            if model.numbers && model.decimalField {
+                Key(label: model.decimalSeparator, fill: c.surface, ink: c.ink) { model.type(model.decimalSeparator) }
+                    .frame(width: 44)
+            }
             Key(label: "space", fill: c.surface, ink: c.ink) { model.type(" ") }
             Key(icon: "hi_backspace", fill: c.sunken, ink: c.ink, repeats: true) { model.deleteOne() }
-                .frame(width: 52)
+                .frame(width: 48)
                 .accessibilityLabel("Delete")
             Key(label: "return", fill: c.sunken, ink: c.ink) { model.type("\n") }
-                .frame(width: 76)
+                .frame(width: 68)
         }
         .frame(height: 44)
     }
