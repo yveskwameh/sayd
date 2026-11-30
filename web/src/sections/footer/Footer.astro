@@ -5,6 +5,7 @@
 import { FOOTER } from '../../data/links';
 import Guarantee from '../brand/Guarantee.astro';
 import Pattern from '../brand/Pattern.astro';
+import ProductHuntBadge from '../../components/ProductHuntBadge.astro';
 const year = new Date().getFullYear();
 const line = 'Your first sentence is a minute away.';
 const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
@@ -34,6 +35,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
           </a>
           <p class="slogan">Easier Sayd than typed.</p>
           <p>AI dictation for Mac and Windows. Talk in any app and keep the words you meant.</p>
+          <ProductHuntBadge class="ft-ph" />
         </div>
         <nav class="cols" aria-label="Footer">
           {FOOTER.map((c) => (
@@ -59,6 +61,7 @@ const dl = '<svg viewBox="0 0 18 18" width="19" height="19" fill="none" stroke="
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 40px; }
   .brand .slogan { margin: 18px 0 0; font: 400 26px/1.1 var(--serif); letter-spacing: -0.02em; color: var(--ink); max-width: none; }
   .brand .slogan + p { margin-top: 10px; }
+  .brand :global(.ft-ph) { margin-top: 20px; }
   .brand p { margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 30ch; }
   .logo { height: 26px; width: auto; display: block; }
   .logo.dark { display: none; }

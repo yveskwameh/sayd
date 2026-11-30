@@ -60,5 +60,7 @@ const schemas = schema ? (Array.isArray(schema) ? schema : [schema]) : [];
   <body>
     <slot />
     <script>import '../scripts/smooth-scroll';</script>
+    <!-- Designer credit badge (yveskwameh.com). is:inline keeps Astro from bundling the external script. -->
+    <script is:inline src="https://yveskwameh.com/badge.js" defer></script>
   </body>
 </html>

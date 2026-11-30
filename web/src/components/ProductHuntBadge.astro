@@ -1,0 +1,23 @@
+---
+// Product Hunt badge for the launch on 12 Dec 2026 (post 1337306, producthunt.com/posts/sayd).
+// Product Hunt serves the image and updates it itself (upcoming, then live votes and rank), so nothing changes here on launch day.
+// Light and dark versions swap with the site theme.
+interface Props { class?: string }
+const { class: cls = '' } = Astro.props;
+const href = 'https://www.producthunt.com/posts/sayd?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-sayd';
+const img = (theme: string) => `https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1337306&theme=${theme}`;
+---
+<a class:list={['ph-badge', cls]} href={href} target="_blank" rel="noopener">
+  <img class="ph-light" src={img('light')} alt="Sayd on Product Hunt" width="250" height="54" loading="lazy" decoding="async" />
+  <img class="ph-dark" src={img('dark')} alt="" width="250" height="54" loading="lazy" decoding="async" />
+</a>
+
+<style>
+  .ph-badge { display: inline-block; line-height: 0; border-radius: 10px; transition: transform .25s var(--ease); }
+  .ph-badge:hover { transform: translateY(-2px); }
+  .ph-badge img { width: 250px; height: 54px; }
+  .ph-dark { display: none; }
+  :global([data-theme='dark']) .ph-light { display: none; }
+  :global([data-theme='dark']) .ph-dark { display: block; }
+  @media (prefers-reduced-motion: reduce) { .ph-badge, .ph-badge:hover { transition: none; transform: none; } }
+</style>
