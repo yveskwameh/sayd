@@ -6,7 +6,7 @@ import { price, PRICING } from '../data/pricing';
 export const GET: APIRoute = () => {
   const text = `# Sayd
 
-> Sayd is an AI dictation app for Mac and Windows. You hold one key, talk in any app, and Sayd types clean text: filler words like um and uh removed, punctuation added, corrections handled. It is free on your computer with no word limit. It also turns Nigerian Pidgin into clear standard English.
+> Sayd is an AI dictation app for Mac, Windows and iPhone. On a computer you hold one key, talk in any app, and Sayd types clean text: filler words like um and uh removed, punctuation added, corrections handled. It is free on your computer with no word limit. It also turns Nigerian Pidgin into clear standard English.
 
 Made by Yves Kwameh. Website: https://getsayd.xyz. Contact: hello@getsayd.xyz.
 
@@ -34,11 +34,13 @@ Made by Yves Kwameh. Website: https://getsayd.xyz. Contact: hello@getsayd.xyz.
 ## Platforms
 - Mac: macOS 14 (Sonoma) or later.
 - Windows: Windows 10 or 11.
+- iPhone: iOS 17 or later, from the App Store (https://apps.apple.com/app/id6837662333). Dictate with the Sayd keyboard in any app.
+- Android: coming soon.
 
 ## Main pages
 - [Home](https://getsayd.xyz/): what Sayd does, with live examples.
 - [Pricing](https://getsayd.xyz/pricing): Free, Pro, passes and Founding.
-- [Download](https://getsayd.xyz/download): for Mac and Windows.
+- [Download](https://getsayd.xyz/download): for Mac, Windows and iPhone.
 - [Gift Pro](https://getsayd.xyz/gift): give someone 3 or 12 months of Pro.
 - [Changelog](https://getsayd.xyz/changelog): every release.
 

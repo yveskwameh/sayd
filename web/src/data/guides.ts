@@ -79,20 +79,20 @@ export const GUIDES: Guide[] = [
     options: [SAYD('The same job for less, with no weekly limit'), WISPR, WINVT, SUPER],
     sections: [
       { h: 'What stays the same', p: 'You hold a key in any app, talk, and get clean text with filler removed and punctuation added. Sayd also has a dictionary for names and a writing style for each app.' },
-      { h: 'What changes', p: `Sayd's free plan has no weekly limit on your PC, your words stay on your computer by default, and Pro costs less than half. Wispr Flow also runs on phones and takes meeting notes, which Sayd doesn't do yet.` },
+      { h: 'What changes', p: `Sayd's free plan has no weekly limit on your PC, your words stay on your computer by default, and Pro costs less than half. Sayd also runs on iPhone. Wispr Flow runs on Android too and takes meeting notes, which Sayd doesn't do yet.` },
       { h: 'Moving over', p: 'Download Sayd for Windows, sign in, and add your names and jargon to the Dictionary so they are spelled right from day one.' },
     ],
     faq: [
       { q: 'Is Sayd cheaper than Wispr Flow?', a: `Yes. Sayd Pro is ${price.monthly} a month or ${price.yearly} a year. Wispr Flow Pro is $15 a month, or $12 a month billed yearly.` },
       { q: 'Does Sayd work on Mac too?', a: 'Yes, on macOS 14 or later, with the same account.' },
-      { q: 'Does Sayd have a phone app?', a: 'Not yet. If you need dictation on your phone today, Wispr Flow covers that.' },
+      { q: 'Does Sayd have a phone app?', a: 'Yes, on iPhone with iOS 17 or later, from the App Store. Android is coming soon.' },
     ],
     sources: [S.wispr],
   },
   {
     slug: 'dictation-app-nigerian-accent',
     title: 'Dictation that understands Nigerian accents',
-    description: 'Sayd is AI dictation for Mac and Windows that handles Nigerian and West African accents, understands Pidgin and writes clear English in any app.',
+    description: 'Sayd is AI dictation for Mac, Windows and iPhone that handles Nigerian and West African accents, understands Pidgin and writes clear English in any app.',
     h1: 'Which dictation app understands Nigerian accents?',
     answer: 'Sayd works well with Nigerian and West African accents because it is built on speech models trained on a wide range of accents, with an AI step that fixes what you meant. It also understands Pidgin and writes it as clear standard English.',
     options: [SAYD('Nigerian accents and Pidgin, free'), APPLE, WINVT, WISPR],

@@ -3,6 +3,15 @@
 export type Tag = 'new' | 'better' | 'fixed';
 export const CHANGELOG: { date: string; version?: string; title: string; items: { tag: Tag; text: string }[] }[] = [
   {
+    date: '1 December 2026',
+    title: 'Sayd for iPhone is here',
+    items: [
+      { tag: 'new', text: 'Get Sayd for iPhone from the App Store. It runs on iOS 17 or later and uses the same Sayd account as your Mac or PC.' },
+      { tag: 'new', text: 'Turn on the Sayd keyboard, then tap its mic in any app, like Messages, WhatsApp or Gmail. Sayd takes out the ums and writes what you meant, the same as on your computer.' },
+      { tag: 'new', text: 'Sign in with Apple, Google or a code by email. Pro works on your iPhone and your computer, and you can get it right in the app.' },
+    ],
+  },
+  {
     date: '24 November 2026',
     version: '1.0.4',
     title: 'Tell us how it went, and Sayd learns how you write',

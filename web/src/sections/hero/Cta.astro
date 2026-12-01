@@ -1,6 +1,9 @@
 ---
 import Guarantee from '../brand/Guarantee.astro';
-// Download on a computer (the Download page picks Mac or Windows), "Send to my computer" on a phone. One action, no competing buttons.
+import { IPHONE } from '../../data/download';
+// Download on a computer (the Download page picks Mac, Windows or iPhone). On a phone the button fits the phone:
+// an iPhone gets Apple's App Store badge, any other phone gets "Send to my computer" and the note that Android is
+// coming soon. The device comes from html[data-device], set in Base.astro from the user agent (no permissions).
 interface Props { note?: boolean }
 const { note = true } = Astro.props;
 ---
@@ -9,11 +12,24 @@ const { note = true } = Astro.props;
     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
     Download free
   </a>
-  <button class="btn btn-primary touch-only" data-send>
+  <a class="store touch-only dev-ios" href={IPHONE.url} aria-label="Download Sayd on the App Store">
+    <img src="/badges/app-store.svg" alt="Download on the App Store" width="180" height="60" />
+  </a>
+  <button class="btn btn-primary touch-only dev-other" data-send>
     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5V2.5M5.5 6 9 2.5 12.5 6M4 9.5v5h10v-5"/></svg>
     Send to my computer
   </button>
-  {note && <p class="cta-note desk-only">Free with a Sayd account. For Mac and Windows.</p>}
-  {note && <p class="cta-note"><Guarantee /></p>}
-  {note && <p class="cta-note touch-only">Sayd runs on Mac and Windows. Send yourself the link for later.</p>}
+  {note && <p class="cta-note desk-only">Free with a Sayd account. For Mac, Windows and iPhone.</p>}
+  {note && <p class="cta-note dev-other"><Guarantee /></p>}
+  {note && <p class="cta-note touch-only dev-ios">Free on the App Store, no card needed. Needs {IPHONE.requires}.</p>}
+  {note && <p class="cta-note touch-only dev-other">Sayd runs on Mac, Windows and iPhone. Android is coming soon. Send yourself the link for later.</p>}
 </div>
+
+<style>
+  /* Apple's badge as Apple supplies it, never redrawn or recoloured. */
+  .store { display: inline-block; line-height: 0; border-radius: 12px; transition: transform .25s var(--ease); }
+  .store:hover { transform: translateY(-2px); }
+  .store img { display: block; width: 180px; height: auto; }
+  :global(html[data-device='ios']) .dev-other { display: none !important; }
+  :global(html:not([data-device='ios'])) .dev-ios { display: none !important; }
+</style>

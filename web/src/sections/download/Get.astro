@@ -1,16 +1,20 @@
 ---
 // Download page, top (from tubecut and Koom on Dribbble: one centred statement with the app front and centre).
-// The app icon drops in like it landed in the Dock, then the line, a Windows | Mac switch and the button.
-// The switch starts on the visitor's own system (Mac when the browser says Mac, otherwise Windows) and can be
-// changed. Windows downloads the installer from download.getsayd.xyz; Mac says "Download opens soon" with an
-// email link until MAC.url is set. Phones get "Send to my computer". Addresses live in src/data/download.ts.
-import { MAC, WINDOWS } from '../../data/download';
+// The app icon drops in like it landed in the Dock, then the line, a Windows | Mac | iPhone | Android switch and
+// the button. The switch starts on the visitor's own device (html[data-device] from Base.astro, plus the Mac check
+// below; no permissions) and can be changed. Windows and Mac download from download.getsayd.xyz (on a phone those
+// two show "Send to my computer" instead). iPhone shows Apple's App Store badge, plus a QR code on a computer so
+// it can be scanned with the phone. Android says it is coming soon until ANDROID.url is set.
+// Addresses live in src/data/download.ts.
+import { MAC, WINDOWS, IPHONE, ANDROID } from '../../data/download';
 import Guarantee from '../brand/Guarantee.astro';
 import { price } from '../../data/pricing';
 import { CONTACT_EMAIL } from '../../data/contact';
 import Pattern from '../brand/Pattern.astro';
 const macReady = Boolean(MAC.url);
 const notify = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Tell me when Sayd for Mac is ready')}`;
+const notifyAndroid = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Tell me when Sayd for Android is ready')}`;
+const androidReady = Boolean(ANDROID.url);
 const dl = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>';
 const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5V2.5M5.5 6 9 2.5 12.5 6M4 9.5v5h10v-5"/></svg>';
 ---
@@ -22,13 +26,15 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
       <img class="i-dark" src="/brand/sayd-app-icon-dark.svg" alt="" width="132" height="132" />
     </span>
     </div>
-    <h1><span class="os-win">Sayd for Windows.</span><span class="os-mac">Sayd for Mac.</span></h1>
-    <p class="line">Talk in any app and keep the words you meant. Free with no word limit on your computer.</p>
+    <h1><span class="os-win">Sayd for Windows.</span><span class="os-mac">Sayd for Mac.</span><span class="os-ios">Sayd for iPhone.</span><span class="os-and">Sayd for Android.</span></h1>
+    <p class="line"><span class="os-win os-mac">Talk in any app and keep the words you meant. Free with no word limit on your computer.</span><span class="os-ios">Tap the mic on the Sayd keyboard in any app and keep the words you meant.</span><span class="os-and">Sayd for Android is in testing now and coming soon to Google Play.</span></p>
 
-    <div class="sw" role="radiogroup" aria-label="Your computer">
+    <div class="sw" role="radiogroup" aria-label="Your device">
       <span class="thumb" aria-hidden="true"></span>
       <button type="button" role="radio" data-pick="win" aria-checked="true">Windows</button>
       <button type="button" role="radio" data-pick="mac" aria-checked="false">Mac</button>
+      <button type="button" role="radio" data-pick="ios" aria-checked="false">iPhone</button>
+      <button type="button" role="radio" data-pick="and" aria-checked="false">Android</button>
     </div>
 
     <div class="acts desk">
@@ -45,9 +51,26 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
         {!macReady && <a class="mail" href={notify}>Email me when it's ready</a>}
       </div>
     </div>
-    <div class="acts touch">
+    <div class="acts touch os-win os-mac">
       <button class="dl" data-send set:html={send + 'Send to my computer'} />
-      <p class="t-note">Sayd runs on Windows and Mac. Send yourself the link for later.</p>
+      <p class="t-note">You're on a phone. Send yourself the link and download Sayd on your computer.</p>
+    </div>
+
+    <div class="acts os-ios">
+      <div class="store-row">
+        <a class="store" href={IPHONE.url} aria-label="Download Sayd on the App Store"><img src="/badges/app-store.svg" alt="Download on the App Store" width="200" height="67" /></a>
+        <span class="qr desk"><img src="/badges/app-store-qr.svg" alt="QR code for Sayd on the App Store" width="96" height="96" /></span>
+      </div>
+      <p class="t-note desk">Scan the code with your iPhone's camera to open Sayd in the App Store.</p>
+      <p class="t-note">Free to download, no card needed. Pro is in the app, billed through Apple.</p>
+    </div>
+
+    <div class="acts os-and">
+      {androidReady
+        ? <a class="dl" href={ANDROID.url} set:html={dl + 'Get it on Google Play'} />
+        : <span class="dl soon" aria-disabled="true">Android is coming soon</span>}
+      {!androidReady && <a class="mail" href={notifyAndroid}>Email me when it's ready</a>}
+      <p class="t-note">In the meantime, Sayd works on Windows, Mac and iPhone.</p>
     </div>
 
     <ul class="meta os-win">
@@ -59,6 +82,11 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
       <li>{MAC.requires}</li>
       {MAC.version && <li>Version {MAC.version}</li>}
       <li>Free, no card needed</li>
+    </ul>
+    <ul class="meta os-ios">
+      <li>{IPHONE.requires}</li>
+      <li>Same account as your computer</li>
+      <li>Free to download</li>
     </ul>
   </div>
 </section>
@@ -88,12 +116,24 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
   @keyframes up { to { opacity: 1; transform: none; } }
 
   /* Only the chosen system's parts show. */
-  [data-os='win'] .os-mac, [data-os='mac'] .os-win { display: none !important; }
+  .get:not([data-os='win']) .os-win:not(.os-mac),
+  .get:not([data-os='mac']) .os-mac:not(.os-win),
+  .get:not([data-os='win']):not([data-os='mac']) .os-win.os-mac,
+  .get:not([data-os='ios']) .os-ios,
+  .get:not([data-os='and']) .os-and { display: none !important; }
 
-  /* The Windows | Mac switch, the same switch as the home page's privacy section. */
+  /* Apple's badge as Apple supplies it, and a QR code for scanning it from a computer. */
+  .store-row { display: flex; align-items: center; justify-content: center; gap: 18px; }
+  .store { display: inline-block; line-height: 0; transition: transform .25s var(--ease); }
+  .store:hover { transform: translateY(-2px); }
+  .store img { display: block; width: 200px; height: auto; }
+  .qr { padding: 8px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); line-height: 0; }
+  .qr img { display: block; width: 96px; height: 96px; }
+
+  /* The device switch, the same switch as the home page's privacy section. */
   .sw { position: relative; display: inline-flex; margin-top: 30px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
   .sw .thumb { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 999px; background: var(--ink); transition: transform .45s var(--ease), width .45s var(--ease); }
-  .sw button { position: relative; z-index: 1; border: 0; background: none; padding: 9px 20px; font: 600 14px/1 var(--sans); color: var(--muted); cursor: pointer; border-radius: 999px; transition: color .35s; }
+  .sw button { position: relative; z-index: 1; border: 0; background: none; padding: 9px 18px; font: 600 14px/1 var(--sans); color: var(--muted); cursor: pointer; border-radius: 999px; transition: color .35s; }
   .sw button[aria-checked='true'] { color: var(--bg); }
 
   .acts { margin-top: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
@@ -110,13 +150,15 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
   .touch { display: none; }
   .meta { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .meta li { padding: 7px 12px; border-radius: 999px; background: var(--soft); font-size: 13px; color: var(--muted); }
-  @media (hover: none) and (pointer: coarse) { .desk { display: none; } .touch { display: flex; } }
+  @media (hover: none) and (pointer: coarse) { .desk { display: none !important; } .touch { display: flex; } }
+  @media (max-width: 420px) { .sw button { padding: 9px 12px; font-size: 13px; } }
   @media (max-width: 520px) { .acts, .col, .dl { width: 100%; } .dl { box-sizing: border-box; } }
   @media (prefers-reduced-motion: reduce) { .icon, h1, .line, .sw, .acts, .meta { opacity: 1; transform: none; animation: none !important; } .sw .thumb { transition: none; } }
 </style>
 
 <script>
-  // The visitor's system: Mac when the browser says so, otherwise Windows (also the default for phones).
+  // The visitor's device: iPhone and Android from html[data-device] (Base.astro), Mac when the browser says so,
+  // otherwise Windows (also the default for iPads, whose visitors usually want the computer apps).
   const isMac = () => {
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const p = nav.userAgentData?.platform || navigator.platform || navigator.userAgent;
@@ -137,13 +179,14 @@ const send = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke
       });
     };
     buttons.forEach((b) => b.addEventListener('click', () => pick(b.dataset.pick!)));
-    pick(isMac() ? 'mac' : 'win');
+    const dev = document.documentElement.dataset.device;
+    pick(dev === 'ios' ? 'ios' : dev === 'android' ? 'and' : isMac() ? 'mac' : 'win');
     addEventListener('resize', () => pick(s.dataset.os!));
     s.classList.add('on');
 
     s.querySelectorAll<HTMLButtonElement>('[data-send]').forEach((b) => b.addEventListener('click', async () => {
       const url = 'https://getsayd.xyz/download';
-      try { if (navigator.share) { await navigator.share({ title: 'Sayd for Windows and Mac', url }); return; } } catch { return; }
+      try { if (navigator.share) { await navigator.share({ title: 'Sayd for Windows, Mac and iPhone', url }); return; } } catch { return; }
       try { await navigator.clipboard.writeText(url); const was = b.innerHTML; b.textContent = 'Link copied'; setTimeout(() => (b.innerHTML = was), 1800); } catch {}
     }));
   });

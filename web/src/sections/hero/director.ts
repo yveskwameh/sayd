@@ -240,7 +240,7 @@ export function direct(root: HTMLElement, hooks: Hooks, opts: { wordMs?: number;
   // Phones: send the download link to the visitor's computer
   $('[data-send]').forEach((b) => b.addEventListener('click', async () => {
     const url = 'https://getsayd.xyz/download';
-    try { if (navigator.share) { await navigator.share({ title: 'Sayd for Mac and Windows', url }); return; } } catch { return; }
+    try { if (navigator.share) { await navigator.share({ title: 'Sayd for Mac, Windows and iPhone', url }); return; } } catch { return; }
     try { await navigator.clipboard.writeText(url); const was = b.innerHTML; b.textContent = 'Link copied'; setTimeout(() => (b.innerHTML = was), 1800); } catch {}
   }));
 

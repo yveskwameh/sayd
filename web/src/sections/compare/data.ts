@@ -12,8 +12,8 @@ export const UPDATED = 'November 2026';
 // "Words that land" (options 1 and 4 together): Sayd's points land as neat word blocks on the brand card,
 // the others' limits tumble into a pile, and every rival's name and price sits under the pile.
 export const LAND = {
-  // Every line is true in the app today (Mac and Windows).
-  sayd: ['No word limit', 'Cleans up free', 'Keeps nothing', 'Every app', 'A style for each app', 'Your own words', 'Works offline', 'Pidgin to English', 'Mac and Windows'],
+  // Every line is true in the app today (Mac, Windows and iPhone).
+  sayd: ['No word limit', 'Cleans up free', 'Keeps nothing', 'Every app', 'A style for each app', 'Your own words', 'Works offline', 'Pidgin to English', 'Mac, Windows, iPhone'],
   // Facts from each app's own pages (see the sources at the top of this file), checked November 2026.
   others: [
     { w: 'Weekly word limit', app: 'Wispr Flow' },

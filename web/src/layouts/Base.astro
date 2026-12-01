@@ -13,7 +13,7 @@ export interface Props {
   ogAlt?: string;
   type?: 'website' | 'article';
 }
-const { title, description, noindex = false, schema, ogImage = '/og/default.png', ogAlt = 'Sayd: AI dictation for Mac and Windows', type = 'website' } = Astro.props;
+const { title, description, noindex = false, schema, ogImage = '/og/default.png', ogAlt = 'Sayd: AI dictation for Mac, Windows and iPhone', type = 'website' } = Astro.props;
 // Clean address for this page: the build writes /pricing.html, but the site serves /pricing.
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
 const canonical = new URL(path, SITE).href;
@@ -48,6 +48,11 @@ const schemas = schema ? (Array.isArray(schema) ? schema : [schema]) : [];
     <meta name="theme-color" content="#0A0D0B" media="(prefers-color-scheme: dark)" />
     <meta name="application-name" content="Sayd" />
     <meta name="apple-mobile-web-app-title" content="Sayd" />
+    <!-- Apple's Smart App Banner: Safari on iPhone shows Sayd's App Store banner at the top. -->
+    <meta name="apple-itunes-app" content="app-id=6837662333" />
+    <!-- The visitor's device, set before the page paints so the right download button shows with no flash.
+         Read from the browser's user agent only: no permission prompt, nothing stored or sent. -->
+    <script is:inline>(function(){var u=navigator.userAgent,d='desk';if(/iPhone|iPod/.test(u))d='ios';else if(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))d='ipad';else if(/Android/i.test(u))d='android';document.documentElement.dataset.device=d;})();</script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

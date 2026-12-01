@@ -31,7 +31,7 @@ export const RIVALS: Rival[] = [
       'You speak Pidgin and want clear English back',
     ],
     pickThem: [
-      'You need dictation on your iPhone or Android phone as well',
+      'You need dictation on an Android phone as well',
       'You want meeting notes in the same app',
       'Your team needs SSO, admin controls or a HIPAA agreement',
     ],
@@ -43,7 +43,8 @@ export const RIVALS: Rival[] = [
       ['Dictionary for names and jargon', true, true],
       ['Pidgin to English', true, false],
       ['Mac and Windows', true, true],
-      ['iPhone and Android', false, true],
+      ['iPhone', true, true],
+      ['Android', 'Coming soon', true],
       ['Meeting notes', false, true],
       ['Pro price', `${price.monthly} a month or ${price.yearly} a year`, '$15 a month, or $12 a month billed yearly'],
       ['Pay once option', `${price.founding} for life, ${price.places} places`, false],
@@ -58,7 +59,7 @@ export const RIVALS: Rival[] = [
     faq: [
       { q: 'Is Sayd a good Wispr Flow alternative?', a: `Yes, if you work on a Mac or a Windows PC. Sayd does the same core job: you talk in any app and get clean text with filler removed and punctuation added. It's free with no word limit on your computer, and Pro is ${price.monthly} a month.` },
       { q: 'Is there a free Wispr Flow alternative with no word limit?', a: `Sayd is free with no word limit for dictation on your computer. You also get ${price.freeWords} cloud words a week for the faster cloud mode.` },
-      { q: 'Does Sayd work on Windows or iPhone?', a: 'Windows, yes: Sayd runs on Windows 10 or 11 and on Macs with macOS 14 or later. iPhone and Android, not yet. If you need dictation on your phone today, Wispr Flow covers those.' },
+      { q: 'Does Sayd work on Windows or iPhone?', a: 'Yes. Sayd runs on Windows 10 or 11, on Macs with macOS 14 or later, and on iPhones with iOS 17 or later from the App Store. Android is coming soon.' },
       { q: 'Can I move from Wispr Flow to Sayd?', a: 'Yes. Download Sayd, sign in, allow the microphone and accessibility, and hold your talk key. Add your names and jargon to Sayd\'s Dictionary so it spells them right from day one.' },
     ],
     sources: [
@@ -93,7 +94,7 @@ export const RIVALS: Rival[] = [
       ['File transcription', false, true],
       ['Meeting recordings', false, true],
       ['Mac and Windows', true, true],
-      ['iPhone and Android', false, true],
+      ['iPhone', true, true],
       ['Pro price', `${price.monthly} a month or ${price.yearly} a year`, '$8.49 a month or $84.99 a year'],
       ['Pay once option', `${price.founding}, ${price.places} places`, '$249.99 lifetime'],
     ],

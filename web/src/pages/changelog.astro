@@ -9,7 +9,7 @@ const label = { new: 'New', better: 'Better', fixed: 'Fixed' } as const;
 const linkEmails = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
   .replace(/[\w.+-]+@getsayd\.xyz/g, (m) => `<a href="mailto:${m}">${m}</a>`);
 ---
-<Site title="Sayd changelog: what's new in Sayd for Mac and Windows" description="Every Sayd release, newest first: new features, improvements and fixes in the AI dictation app for Mac and Windows." ogImage="/og/changelog.png" schema={breadcrumbs([{ name: 'Changelog', path: '/changelog' }])}>
+<Site title="Sayd changelog: what's new in Sayd for Mac, Windows and iPhone" description="Every Sayd release, newest first: new features, improvements and fixes in the AI dictation app for Mac, Windows and iPhone." ogImage="/og/changelog.png" schema={breadcrumbs([{ name: 'Changelog', path: '/changelog' }])}>
   <section class="cl" data-cl>
     <header>
       <h1>Changelog</h1>
