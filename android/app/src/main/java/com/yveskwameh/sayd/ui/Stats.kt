@@ -107,7 +107,7 @@ class Stats(private val history: List<Store.Entry>, val goal: Int = DAILY_GOAL) 
                 Badge("First words", com.yveskwameh.sayd.R.drawable.hi_mic, history.isNotEmpty(), "Your first dictation"),
                 Badge("7-day streak", com.yveskwameh.sayd.R.drawable.hi_fire, best >= 7, "Talk 7 days in a row"),
                 Badge("10k words", com.yveskwameh.sayd.R.drawable.hi_medal, totalWords >= 10_000, "Say 10,000 words"),
-                Badge("Zero fillers", com.yveskwameh.sayd.R.drawable.hi_star, cleanRun, "60 words with no ums"),
+                Badge("Zero fillers", com.yveskwameh.sayd.R.drawable.hi_star, cleanRun, "60 words without a stumble"),
                 Badge("30-day streak", com.yveskwameh.sayd.R.drawable.hi_trophy, best >= 30, "Talk 30 days in a row"),
                 Badge("100k words", com.yveskwameh.sayd.R.drawable.hi_crown, totalWords >= 100_000, "Say 100,000 words"),
             )

@@ -226,7 +226,7 @@ private fun WelcomeCard(index: Int, page: Int, reduce: Boolean, land: Boolean = 
                     Txt("The meeting moved to 3pm. Please bring the slides.", Modifier.padding(top = 6.dp), textStyle(24.sp, C.ink, serif = true, lineHeight = 30.sp))
                     Spacer(Modifier.height(24.dp))
                     Txt("You talk. Sayd writes.", Modifier.semantics { heading() }, textStyle(30.sp, C.ink, serif = true, lineHeight = 36.sp))
-                    Txt("Say it the way it comes out. Sayd takes out the ums, fixes the punctuation and keeps your meaning.",
+                    Txt("Say it the way it comes out. Sayd cleans it up, fixes the punctuation and keeps your meaning.",
                         Modifier.padding(top = 8.dp), textStyle(15.sp, C.muted, lineHeight = 22.sp))
                 }
                 1 -> {
