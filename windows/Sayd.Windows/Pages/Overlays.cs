@@ -461,7 +461,7 @@ internal static class Overlays
         var icon = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = Br(goal ? "Accent" : "Gold"), Child = Ui.Icon(moment.Icon, 20, Ui.White()) };
         string title = goal ? $"{moment.Number:N0} words today" : moment.Title;
         string text = goal ? (moment.Streak > 1 ? $"Streak safe. Day {moment.Streak} is locked in." : "Your streak starts today.")
-            : moment.Title switch { "Zero fillers" => "A long dictation with no um, like or so.", "First words" => "Your first dictation with Sayd.", _ => "Added to your badges in Progress." };
+            : moment.Title switch { "Zero fillers" => "A long dictation without a single stumble.", "First words" => "Your first dictation with Sayd.", _ => "Added to your badges in Progress." };
         var kicker = Ui.Text(goal ? "DAILY GOAL HIT" : "NEW BADGE", 10, "semibold", Br(goal ? "AccentText" : "Gold"));
         kicker.CharacterSpacing = Ui.Tracking(0.6, 10);
         var texts = Ui.Column(2, kicker, Ui.Text(title, 15, "semibold", Br("Ink")), Ui.Text(text, 12, "regular", Br("Muted"), wrap: true));

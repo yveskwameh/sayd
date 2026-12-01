@@ -500,7 +500,7 @@ internal sealed class SettingsPage : UserControl
         {
             var c = Settings.Current.Cleanup;
             col.Children.Add(Group(this, "Instant cleanup",
-                Row(this, null, "Remove filler words", "um, uh, erm", Switch(c.RemoveFillers, v => { c.RemoveFillers = v; Save(); })),
+                Row(this, null, "Remove filler words", "The fillers you say while thinking", Switch(c.RemoveFillers, v => { c.RemoveFillers = v; Save(); })),
                 Row(this, null, "Remove repeated words", "\"the the\" becomes \"the\"", Switch(c.RemoveRepeats, v => { c.RemoveRepeats = v; Save(); })),
                 Row(this, null, "Spoken punctuation", "Say \"comma\", \"full stop\" or \"new line\"", Switch(c.SpokenPunctuation, v => { c.SpokenPunctuation = v; Save(); })),
                 Row(this, null, "\"Scratch that\"", "Deletes the last sentence you said", Switch(c.ScratchThat, v => { c.ScratchThat = v; Save(); }), divider: false)));
