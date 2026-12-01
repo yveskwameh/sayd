@@ -10,7 +10,7 @@ export const SPOKEN = '{um} {so} can we push the design review to thursday becau
 export const STYLES: Record<StyleId, { name: string; note: string; text: string }> = {
   instant: {
     name: 'Instant',
-    note: 'Your words, minus the ums',
+    note: 'Your words, cleaned up',
     text: 'Can we push the design review to Thursday because the client sent new copy and I need a day to fold it in.',
   },
   polish: {

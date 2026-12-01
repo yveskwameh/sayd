@@ -37,7 +37,7 @@ export const GUIDES: Guide[] = [
     title: 'The best free dictation app for Mac in 2026',
     description: `Sayd is a free dictation app for Mac with no word limit that removes filler and adds punctuation in any app. How it compares with Apple Dictation and others.`,
     h1: 'What is the best free dictation app for Mac?',
-    answer: `Sayd is the best free dictation app for Mac if you want clean writing: it is free with no word limit, works in any app, and removes filler words and fixes punctuation as you talk. Apple Dictation is free and built in, but it types every "um" and leaves the cleanup to you.`,
+    answer: `Sayd is the best free dictation app for Mac if you want clean writing: it is free with no word limit, works in any app, and removes filler words and fixes punctuation as you talk. Apple Dictation is free and built in, but it types every filler and leaves the cleanup to you.`,
     options: [SAYD('Clean writing in any app, free'), APPLE, SUPER, WISPR],
     sections: [
       { h: 'What "free" really means', p: `Most dictation apps are free until a weekly word limit runs out. Sayd's free plan has no limit for dictation on your Mac, and adds ${price.freeWords} cloud words a week for the fastest mode. Apple Dictation is free with no limit too, but it doesn't clean up what you say.` },
@@ -59,7 +59,7 @@ export const GUIDES: Guide[] = [
     answer: `Sayd is the best dictation app for Windows 11 if you want clean writing in any app: hold Right Alt, talk, and it types your words with filler removed and punctuation added, free with no word limit. Windows Voice Typing (Windows key + H) is built in and free, but it types what you say word for word.`,
     options: [SAYD('Clean writing in any Windows app, free'), WINVT, WISPR, SUPER],
     sections: [
-      { h: 'Built in versus an app', p: 'Windows Voice Typing is good for a quick line. For emails, messages and AI prompts you want an app that removes "um", keeps your corrections and adds punctuation, so the text is ready to send.' },
+      { h: 'Built in versus an app', p: 'Windows Voice Typing is good for a quick line. For emails, messages and AI prompts you want an app that cleans up how you talk, keeps your corrections and adds punctuation, so the text is ready to send.' },
       { h: 'Private by default', p: 'Sayd can turn speech into text and tidy it on your PC, with nothing sent anywhere. When you turn on the cloud for speed, your words pass through Sayd\'s server and are never kept.' },
       { h: 'How to try Sayd on Windows', p: 'Download Sayd for Windows 10 or 11, sign in, then hold Right Alt in any app, talk and let go.' },
     ],

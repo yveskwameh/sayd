@@ -7,7 +7,7 @@ export const CHANGELOG: { date: string; version?: string; title: string; items: 
     title: 'Sayd for iPhone is here',
     items: [
       { tag: 'new', text: 'Get Sayd for iPhone from the App Store. It runs on iOS 17 or later and uses the same Sayd account as your Mac or PC.' },
-      { tag: 'new', text: 'Turn on the Sayd keyboard, then tap its mic in any app, like Messages, WhatsApp or Gmail. Sayd takes out the ums and writes what you meant, the same as on your computer.' },
+      { tag: 'new', text: 'Turn on the Sayd keyboard, then tap its mic in any app, like Messages, WhatsApp or Gmail. Sayd cleans up how you talk and writes what you meant, the same as on your computer.' },
       { tag: 'new', text: 'Sign in with Apple, Google or a code by email. Pro works on your iPhone and your computer, and you can get it right in the app.' },
     ],
   },

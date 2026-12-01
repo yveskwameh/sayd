@@ -101,7 +101,7 @@ export const RIVALS: Rival[] = [
     yearly: 84.99, yearlyNote: 'Superwhisper Pro, billed yearly',
     monthly: 8.49, monthlyNote: 'Superwhisper Pro',
     points: [
-      { h: 'Clean writing on the free plan', p: 'Superwhisper\'s free plan types what you say. Its AI modes, like Super and Mail, need Pro. Sayd\'s free plan already takes out the ums, fixes punctuation and handles corrections like "three, no wait, four".' },
+      { h: 'Clean writing on the free plan', p: 'Superwhisper\'s free plan types what you say. Its AI modes, like Super and Mail, need Pro. Sayd\'s free plan already cleans up how you talk, fixes punctuation and handles corrections like "three, no wait, four".' },
       { h: 'Built for writing, not settings', p: 'Superwhisper gives you many models and modes to tune. Sayd keeps it to one talk key and a writing style for each app, so Gmail gets an email and Slack gets a message without you switching anything.' },
       { h: 'Cheaper to go Pro', p: `Sayd Pro is ${price.monthly} a month against $8.49, or ${price.yearlyPerMonth} against $7.08 billed yearly. If you'd rather pay once, Sayd's founding membership is ${price.founding} against Superwhisper's $249.99 lifetime licence.` },
     ],
@@ -118,7 +118,7 @@ export const RIVALS: Rival[] = [
     title: 'Sayd vs Apple Dictation: a better dictation app for Mac',
     description: 'Sayd vs Apple Dictation on Mac: what built-in dictation leaves in your text, and how Sayd cleans up filler, corrections and punctuation in every app.',
     h1: 'Sayd vs Apple Dictation',
-    lede: 'Sayd is free on your computer, like Apple Dictation. Apple Dictation types what you say. Sayd writes what you meant, taking out the ums and false starts and setting your words in the right style for the app you\'re in.',
+    lede: 'Sayd is free on your computer, like Apple Dictation. Apple Dictation types what you say. Sayd writes what you meant, without the fillers and restarts, and sets your words in the right style for the app you\'re in.',
     pickSayd: [
       'You want filler words and false starts removed for you',
       'You want "no wait" corrections handled, not typed out',
@@ -133,7 +133,7 @@ export const RIVALS: Rival[] = [
     rows: [
       ['Price', `Free, with no word limit. Pro ${price.monthly} a month if you want more`, 'Free, built in'],
       ['No account needed', false, true],
-      ['Removes filler like "um" and "like"', true, false],
+      ['Cleans up how you talk', true, false],
       ['Handles corrections like "no wait"', true, false],
       ['Adds punctuation', true, true],
       ['A writing style for each app', true, false],
@@ -147,7 +147,7 @@ export const RIVALS: Rival[] = [
     monthly: 0, monthlyNote: 'Apple Dictation',
     points: [
       { h: 'Free, like Apple Dictation', p: `Sayd's dictation on your computer is free with no word limit and keeps working offline, so you don't pay to switch. Pro adds unlimited cloud words and more writing styles for ${price.monthly} a month, only if you want them.` },
-      { h: 'It writes what you meant', p: 'Apple Dictation types every word, including "um", "so" and the sentence you started twice. Sayd takes those out and keeps your correction when you say "Friday, no wait, Monday".' },
+      { h: 'It writes what you meant', p: 'Apple Dictation types every word, including the fillers and the sentence you started twice. Sayd takes those out and keeps your correction when you say "Friday, no wait, Monday".' },
       { h: 'Every app gets the right tone', p: 'Sayd knows which app you\'re typing in. Gmail gets a tidy email with a sign-off, Slack gets a short message, and ChatGPT gets a clear prompt, from the same way of talking.' },
     ],
     faq: [
@@ -163,7 +163,7 @@ export const RIVALS: Rival[] = [
     title: 'Sayd vs Windows Voice Typing: better dictation on Windows',
     description: 'Sayd vs Windows Voice Typing (Windows key + H): what it leaves in your text, and how Sayd cleans up filler and punctuation in every app, free.',
     h1: 'Sayd vs Windows Voice Typing',
-    lede: 'Sayd is free on your PC, like Windows Voice Typing. Voice Typing types what you say. Sayd writes what you meant, taking out the ums and false starts and setting your words in the right style for the app you\'re in.',
+    lede: 'Sayd is free on your PC, like Windows Voice Typing. Voice Typing types what you say. Sayd writes what you meant, without the fillers and restarts, and sets your words in the right style for the app you\'re in.',
     pickSayd: [
       'You want filler words and false starts removed on any PC, not only Copilot+ PCs',
       'You want "no wait" corrections handled, not typed out',
@@ -178,7 +178,7 @@ export const RIVALS: Rival[] = [
     rows: [
       ['Price', `Free, with no word limit. Pro ${price.monthly} a month if you want more`, 'Free, built in'],
       ['No account needed', false, true],
-      ['Removes filler like "um" and "like"', true, 'Only on Copilot+ PCs, in English'],
+      ['Cleans up how you talk', true, 'Only on Copilot+ PCs, in English'],
       ['Handles corrections like "no wait"', true, 'Say "delete that" and start again'],
       ['Adds punctuation', true, true],
       ['A writing style for each app', true, false],
@@ -192,7 +192,7 @@ export const RIVALS: Rival[] = [
     monthly: 0, monthlyNote: 'Windows Voice Typing',
     points: [
       { h: 'Free, like Voice Typing', p: `Sayd's dictation on your PC is free with no word limit, so you don't pay to switch. Pro adds unlimited cloud words and more writing styles for ${price.monthly} a month, only if you want them.` },
-      { h: 'It writes what you meant', p: 'Voice Typing types every word on most PCs, including "um", "so" and the sentence you started twice. Sayd takes those out on any PC and keeps your correction when you say "Friday, no wait, Monday".' },
+      { h: 'It writes what you meant', p: 'Voice Typing types every word on most PCs, including the fillers and the sentence you started twice. Sayd takes those out on any PC and keeps your correction when you say "Friday, no wait, Monday".' },
       { h: 'Every app gets the right tone', p: 'Sayd knows which app you\'re typing in. Gmail gets a tidy email with a sign-off, Slack gets a short message, and ChatGPT gets a clear prompt, from the same way of talking.' },
     ],
     faq: [
