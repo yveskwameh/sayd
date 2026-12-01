@@ -109,7 +109,7 @@ struct Stats {
             Badge(title: "First words", icon: "hi_mic", earned: !history.isEmpty, how: "Your first dictation"),
             Badge(title: "7-day streak", icon: "hi_fire", earned: best >= 7, how: "Talk 7 days in a row"),
             Badge(title: "10k words", icon: "hi_medal", earned: totalWords >= 10_000, how: "Say 10,000 words"),
-            Badge(title: "Zero fillers", icon: "hi_star", earned: cleanRun, how: "60 words with no ums"),
+            Badge(title: "Zero fillers", icon: "hi_star", earned: cleanRun, how: "60 words without a stumble"),
             Badge(title: "30-day streak", icon: "hi_trophy", earned: best >= 30, how: "Talk 30 days in a row"),
             Badge(title: "100k words", icon: "hi_crown", earned: totalWords >= 100_000, how: "Say 100,000 words"),
         ]

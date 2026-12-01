@@ -99,7 +99,7 @@ private struct WelcomeCard: View {
             Label2("Sayd wrote", color: c.accentText).padding(.top, 16)
             Text("The meeting moved to 3pm. Please bring the slides.").sayd(24, c.ink, serif: true, line: 30).padding(.top, 6)
             Text("You talk. Sayd writes.").sayd(30, c.ink, serif: true, line: 36).padding(.top, 24).accessibilityAddTraits(.isHeader)
-            Text("Say it the way it comes out. Sayd takes out the ums, fixes the punctuation and keeps your meaning.")
+            Text("Say it the way it comes out. Sayd cleans it up, fixes the punctuation and keeps your meaning.")
                 .sayd(15, c.muted, line: 22).padding(.top, 8)
         case 1:
             CardIcon(icon: "hi_mic")
