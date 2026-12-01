@@ -104,7 +104,7 @@ struct StyleEditor: View {
 
             if editing == .instant {
                 SettingsGroup(title: "Instant cleanup") {
-                    SettingRow(title: "Remove filler words", sub: "um, uh, erm") {
+                    SettingRow(title: "Remove filler words", sub: "The fillers you say while thinking") {
                         SwitchToggle(isOn: $state.cleanup.removeFillers)
                     }
                     SettingRow(title: "Remove repeated words", sub: "\"the the\" becomes \"the\"") {

@@ -313,7 +313,7 @@ struct CelebrationToast: View {
         case .goal(_, let streak): return streak > 1 ? "Streak safe. Day \(streak) is locked in." : "Your streak starts today."
         case .badge(let title, _):
             switch title {
-            case "Zero fillers": return "A long dictation with no um, like or so."
+            case "Zero fillers": return "A long dictation without a single stumble."
             case "First words": return "Your first dictation with Sayd."
             default: return "Added to your badges in Progress."
             }
