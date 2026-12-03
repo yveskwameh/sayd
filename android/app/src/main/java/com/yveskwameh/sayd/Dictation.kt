@@ -1,6 +1,7 @@
 package com.yveskwameh.sayd
 
 import android.content.Context
+import java.io.File
 import java.util.UUID
 
 /**
@@ -26,14 +27,29 @@ object Dictation {
         return said.all { it in hint }
     }
 
-    /** Call off the main thread. Throws ApiError (signed out, weekly limit) or IOException (no internet). */
-    fun run(c: Context, token: String, wav: ByteArray, pkg: String?): Result {
+    /**
+     * Call off the main thread. Throws ApiError (signed out, weekly limit) or IOException (no internet).
+     * `audio` is the recording's WAV file on the phone (Recordings). A long one goes in pieces of about 3 minutes, cut at
+     * pauses, and the words are joined, so there's no length limit (3 Dec 2026: an 11-minute one was refused as too long).
+     * `onPiece` hears "piece 2 of 4" when there's more than one.
+     */
+    fun run(c: Context, token: String, audio: File, pkg: String?, onPiece: ((Int, Int) -> Unit)? = null): Result {
         val id = UUID.randomUUID().toString()
         if (Account.limitReached) throw ApiError(402, "weekly_limit", "This week's cloud words are used up. They come back on Monday.")
 
         val started = System.currentTimeMillis()
-        val raw = Api.transcribe(token, wav, id, Store.dictionary(c)).trim()
-        SaydLog.add("server: words back in ${System.currentTimeMillis() - started} ms (${raw.length} chars)")
+        val pieces = Recordings.pieces(audio)
+        if (pieces.isEmpty()) throw NothingHeard()
+        val dictionary = Store.dictionary(c)
+        val parts = ArrayList<String>()
+        for ((i, range) in pieces.withIndex()) {
+            if (pieces.size > 1) onPiece?.invoke(i + 1, pieces.size)
+            val part = piece(token, Recordings.pieceWav(audio, range), id, dictionary, tries = if (pieces.size > 1) 2 else 1)
+            // A quiet stretch in a long one can come back as just the spelling hint, so that piece adds nothing.
+            if (part.isNotEmpty() && !(pieces.size > 1 && echoesHint(part, dictionary))) parts.add(part)
+        }
+        val raw = parts.joinToString(" ")
+        SaydLog.add("server: words back in ${System.currentTimeMillis() - started} ms (${raw.length} chars, ${pieces.size} ${if (pieces.size == 1) "piece" else "pieces"})")
         var text = TextCleaner.clean(raw)
         if (text.isBlank() || echoesHint(raw, Store.dictionary(c))) throw NothingHeard()
 
@@ -59,6 +75,25 @@ object Dictation {
             }
         }
         return Result(raw, text, mode, engine, note)
+    }
+
+    /**
+     * One piece through Whisper. In a long recording each piece gets a second try after a dropped connection or a
+     * server hiccup, so one bad moment doesn't send the whole recording back.
+     */
+    private fun piece(token: String, wav: ByteArray, id: String, dictionary: List<String>, tries: Int): String {
+        var attempt = 1
+        while (true) {
+            try {
+                return Api.transcribe(token, wav, id, dictionary).trim()
+            } catch (e: Exception) {
+                val again = e is java.io.IOException || (e is ApiError && (e.status >= 500 || e.status == 429))
+                if (!again || attempt >= tries) throw e
+                SaydLog.add("server: piece didn't go through (${e.javaClass.simpleName}), trying it again")
+                attempt++
+                Thread.sleep(2_000)
+            }
+        }
     }
 
     /** Writes the same words again in another style (the talk screen's "Try another style"). Call off the main thread. */

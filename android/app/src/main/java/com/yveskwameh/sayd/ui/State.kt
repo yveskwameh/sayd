@@ -71,7 +71,15 @@ class SaydState(private val app: Context) {
     var stats by mutableStateOf(Stats(emptyList()))
     /** Words a day for the streak card. */
     var goal by mutableIntStateOf(1500)
-    var failed by mutableStateOf<Store.Failed?>(null)
+    /** Recordings that didn't go through, newest first, kept until tried again or deleted (Recordings.kt). */
+    var failed by mutableStateOf<List<com.yveskwameh.sayd.Recordings.Rec>>(emptyList())
+    /** The recording kept with each History dictation, by the dictation's time. */
+    var recordings by mutableStateOf<Map<Long, com.yveskwameh.sayd.Recordings.Rec>>(emptyMap())
+    /** Failed recordings being tried again right now. */
+    var retrying by mutableStateOf<Set<Long>>(emptySet())
+    /** Settings › AI and privacy › Keep recordings: 7, 30, -1 (until deleted) or 0 (only ones that fail). */
+    var keepRecordings by mutableIntStateOf(30)
+    var recordingsBytes by mutableStateOf(0L)
     var dictionary by mutableStateOf<List<String>>(emptyList())
     var duck by mutableStateOf(true)
     var shareCrashReports by mutableStateOf(true)
@@ -124,7 +132,11 @@ class SaydState(private val app: Context) {
         val h = Store.history(app)
         val g = Store.goal(app)
         if (h != history || g != goal) { history = h; goal = g; stats = Stats(h, g) }
-        failed = Store.failed(app)?.first
+        val all = com.yveskwameh.sayd.Recordings.all(app)
+        failed = all.filter { it.failed && it.file != null }
+        recordings = all.filter { it.status == "done" && it.entry != 0L && it.file != null }.associateBy { it.entry }
+        keepRecordings = com.yveskwameh.sayd.Recordings.keepDays(app)
+        recordingsBytes = com.yveskwameh.sayd.Recordings.bytesUsed(app)
         dictionary = Store.dictionary(app)
         duck = Store.duck(app)
         shareCrashReports = Store.shareCrashReports(app)

@@ -63,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yveskwameh.sayd.R
 import com.yveskwameh.sayd.Store
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -85,8 +88,8 @@ fun HistoryLayer(
     /** Goes up by one on every opening. */
     openCount: Int = 0,
     onToggle: (Long) -> Unit,
-    onRetry: () -> Unit,
-    onDeleteFailed: () -> Unit,
+    onRetry: (Long) -> Unit,
+    onDeleteFailed: (Long) -> Unit,
     onDelete: (Long) -> Unit = {},
 ) {
     // Search, like the desktop's: what you said, what Sayd wrote, or the app's name.
@@ -175,7 +178,8 @@ fun HistoryLayer(
                 Column(Modifier.statusBarsPadding().padding(top = 24.dp)) {
                     Txt("Your history", Modifier.semantics { heading() }, textStyle(40.sp, C.onHero, serif = true))
                     Txt("Tap one to see what you said next to what Sayd wrote.", Modifier.padding(top = 6.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 21.sp))
-                    state.failed?.let { FailedCard(it, state, onRetry, onDeleteFailed) }
+                    // Every recording that didn't go through, kept until it's tried again or deleted (3 Dec 2026).
+                    state.failed.forEach { f -> FailedCard(f, state, { onRetry(f.id) }, { onDeleteFailed(f.id) }) }
                     if (state.history.size > 3) SearchField(query) { query = it }
                     if (query.isNotBlank() && shown.isEmpty()) {
                         Txt("Nothing matches \u201c$query\u201d.", Modifier.padding(top = 20.dp), textStyle(15.sp, C.onHeroMuted))
@@ -204,28 +208,150 @@ fun HistoryLayer(
 }
 
 @Composable
-private fun FailedCard(f: Store.Failed, state: SaydState, onRetry: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF)).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun FailedCard(f: com.yveskwameh.sayd.Recordings.Rec, state: SaydState, onRetry: () -> Unit, onDelete: () -> Unit) {
+    val trying = f.id in state.retrying
+    Column(
+        Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF))
+            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
     ) {
-        Hi(R.drawable.hi_alert, C.heroAccent, 20.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Txt("One didn't go through", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
-            // "Chrome, just now" rather than "Chrome at Now" when it happened in the last minute.
-            val whenText = time(f.time).let { if (it == "Now") "just now" else "at $it" }
-            Txt("${state.appName(f.app)}, $whenText. Kept on this phone for 24 hours.", style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
-            TextLink("Delete", color = C.onHeroMuted) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hi(R.drawable.hi_alert, C.heroAccent, 20.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Txt("Didn't go through", style = textStyle(15.sp, C.onHero, FontWeight.SemiBold))
+                // "Chrome, just now" rather than "Chrome at Now" when it happened in the last minute.
+                val whenText = time(f.id).let { if (it == "Now") "just now" else "${dayWord(f.id)}at $it" }
+                val why = f.reason.ifBlank { null }?.let { " $it." } ?: ""
+                Txt("${state.appName(f.app)}, $whenText. ${com.yveskwameh.sayd.Recordings.length(f.secs)} long.$why",
+                    style = textStyle(13.sp, C.onHeroMuted, lineHeight = 18.sp))
+            }
+            PrimaryButton(if (trying) "Trying" else "Try again", fill = C.heroAccent, ink = C.onHeroAccent, onClick = { if (!trying) onRetry() })
+        }
+        RecordingBar(state, f, Modifier.padding(top = 12.dp))
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("Kept on this phone until you try it again or delete it.", Modifier.weight(1f), textStyle(12.5.sp, C.onHeroMuted, lineHeight = 17.sp))
+            TextLink("Delete", color = C.onHeroMuted, icon = R.drawable.hi_trash) {
                 state.confirm = ConfirmRequest(
                     R.drawable.hi_trash, "Delete this recording?",
-                    "It didn't go through, so this is the only copy of what you said. Once it's deleted, you can't try it again.",
+                    "It didn't go through, so this is the only copy of what you said. Download it first if you want to keep it. Once it's deleted, you can't try it again.",
                     "Delete", onConfirm = onDelete,
                 )
             }
         }
-        PrimaryButton("Try again", fill = C.heroAccent, ink = C.onHeroAccent, onClick = onRetry)
     }
 }
+
+/** "Yesterday " or "Monday 1 December " before the time, for anything not from today. */
+private fun dayWord(t: Long): String {
+    val today = Stats.dayStart(System.currentTimeMillis())
+    val d = Stats.dayStart(t)
+    return when (d) {
+        today -> ""
+        Stats.addDays(today, -1) -> "yesterday "
+        else -> longDayFormat.format(Date(t)) + " "
+    }
+}
+
+/**
+ * A kept recording: play and pause, where it's up to (tap the line to jump), its length, and Download, which saves a
+ * copy to Downloads › Sayd. One plays at a time; it stops when the row closes.
+ */
+@Composable
+fun RecordingBar(state: SaydState, rec: com.yveskwameh.sayd.Recordings.Rec, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val file = rec.file ?: return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var playing by remember(rec.id) { mutableStateOf(false) }
+    var pos by remember(rec.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var dur by remember(rec.id) { androidx.compose.runtime.mutableIntStateOf((rec.secs * 1000).toInt()) }
+    var saving by remember(rec.id) { mutableStateOf(false) }
+    val player = remember(rec.id) { arrayOfNulls<android.media.MediaPlayer>(1) }
+    androidx.compose.runtime.DisposableEffect(rec.id) {
+        onDispose {
+            player[0]?.let { try { it.release() } catch (_: Exception) {} }
+            player[0] = null
+            if (RecordingBarPlaying.id == rec.id) RecordingBarPlaying.id = 0L
+        }
+    }
+    // Another recording started: this one stops.
+    LaunchedEffect(RecordingBarPlaying.id) {
+        if (RecordingBarPlaying.id != rec.id && playing) { player[0]?.pause(); playing = false }
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            player[0]?.let { try { pos = it.currentPosition } catch (_: Exception) {} }
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    fun ready(): android.media.MediaPlayer? = player[0] ?: try {
+        android.media.MediaPlayer().apply {
+            setDataSource(file.path)
+            prepare()
+            setOnCompletionListener { playing = false; pos = 0; it.seekTo(0) }
+        }.also { player[0] = it; if (it.duration > 0) dur = it.duration }
+    } catch (e: Exception) {
+        com.yveskwameh.sayd.SaydLog.add("recordings: couldn't play ${rec.id} (${e.javaClass.simpleName})")
+        state.toast = "Couldn't play this recording"
+        null
+    }
+    fun toggle() {
+        val p = ready() ?: return
+        if (playing) { p.pause(); playing = false } else { RecordingBarPlaying.id = rec.id; p.start(); playing = true }
+    }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x14FFFFFF)).padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(C.heroAccent)
+                .semantics { contentDescription = if (playing) "Pause the recording" else "Play the recording" }
+                .tap(label = if (playing) "Pause" else "Play") { toggle() },
+            contentAlignment = Alignment.Center,
+        ) { Hi(if (playing) R.drawable.hi_pause else R.drawable.hi_play, C.onHeroAccent, 18.dp) }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            val frac = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier.fillMaxWidth().height(20.dp)
+                    .androidxPointerTap { x, width ->
+                        val p = ready() ?: return@androidxPointerTap
+                        val to = ((x / width).coerceIn(0f, 1f) * dur).toInt()
+                        p.seekTo(to)
+                        pos = to
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0x33FFFFFF)))
+                Box(Modifier.fillMaxWidth(frac).height(4.dp).clip(CircleShape).background(C.heroAccent))
+            }
+            Txt(
+                "${com.yveskwameh.sayd.Recordings.length(pos / 1000.0)} / ${com.yveskwameh.sayd.Recordings.length(dur / 1000.0)}",
+                style = textStyle(12.sp, C.onHeroMuted),
+            )
+        }
+        Box(
+            Modifier.size(44.dp).clip(CircleShape)
+                .semantics { contentDescription = "Download the recording" }
+                .tap(label = "Download") {
+                    if (saving) return@tap
+                    saving = true
+                    scope.launch {
+                        val name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.yveskwameh.sayd.Recordings.download(ctx, rec.id) }
+                        saving = false
+                        state.toast = if (name != null) "Saved to Downloads, in the Sayd folder" else "Couldn't save it. Check your phone's storage"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Hi(R.drawable.hi_download, C.onHero, 20.dp) }
+    }
+}
+
+/** Which recording is playing, so starting one stops the other. */
+object RecordingBarPlaying {
+    var id by mutableStateOf(0L)
+}
+
+/** Taps on the line jump to that point: `x` from the left, of `width`. */
+private fun Modifier.androidxPointerTap(onTap: (Float, Float) -> Unit): Modifier =
+    this.pointerInput(Unit) { detectTapGestures { o -> onTap(o.x, size.width.toFloat()) } }
 
 @Composable
 private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete: () -> Unit, onToggle: () -> Unit) {
@@ -260,6 +386,11 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete
                 Txt(e.raw, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp))
                 Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.heroAccent, FontWeight.SemiBold))
                 Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHero, lineHeight = 22.sp))
+                // The recording, while it's kept (30 days by default, Settings › AI and privacy).
+                if (open) state.recordings[e.time]?.let { rec ->
+                    Txt("Your recording", Modifier.padding(top = 14.dp), textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
+                    RecordingBar(state, rec, Modifier.padding(top = 6.dp))
+                }
                 Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton("Copy", icon = R.drawable.hi_copy, fill = C.heroAccent, ink = C.onHeroAccent) {
                         state.copy(e.text)

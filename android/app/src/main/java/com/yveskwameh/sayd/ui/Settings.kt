@@ -87,6 +87,10 @@ class SettingsActions(
     val update: () -> Unit,
     /** reason, note, then done(null) on success or done(message) when it couldn't. */
     val deleteAccount: (String?, String, (String?) -> Unit) -> Unit,
+    /** Settings › AI and privacy › Keep recordings: 7, 30, -1 until deleted, 0 only ones that fail (Recordings.kt). */
+    val keepRecordings: (Int) -> Unit = {},
+    /** Deletes every kept recording of a dictation that went through. Ones that didn't go through stay. */
+    val deleteRecordings: () -> Unit = {},
 )
 
 /** The desktop's Settings panes: title, icon (the same Hugeicons) and subtitle, in the same order. */
@@ -432,9 +436,41 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                     Group("Turning speech into words") {
                         SettingRow(R.drawable.hi_cloud, "Sayd cloud", "Your recording goes to Sayd's server to become words, then it's written in your style.", divider = false)
                     }
+                    // Recordings (3 Dec 2026): every recording is saved on the phone as you talk, never on Sayd's server.
+                    Group("Recordings") {
+                        Column(Modifier.padding(12.dp)) {
+                            val values = listOf(7, 30, -1, 0)
+                            Txt("Keep the recording of each dictation", Modifier.padding(start = 4.dp, bottom = 10.dp), textStyle(15.sp, C.ink, FontWeight.SemiBold))
+                            Segmented(listOf("7 days", "30 days", "Always", "Failed only"), values.indexOf(state.keepRecordings).coerceAtLeast(1), labelPrefix = "Keep recordings ") {
+                                actions.keepRecordings(values[it])
+                            }
+                            Txt(
+                                when (state.keepRecordings) {
+                                    0 -> "Only ones that didn't go through are kept, so you can try them again."
+                                    -1 -> "Kept until you delete them. Play or download them from History."
+                                    else -> "Play or download them from History for ${state.keepRecordings} days."
+                                } + " They stay on this phone and are never in a phone backup.",
+                                Modifier.padding(start = 4.dp, top = 10.dp), textStyle(13.sp, C.muted, lineHeight = 18.sp),
+                            )
+                        }
+                        Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(C.line))
+                        SettingRow(R.drawable.hi_alert, "Ones that didn't go through", "Kept until you try them again or delete them, however long they are")
+                        SettingRow(
+                            R.drawable.hi_trash, "Delete kept recordings",
+                            "Recordings use ${com.yveskwameh.sayd.Recordings.size(state.recordingsBytes)} on this phone",
+                            divider = false,
+                            onClick = if (state.recordings.isEmpty()) null else ({
+                                val n = state.recordings.size
+                                state.confirm = ConfirmRequest(
+                                    R.drawable.hi_trash, "Delete kept recordings?",
+                                    "The recordings of $n ${if (n == 1) "dictation" else "dictations"} are deleted from this phone. What Sayd wrote stays in History. Ones that didn't go through are kept. This can't be undone.",
+                                    "Delete recordings", onConfirm = actions.deleteRecordings,
+                                )
+                            }),
+                        )
+                    }
                     Group("History") {
                         SettingRow(R.drawable.hi_history, "Kept on this phone", "Your last 200 dictations. Never in a phone backup.")
-                        SettingRow(R.drawable.hi_alert, "One that didn't go through", "Kept on this phone for 24 hours so you can try again")
                         SettingRow(
                             R.drawable.hi_trash, "Clear history", "${state.history.size} dictations on this phone",
                             divider = false,
@@ -442,7 +478,7 @@ fun DetailScreen(state: SaydState, detail: Detail, backTo: String, actions: Sett
                                 val n = state.history.size
                                 state.confirm = ConfirmRequest(
                                     R.drawable.hi_trash, "Clear your history?",
-                                    "All $n ${if (n == 1) "dictation" else "dictations"} on this phone are deleted, with what you said and what Sayd wrote. Your streak and stats start again. This can't be undone.",
+                                    "All $n ${if (n == 1) "dictation" else "dictations"} on this phone are deleted, with what you said, what Sayd wrote and their recordings. Your streak and stats start again. This can't be undone.",
                                     "Clear history", onConfirm = actions.clearHistory,
                                 )
                             }),

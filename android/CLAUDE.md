@@ -121,10 +121,10 @@ Engine (shared by the strip and the app screens):
   - sign-in token and email
   - default style and each app's own style
   - Dictionary, History (200 entries)
-  - one failed recording, kept 24 hours
   - tucked apps
   - setup done (`setupDone2`), Lower other sounds (`duck`), Appearance
-- `Recorder.kt`: 16 kHz mono recording. It also measures:
+- `Recordings.kt` (3 Dec 2026): every recording is written to a file on the phone while the person talks (filesDir/recordings: <id>.wav, <id>.m4a once squeezed, <id>.json). Long ones go to the server in pieces of about 3 minutes cut at pauses, so there's no length limit (the server takes 12 MB a request). Every failure keeps its recording until it's tried again or deleted; one cut off by a crash or Android closing Sayd is kept as failed on the next start (tidy). Ones that went through are squeezed to AAC and kept 30 days by default (Settings › AI and privacy › Recordings: 7 days, 30 days, Always, Failed only), with play and Download (Downloads/Sayd) in History.
+- `Recorder.kt`: 16 kHz mono recording, straight into a Recordings.Sink. It also measures:
   - `level`, the loudest sample, used by the strip
   - `voice`, RMS in dB scaled like the Mac (-50 dB is 0, -10 dB is 1), 25 readings a second
   - `waveLevels(n)`, the last readings, used by the voice wave

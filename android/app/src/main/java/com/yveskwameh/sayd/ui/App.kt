@@ -58,6 +58,7 @@ import com.yveskwameh.sayd.Api
 import com.yveskwameh.sayd.ApiError
 import com.yveskwameh.sayd.Dictation
 import com.yveskwameh.sayd.Recorder
+import com.yveskwameh.sayd.Recordings
 import com.yveskwameh.sayd.SaydLog
 import com.yveskwameh.sayd.Store
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +92,8 @@ fun SaydApp(state: SaydState, host: Host) {
     var engine by remember { mutableStateOf("Sayd cloud") }
     // How long the person spoke in the talk screen, saved with the dictation for words a minute.
     var spokeSecs by remember { mutableStateOf(0.0) }
+    // The talk screen's dictation in History: saved as soon as the words are back, so closing the screen never loses it.
+    var talkEntry by remember { mutableStateOf(0L) }
 
     fun startTalk(first: Boolean) {
         // Older than the minimum version: dictation waits for the update (a broken build, or a server change).
@@ -107,9 +110,18 @@ fun SaydApp(state: SaydState, host: Host) {
             }
             return
         }
-        val r = Recorder()
+        // Straight into a file on the phone (Recordings), so nothing said is lost if anything goes wrong later.
+        val sink = try {
+            Recordings.begin(ctx, ctx.packageName, Store.styleFor(ctx, ctx.packageName))
+        } catch (e: Exception) {
+            state.talk = Talk.Problem("Sayd couldn't save a recording. Your phone may be out of space.")
+            return
+        }
+        val r = Recorder(sink)
         state.firstTalk = first
         if (!r.start()) {
+            sink.close()
+            Recordings.discard(ctx, sink.id)
             state.talk = Talk.Problem("Android didn't let Sayd use the microphone. Check its permission in Settings.")
             return
         }
@@ -125,6 +137,9 @@ fun SaydApp(state: SaydState, host: Host) {
             recorder?.let { r ->
                 recorder = null
                 try { r.stop() } catch (_: Exception) {}
+                // What was said so far stays in History to try again.
+                if (r.seconds() >= 1f && r.heardSound) Recordings.fail(ctx, r.sink.id, "The screen closed while Sayd was listening")
+                else Recordings.discard(ctx, r.sink.id)
                 SaydLog.add("talk: screen closed while listening, microphone stopped")
             }
         }
@@ -137,47 +152,71 @@ fun SaydApp(state: SaydState, host: Host) {
     }
 
     fun cancelTalk() {
-        stopRecorder()?.stop()
+        stopRecorder()?.let { r ->
+            r.stop()
+            Recordings.discard(ctx, r.sink.id)
+        }
+        talkEntry = 0L
         state.talk = Talk.Closed
     }
 
     fun finishTalk() {
         val r = stopRecorder() ?: return
-        val wav = r.stop()
+        r.stop()
+        val rec = r.sink.id
+        val audio = r.sink.file
         spokeSecs = r.seconds().toDouble()
+        talkEntry = 0L
         if (!r.heardSound || r.seconds() < 0.4) {
+            Recordings.discard(ctx, rec)
             state.talk = Talk.Problem("Sayd didn't hear anything. Try again a little closer to the mic.")
             return
         }
-        val token = Store.token(ctx) ?: return
+        Recordings.working(ctx, rec, spokeSecs)
+        val token = Store.token(ctx)
+        if (token == null) {
+            Recordings.fail(ctx, rec, "Signed out")
+            state.refresh()
+            return
+        }
         val mode = Store.styleFor(ctx, ctx.packageName)
         state.talk = Talk.Writing(mode)
         scope.launch {
             val result: Any = withContext(Dispatchers.IO) {
-                try { Dictation.run(ctx, token, wav, ctx.packageName) } catch (e: Exception) { e }
+                try { Dictation.run(ctx, token, audio, ctx.packageName) } catch (e: Exception) { e }
             }
             when (result) {
                 is Dictation.Result -> {
                     engine = result.engine
+                    // In History straight away, with its recording; Copy and close only updates it.
+                    val now = System.currentTimeMillis()
+                    Store.add(ctx, Store.Entry(now, ctx.packageName, result.mode, result.raw, result.text, "in Sayd", engine, spokeSecs))
+                    Recordings.done(ctx, rec, now)
+                    talkEntry = now
+                    state.refresh()
                     state.talk = Talk.Result(result.raw, result.text, result.mode, result.note)
                     // The first one: Home is put in place under the flood, so closing lands on it.
                     if (state.firstTalk) { state.screen = Screen.Main; state.tab = Tab.Home }
                 }
-                is Dictation.NothingHeard -> state.talk = Talk.Problem("Sayd didn't catch any words. Try again.")
+                is Dictation.NothingHeard -> {
+                    if (spokeSecs < 30) Recordings.discard(ctx, rec) else Recordings.fail(ctx, rec, "No words came back")
+                    state.refresh()
+                    state.talk = Talk.Problem("Sayd didn't catch any words. Try again.")
+                }
                 is Throwable -> {
-                    // Say whose side it's on (21 Nov 2026): no internet, or something on Sayd's side.
+                    // Say whose side it's on (21 Nov 2026): no internet, or something on Sayd's side. Whatever it is,
+                    // the recording stays on the phone (3 Dec 2026: "too long" used to throw it away).
                     val p = com.yveskwameh.sayd.Problems.describe(ctx, result)
-                    Store.noteFailure(ctx, if (result is ApiError) "server ${result.status} ${result.code}" else result.javaClass.simpleName)
-                    if (p.kind != com.yveskwameh.sayd.Problems.Kind.Refused) {
-                        Store.saveFailed(ctx, wav, Store.Failed(ctx.packageName, mode, if (p.kind == com.yveskwameh.sayd.Problems.Kind.Offline) "No internet" else "Sayd's side", System.currentTimeMillis()))
-                        state.refresh()
-                    }
+                    if (result is ApiError && result.code == "signed_out") Store.setToken(ctx, null, null)
+                    Recordings.fail(ctx, rec, when (p.kind) {
+                        com.yveskwameh.sayd.Problems.Kind.Offline -> "No internet"
+                        com.yveskwameh.sayd.Problems.Kind.Ours -> "Sayd's side"
+                        com.yveskwameh.sayd.Problems.Kind.Refused -> p.short.take(80)
+                    })
+                    state.refresh()
                     if (p.kind == com.yveskwameh.sayd.Problems.Kind.Ours) com.yveskwameh.sayd.Problems.report(ctx, result, "app")
-                    val note = when (p.kind) {
-                        com.yveskwameh.sayd.Problems.Kind.Refused -> null
-                        com.yveskwameh.sayd.Problems.Kind.Offline -> "Your recording is kept in History for 24 hours."
-                        com.yveskwameh.sayd.Problems.Kind.Ours -> if (Store.shareCrashReports(ctx)) "Your recording is kept in History for 24 hours. We've been told about this." else "Your recording is kept in History for 24 hours."
-                    }
+                    val kept = "Your recording is kept in History until you try it again or delete it."
+                    val note = if (p.kind == com.yveskwameh.sayd.Problems.Kind.Ours && Store.shareCrashReports(ctx)) "$kept We've been told about this." else kept
                     state.talk = Talk.Problem(p.message, ours = p.kind == com.yveskwameh.sayd.Problems.Kind.Ours, note = note)
                 }
                 else -> state.talk = Talk.Problem("Something went wrong on our side, not yours. Try again in a moment.", ours = true)
@@ -203,34 +242,46 @@ fun SaydApp(state: SaydState, host: Host) {
         val res = state.talk as? Talk.Result ?: return
         val now = System.currentTimeMillis()
         state.copy(res.text)
-        Store.add(ctx, Store.Entry(now, ctx.packageName, res.mode, res.raw, res.text, "copied in Sayd", engine, spokeSecs))
+        // Already in History since the words came back: it takes the style picked last, and says it was copied.
+        if (talkEntry != 0L) Store.updateEntry(ctx, talkEntry, res.mode, res.text, "copied in Sayd", engine)
+        else Store.add(ctx, Store.Entry(now, ctx.packageName, res.mode, res.raw, res.text, "copied in Sayd", engine, spokeSecs))
         if (state.firstTalk) Store.setSetupDone(ctx, true)
         state.refresh()
-        state.justAdded = now
+        state.justAdded = if (talkEntry != 0L) talkEntry else now
+        talkEntry = 0L
         state.tab = Tab.Home
         state.talk = Talk.Closed
         state.toast = "Copied. Paste it anywhere"
     }
 
-    fun retryFailed() {
-        val token = Store.token(ctx) ?: return
-        val (f, wav) = Store.failed(ctx) ?: return
-        state.toast = "Trying again"
+    /** Try again on a recording that didn't go through (History). Copies the words when they come back. */
+    fun retryFailed(id: Long) {
+        val token = Store.token(ctx) ?: run { state.toast = "Sign in first, then try again"; return }
+        val rec = Recordings.get(ctx, id) ?: return
+        val audio = rec.file ?: return
+        state.retrying = state.retrying + id
+        state.toast = if (rec.secs > 240) "Trying again. A long one takes a little while" else "Trying again"
         scope.launch {
-            val r: Any = withContext(Dispatchers.IO) { try { Dictation.run(ctx, token, wav, f.app) } catch (e: Exception) { e } }
+            val r: Any = withContext(Dispatchers.IO) { try { Dictation.run(ctx, token, audio, rec.app) } catch (e: Exception) { e } }
+            state.retrying = state.retrying - id
             if (r is Dictation.Result) {
                 state.copy(r.text)
-                Store.add(ctx, Store.Entry(System.currentTimeMillis(), f.app, r.mode, r.raw, r.text, "copied after trying again", r.engine))
-                Store.clearFailed(ctx)
+                val now = System.currentTimeMillis()
+                Store.add(ctx, Store.Entry(now, rec.app, r.mode, r.raw, r.text, "copied after trying again", r.engine, rec.secs))
+                Recordings.done(ctx, id, now)
                 state.toast = "Copied. Paste it where you need it"
             } else if (r is Dictation.NothingHeard) {
-                // It went through but had no words in it (Whisper sent back a full stop). Trying again can't help.
-                Store.clearFailed(ctx)
-                SaydLog.add("retry: no words in the kept recording, removed it")
-                state.toast = "Sayd didn't catch any words in that one, so it's gone"
+                // It went through but no words came back. Kept, since it's still their recording: they can listen to
+                // it or delete it.
+                Recordings.fail(ctx, id, "No words came back")
+                state.toast = "Sayd didn't catch any words in that one"
             } else if (r is ApiError) {
+                Recordings.fail(ctx, id, (r.message ?: "Sayd's server didn't take it").take(80))
                 state.toast = r.message ?: "Sayd's server didn't take it. Try again later"
-            } else state.toast = "It still didn't go through. Try again in a moment"
+            } else {
+                Recordings.fail(ctx, id, if (com.yveskwameh.sayd.Problems.online(ctx)) "Sayd's side" else "No internet")
+                state.toast = "It still didn't go through. Try again in a moment"
+            }
             state.refresh()
         }
     }
@@ -286,7 +337,7 @@ fun SaydApp(state: SaydState, host: Host) {
                         state.tab = Tab.Home
                     },
                 )
-                Screen.Main -> MainScreens(state, host, onTalk = { startTalk(first = false) }, onRetry = { retryFailed() })
+                Screen.Main -> MainScreens(state, host, onTalk = { startTalk(first = false) }, onRetry = { retryFailed(it) })
             }
           }
 
@@ -340,7 +391,7 @@ fun SaydApp(state: SaydState, host: Host) {
 private data class DetailKey(val detail: Detail, val depth: Int, val backTo: String)
 
 @Composable
-private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetry: () -> Unit) {
+private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetry: (Long) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val histP = remember { Animatable(if (state.tab == Tab.History) 1f else 0f) }
@@ -442,6 +493,18 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
             }
         },
         clearHistory = { Store.clearHistory(ctx); state.refresh(); state.toast = "History cleared" },
+        keepRecordings = { days ->
+            Recordings.setKeepDays(ctx, days)
+            state.keepRecordings = days
+            scope.launch { delay(600); state.refresh() }
+        },
+        deleteRecordings = {
+            scope.launch {
+                withContext(Dispatchers.IO) { Recordings.deleteDone(ctx) }
+                state.refresh()
+                state.toast = "Recordings deleted"
+            }
+        },
         saveDictionary = { Store.setDictionary(ctx, it); state.refresh(); state.toast = "Saved" },
         appStyle = { pkg, m -> Store.setAppStyle(ctx, pkg, m); state.refresh() },
         unhide = { Store.setTucked(ctx, it, false); state.refresh() },
@@ -497,7 +560,7 @@ private fun MainScreens(state: SaydState, host: Host, onTalk: () -> Unit, onRetr
                 modifier = Modifier.zIndex(if (leavingToSettings || state.tab == Tab.Settings) 0.5f else 2f).then(under),
                 onToggle = { expanded = if (expanded == it) 0L else it },
                 onRetry = onRetry,
-                onDeleteFailed = { Store.clearFailed(ctx); state.refresh() },
+                onDeleteFailed = { id -> Recordings.delete(ctx, id); state.refresh(); state.toast = "Recording deleted" },
                 onDelete = { time -> Store.removeEntry(ctx, time); expanded = 0L; state.refresh(); state.toast = "Deleted" },
             )
         }

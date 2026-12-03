@@ -54,6 +54,8 @@ class BubbleService : AccessibilityService() {
     private var recorder: Recorder? = null
     private var lastPackage: String? = null
     private var startedAt = 0L
+    /** "Writing" while a dictation goes to the server; "Writing 2 of 4" for a long one sent in pieces. */
+    private var workingLabel: TextView? = null
     private var inserter: Inserter? = null
     private var doneText = ""
 
@@ -109,11 +111,18 @@ class BubbleService : AccessibilityService() {
 
     override fun onDestroy() {
         remove()
-        if (recorder != null) {
+        recorder?.let { r ->
             SaydLog.add("strip: Android closed the service while listening")
-            toast("Sayd stopped listening. Tap the tab to try again.")
+            // What was said so far is already in its file on the phone: keep it in History to try again.
+            r.stop()
+            if (r.seconds() >= 1f && r.heardSound) {
+                Recordings.fail(this, r.sink.id, "Android closed Sayd while it was listening")
+                toast("Sayd stopped listening. What you said is kept in Sayd's History.")
+            } else {
+                Recordings.discard(this, r.sink.id)
+                toast("Sayd stopped listening. Tap the tab to try again.")
+            }
         }
-        recorder?.stop()
         recorder = null
         // Also let go of the microphone service, or Android keeps showing the mic as in use (seen 13 Nov 2026).
         stopService(Intent(this, MicService::class.java))
@@ -676,7 +685,9 @@ class BubbleService : AccessibilityService() {
     private fun workingRow(row: LinearLayout) {
         val mode = Store.styleFor(this, lastPackage)
         val text = if (Writer.usesAI(mode)) "Writing in ${Writer.shortTitle(mode)}" else "Writing"
-        row.addView(label(text, Color.WHITE, 14f, bold = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
+        val l = label(text, Color.WHITE, 14f, bold = true)
+        workingLabel = l
+        row.addView(l, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         val dots = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(100, 170, 255).forEach { a ->
             dots.addView(View(this).apply { background = rounded(Color.argb(a, 110, 231, 160), 9) },
@@ -977,8 +988,19 @@ class BubbleService : AccessibilityService() {
         }
         // Give the service a moment to reach the foreground before opening the mic.
         main.postDelayed({
-            val r = Recorder()
+            // Straight into a file on the phone (Recordings), so nothing said is lost if anything goes wrong later.
+            val sink = try {
+                Recordings.begin(this, lastPackage, Store.styleFor(this, lastPackage))
+            } catch (e: Exception) {
+                SaydLog.add("mic: couldn't make the recording file: ${e.javaClass.simpleName}")
+                stopService(Intent(this, MicService::class.java))
+                toast("Sayd couldn't save a recording. Your phone may be full.")
+                return@postDelayed
+            }
+            val r = Recorder(sink)
             if (!r.start()) {
+                sink.close()
+                Recordings.discard(this, sink.id)
                 stopService(Intent(this, MicService::class.java))
                 toast("Android didn't let Sayd use the microphone.")
                 return@postDelayed
@@ -1003,6 +1025,7 @@ class BubbleService : AccessibilityService() {
         val r = recorder ?: return
         recorder = null
         r.stop()
+        Recordings.discard(this, r.sink.id)
         lowerOtherSounds(false)
         stopService(Intent(this, MicService::class.java))
         SaydLog.add("tap: cancelled")
@@ -1013,27 +1036,40 @@ class BubbleService : AccessibilityService() {
         val r = recorder ?: return
         recorder = null
         val seconds = r.seconds()
-        val wav = r.stop()
+        r.stop()
+        val rec = r.sink.id
+        val audio = r.sink.file
         lowerOtherSounds(false)
         stopService(Intent(this, MicService::class.java))
         SaydLog.add("tap: stop, %.1f s recorded".format(seconds))
-        if (seconds < 0.4f) { moveTo(State.IDLE); return }
+        if (seconds < 0.4f) { Recordings.discard(this, rec); moveTo(State.IDLE); return }
         // Whisper invents words for silence ("Thank you."), so silent recordings never go to the server.
         if (!r.heardSound) {
+            Recordings.discard(this, rec)
             SaydLog.add("tap: nothing heard, not sent")
             toast("Sayd didn't hear anything. Check the microphone.")
             moveTo(State.IDLE)
             return
         }
-        val token = Store.token(this) ?: return moveTo(State.IDLE)
         val app = lastPackage
+        Recordings.working(this, rec, seconds.toDouble())
+        val token = Store.token(this)
+        if (token == null) {
+            Recordings.fail(this, rec, "Signed out")
+            toast("Open Sayd and sign in. Your recording is kept in Sayd's History.")
+            return moveTo(State.IDLE)
+        }
         moveTo(State.WORKING)
         worker.execute {
             try {
-                val result = Dictation.run(this, token, wav, app)
+                val result = Dictation.run(this, token, audio, app) { n, of ->
+                    main.post { workingLabel?.text = "Writing $n of $of" }
+                }
                 val ins = Inserter(this)
                 val how = ins.insert(result.text)
-                Store.add(this, Store.Entry(System.currentTimeMillis(), app, result.mode, result.raw, result.text, how.label, result.engine, seconds.toDouble()))
+                val time = System.currentTimeMillis()
+                Store.add(this, Store.Entry(time, app, result.mode, result.raw, result.text, how.label, result.engine, seconds.toDouble()))
+                Recordings.done(this, rec, time)
                 SaydLog.add("done: ${Writer.shortTitle(result.mode)}, ${how.label}")
                 val words = result.text.split(Regex("""\s+""")).count { it.isNotEmpty() }
                 // T2 (build 22): about 1 in 10 pastes, ask "Did this come out right?" once the Undo pill has gone.
@@ -1047,24 +1083,20 @@ class BubbleService : AccessibilityService() {
                     if (askThumbs) main.postDelayed({ showThumbs(result.mode, app) }, 4300)
                 }
             } catch (e: Dictation.NothingHeard) {
+                // A short one with no words is dropped. A long one is kept: the recording may still matter to them.
+                if (seconds < 30f) Recordings.discard(this, rec) else Recordings.fail(this, rec, "No words came back")
                 main.post { toast(e.message ?: ""); moveTo(State.IDLE) }
-            } catch (e: ApiError) {
-                SaydLog.add("server: ${e.status} ${e.code}")
-                Store.noteFailure(this, "server ${e.status} ${e.code}")
-                if (e.code == "signed_out") Store.setToken(this, null, null)
-                val retryable = e.status >= 500 || e.status == 429
-                if (retryable) {
-                    Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), "Sayd's side", System.currentTimeMillis()))
-                    Problems.report(this, e, "strip")
-                }
+            } catch (e: Throwable) {
+                // Whatever went wrong, the recording stays on the phone (3 Dec 2026: a "too long" answer used to throw
+                // it away). No internet, or Sayd's side, or the server's own reason: say which, and where it is.
+                SaydLog.add(if (e is ApiError) "server: ${e.status} ${e.code}" else "server: failed ${e.javaClass.simpleName}: ${e.message}")
+                if (e is ApiError && e.code == "signed_out") Store.setToken(this, null, null)
                 val p = Problems.describe(this, e)
-                main.post { toast(if (retryable) "${p.short} Your recording is kept in Sayd." else p.message); moveTo(State.IDLE) }
-            } catch (e: Exception) {
-                // Keep the recording on the phone so it can be tried again without saying it again.
-                SaydLog.add("server: failed ${e.javaClass.simpleName}: ${e.message}")
-                // No internet, or Sayd's side (21 Nov 2026): say which, and where the recording is.
-                val p = Problems.describe(this, e)
-                Store.saveFailed(this, wav, Store.Failed(app, Store.styleFor(this, app), if (p.kind == Problems.Kind.Offline) "No internet" else "Sayd's side", System.currentTimeMillis()))
+                Recordings.fail(this, rec, when (p.kind) {
+                    Problems.Kind.Offline -> "No internet"
+                    Problems.Kind.Ours -> "Sayd's side"
+                    Problems.Kind.Refused -> p.short.take(80)
+                })
                 if (p.kind == Problems.Kind.Ours) Problems.report(this, e, "strip")
                 val text = "${p.short} Your recording is kept in Sayd."
                 main.post { toast(text); moveTo(State.IDLE) }

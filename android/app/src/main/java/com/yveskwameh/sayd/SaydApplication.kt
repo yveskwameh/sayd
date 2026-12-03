@@ -9,5 +9,7 @@ class SaydApplication : Application() {
         SaydLog.init(this)
         CrashReports.update(this)
         Analytics.update(this)
+        // Recordings left unfinished by an earlier run are kept as failed; old ones past the keep time go.
+        Thread { Recordings.tidy(this) }.start()
     }
 }

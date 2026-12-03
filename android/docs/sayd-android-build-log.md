@@ -2,6 +2,17 @@
 
 Decisions behind this: claude/sayd-mobile-integration-research.md (bubble first, keyboard second, Android 10 and up).
 
+## 3 Dec 2026: recordings kept on the phone, no length limit (written in claude.ai, not compiled yet)
+Why: a user's 11-minute dictation in their notes app was lost with nothing in History. The server refuses files over 12 MB (about 6 min 15 s of 16 kHz WAV) with 400 bad_audio, and the app only kept a failed recording for 5xx, 429 and network errors, from memory, one at a time. Plan and Yves's picks: claude/sayd-recordings.md.
+- Recordings.kt (new): Sink writes the recording to filesDir/recordings/<id>.wav as it comes, with the WAV lengths brought up to date every 2 s; <id>.json says what it is (recording, working, failed, done). pieces() cuts anything over 4 minutes into pieces at the quietest half second between 2.5 and 3.5 minutes in (tested in Claude's workspace on synthetic speech from 30 s to 62 min: every cut in a pause, pieces 4.9 to 6.7 MB, contiguous, valid WAVs). tidy() at every start keeps a recording cut off by a crash as failed, moves the old failed.wav across, drops kept ones past the keep time or no longer in History, and squeezes WAVs left over. Ones that went through are squeezed to .m4a (MediaCodec AAC 48 kbit/s, MediaMuxer) in the background. download() copies to Downloads/Sayd through MediaStore (no permission on Android 10+).
+- Recorder.kt: writes into the Sink instead of memory; stop() closes the file.
+- Dictation.run takes the recording's file and sends it in pieces (same X-Sayd-Dictation id), joining the words; each piece of a long one gets a second try after a dropped connection or a server hiccup. The strip says "Writing 2 of 4".
+- BubbleService and the talk screen: every failure keeps the recording (any error, including the server's own refusals and signed out), every one of them, until it's tried again or deleted. Android closing the strip while listening keeps what was said so far. A recording with no words back is dropped under 30 s and kept as failed over it. The talk screen saves its dictation in History as soon as the words are back (Copy and close only updates it), so closing the screen never loses it.
+- History: a "Didn't go through" card for each failed one (app, when, length, why) with Try again, play, Download and Delete. An opened dictation shows "Your recording" with play and pause, tap the line to jump, length, and Download. One plays at a time.
+- Settings › AI and privacy › Recordings: Keep the recording of each dictation (7 days, 30 days default, Always, Failed only), the space used, Delete kept recordings (failed ones stay). Clear history and deleting a dictation delete their recordings too.
+- New icons hi_play, hi_pause, hi_download (Hugeicons, from the Mac's set).
+- Not compiled on Claude's side (Google's Maven is blocked there): Android Studio's build is the check.
+
 ## 21 Nov 2026: build 22 features (written in claude.ai, not compiled yet)
 Designs Yves approved on 20 Nov: W3 week question with the word-block face, F1 sheet with F2's tick chips, T2 thumbs bar, U2 update bar, Help rows above About.
 - Api.kt: X-Sayd-Version is now the real version ("android-" + versionName), was fixed at android-0.0.4. New Api.feedback (POST /v1/feedback).

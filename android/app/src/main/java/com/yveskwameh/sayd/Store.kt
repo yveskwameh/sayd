@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Everything Sayd keeps, on the phone only: sign-in, settings, History, Dictionary, a failed recording. */
+/** Everything Sayd keeps, on the phone only: sign-in, settings, History, Dictionary. Recordings are in Recordings.kt. */
 object Store {
     private const val PREFS = "sayd"
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -128,7 +128,11 @@ object Store {
         prefs(c).edit().putString("history2", next.toString()).apply()
     }
 
-    fun clearHistory(c: Context) = prefs(c).edit().remove("history2").apply()
+    /** Clears History and the recordings kept with it. Ones that didn't go through stay until they're dealt with. */
+    fun clearHistory(c: Context) {
+        prefs(c).edit().remove("history2").apply()
+        Recordings.deleteDone(c)
+    }
 
     /** Removes one dictation (by its time) from History. */
     @Synchronized
@@ -140,6 +144,21 @@ object Store {
             if (o.optLong("time") != time) next.put(o)
         }
         prefs(c).edit().putString("history2", next.toString()).apply()
+        Recordings.all(c).filter { it.entry == time }.forEach { Recordings.delete(c, it.id) }
+    }
+
+    /** Changes one dictation in History (the talk screen's, after a style was picked and it was copied). */
+    @Synchronized
+    fun updateEntry(c: Context, time: Long, mode: String, text: String, how: String, engine: String) {
+        val arr = JSONArray(prefs(c).getString("history2", "[]") ?: "[]")
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optLong("time") == time) {
+                o.put("mode", mode).put("text", text).put("how", how).put("engine", engine)
+                break
+            }
+        }
+        prefs(c).edit().putString("history2", arr.toString()).apply()
     }
 
     /** Words a day for the streak card's goal. The Mac's default is 1,500. */
@@ -155,34 +174,8 @@ object Store {
         }
     }
 
-    // MARK: A dictation that didn't go through (kept on the phone for 24 hours, never on the server)
-
-    data class Failed(val app: String?, val mode: String, val reason: String, val time: Long)
-
-    private fun failedFile(c: Context) = File(c.filesDir, "failed.wav")
-
-    fun saveFailed(c: Context, wav: ByteArray, f: Failed) {
-        noteFailure(c, f.reason)
-        failedFile(c).writeBytes(wav)
-        prefs(c).edit().putString("failed", JSONObject().put("app", f.app ?: "").put("mode", f.mode)
-            .put("reason", f.reason).put("time", f.time).toString()).apply()
-    }
-
-    fun failed(c: Context): Pair<Failed, ByteArray>? {
-        val raw = prefs(c).getString("failed", null) ?: return null
-        val o = JSONObject(raw)
-        val f = Failed(o.optString("app").ifEmpty { null }, o.optString("mode"), o.optString("reason"), o.optLong("time"))
-        val file = failedFile(c)
-        if (!file.exists() || System.currentTimeMillis() - f.time > 24 * 3600_000L) {
-            clearFailed(c); return null
-        }
-        return f to file.readBytes()
-    }
-
-    fun clearFailed(c: Context) {
-        failedFile(c).delete()
-        prefs(c).edit().remove("failed").apply()
-    }
+    // A dictation that didn't go through now lives in Recordings (3 Dec 2026), every one of them, kept until it's tried
+    // again or deleted. Recordings.tidy moves the old single failed.wav across once.
 
     // MARK: Feedback and review moments (build 22, Feedback.kt)
 

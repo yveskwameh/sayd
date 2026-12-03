@@ -4,16 +4,17 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Records 16 kHz mono 16-bit audio, the format the server's Whisper expects. */
-class Recorder {
+/**
+ * Records 16 kHz mono 16-bit audio, the format the server's Whisper expects, straight into a file on the phone
+ * (Recordings.Sink, 3 Dec 2026). Before, it all sat in memory until a failure, so a long recording could be lost.
+ */
+class Recorder(val sink: Recordings.Sink) {
     private val rate = 16_000
     private var record: AudioRecord? = null
     private var thread: Thread? = null
-    private val pcm = ByteArrayOutputStream()
     @Volatile private var running = false
     @Volatile var level = 0f
         private set
@@ -51,7 +52,6 @@ class Recorder {
             r.release()
             return false
         }
-        pcm.reset()
         r.startRecording()
         if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
             SaydLog.add("mic: startRecording refused")
@@ -89,7 +89,11 @@ class Recorder {
                     loudSeen = true
                     heardSound = true
                 }
-                synchronized(pcm) { pcm.write(bytes.array(), 0, n * 2) }
+                try {
+                    sink.write(bytes.array(), n * 2)
+                } catch (e: Exception) {
+                    SaydLog.add("mic: couldn't write to the recording file: ${e.javaClass.simpleName}")
+                }
             }
             // Android silences the mic for apps it doesn't consider in use: all zeros means we were muted.
             SaydLog.add((if (loudSeen) "mic: heard sound" else "mic: only silence (muted, or nothing said)") + ", loudest $peakSeen of 32767")
@@ -97,8 +101,8 @@ class Recorder {
         return true
     }
 
-    /** Stops and returns the recording as a WAV file in memory. */
-    fun stop(): ByteArray {
+    /** Stops the mic and closes the recording file. */
+    fun stop() {
         running = false
         thread?.join(1000)
         record?.let {
@@ -109,17 +113,8 @@ class Recorder {
             it.release()
         }
         record = null
-        val data = synchronized(pcm) { pcm.toByteArray() }
-        return wav(data)
+        sink.close()
     }
 
-    fun seconds(): Float = synchronized(pcm) { pcm.size() } / (rate * 2f)
-
-    private fun wav(data: ByteArray): ByteArray {
-        val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-        h.put("RIFF".toByteArray()).putInt(36 + data.size).put("WAVE".toByteArray())
-        h.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
-        h.put("data".toByteArray()).putInt(data.size)
-        return h.array() + data
-    }
+    fun seconds(): Float = sink.seconds
 }
