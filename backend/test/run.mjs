@@ -948,6 +948,11 @@ check("token stops working after sign out", (await call("GET", "/v1/me", { token
   await count(50, "dict-b", "transcribe");
   check("words: polishing that writes more than was heard adds the difference", (await count(70, "dict-b", "chat")).json?.words === 350);
   check("words: without an id every request counts", (await count(10, undefined, "chat")).json?.words === 360);
+  // A long recording sent to Whisper in three pieces under one id, then polished: counted once (3 Dec 2026).
+  await count(600, "dict-c", "transcribe");
+  await count(600, "dict-c", "transcribe");
+  check("words: pieces of one long recording each count", (await count(500, "dict-c", "transcribe")).json?.words === 2060);
+  check("words: its polish adds nothing beyond the pieces", (await count(1650, "dict-c", "chat")).json?.words === 2060);
 
   // Item 2: characters sent to the writing model, per day.
   const today = new Date().toISOString().slice(0, 10);

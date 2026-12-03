@@ -71,7 +71,8 @@ export async function overLimit(env: Env, user: User): Promise<UsageInfo | null>
 /**
  * Adds a dictation's words to this week's count. With a dictation id, Whisper and cloud polishing for the same
  * dictation count once: the second route only adds what it wrote beyond the first (security plan item 2, 11 Nov
- * 2026). The same route again with the same id counts in full, so an app that reuses one id can't get free words.
+ * 2026). The same route again with the same id counts in full, so an app that reuses one id can't get free words, and
+ * adds to the dictation's total, so pieces of one long recording and its polish still count once.
  */
 export async function countWords(env: Env, user: User, words: number, dictationId?: string, route: "transcribe" | "chat" = "chat"): Promise<void> {
   if (words <= 0) return;
@@ -92,8 +93,13 @@ export async function countWords(env: Env, user: User, words: number, dictationI
       await env.DB.prepare("UPDATE counted SET routes = ?, words = max(words, ?) WHERE user_id = ? AND dictation_id = ?")
         .bind(row.routes ? `${row.routes},${route}` : route, words, user.id, id)
         .run();
+    } else {
+      // Same route again with the same id: a new request, counted in full. A long recording goes to Whisper in pieces
+      // under one id (3 Dec 2026), so the row keeps the running total, and its polish then only adds words beyond it.
+      await env.DB.prepare("UPDATE counted SET words = words + ? WHERE user_id = ? AND dictation_id = ?")
+        .bind(words, user.id, id)
+        .run();
     }
-    // Same route again with the same id: a new request, counted in full.
   }
   if (add <= 0) return;
   await env.DB.prepare(
