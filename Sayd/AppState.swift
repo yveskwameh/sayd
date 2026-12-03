@@ -187,6 +187,15 @@ final class AppState: ObservableObject {
         let cutoff = Date().addingTimeInterval(-Double(historyKeepDays) * 86_400)
         let kept = history.filter { $0.date >= cutoff }
         if kept.count != history.count { history = kept }
+        RecordingStore.prune(history)
+    }
+
+    /// Settings › AI and privacy › Keep recordings for: 7, 30 (default), -1 always, 0 never.
+    @Published var recordingKeepDays: Int = RecordingStore.keepDays {
+        didSet {
+            RecordingStore.keepDays = recordingKeepDays
+            RecordingStore.prune(history)
+        }
     }
 
     /// Pastes text again into the app you were in before opening the menu.
@@ -629,6 +638,7 @@ final class AppState: ObservableObject {
         hotkey.key = pushKey
         pruneHistory()
         pruneFailed()
+        RecordingStore.prune(history)
         CelebrationCheck.seed(stats)
         // New words from your dictations, once Sayd has settled in.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
@@ -1093,9 +1103,12 @@ final class AppState: ObservableObject {
         phase = .idle
         overlay.hide()
         lastTranscript = text
+        // The recording is kept with the dictation in History (RecordingStore, 3 Dec 2026), so it can be played and saved.
+        let keepAudio = currentAudio?.id == id ? currentAudio?.samples : nil
         if currentAudio?.id == id { currentAudio = nil }
         let retry = retrying
         retrying = nil
+        let retrySamples = retry.flatMap { $0.item.audioFile.flatMap(FailedStore.loadAudio) }
         if let retry { removeFailed(retry.item.id) }
         let sameAppRecently = lastPaste.map { $0.app == targetAppName && Date().timeIntervalSince($0.date) < 120 } ?? false
         if practicing {
@@ -1108,7 +1121,10 @@ final class AppState: ObservableObject {
             showNotice(.pasted(words: Stats.words(text), raw: raw, copied: false), seconds: 4)
         }
         lastPaste = (targetAppName, Date())
-        addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine)
+        if let entryID = addToHistory(raw: raw, cleaned: text, mode: mode, seconds: total, engine: engine), !practicing {
+            if let retrySamples { RecordingStore.save(retrySamples, id: entryID) }
+            else if let keepAudio { Task.detached { let samples = await keepAudio.value; RecordingStore.save(samples, id: entryID) } }
+        }
         if !practicing {
             // Counts toward the week question's success moments, and now and then asks with thumbs on the pill once
             // the Pasted notice is gone (Feedback.swift). Copies from History don't ask.
@@ -1161,8 +1177,9 @@ final class AppState: ObservableObject {
 
     // MARK: History and dictionary
 
-    private func addToHistory(raw: String, cleaned: String, mode: WritingMode, seconds: Double?, engine: String?) {
-        guard historyKeepDays != 0 else { return }
+    @discardableResult
+    private func addToHistory(raw: String, cleaned: String, mode: WritingMode, seconds: Double?, engine: String?) -> UUID? {
+        guard historyKeepDays != 0 else { return nil }
         let before = stats
         defer {
             celebrate(CelebrationCheck.newMoments(before: before, after: stats))
@@ -1174,15 +1191,18 @@ final class AppState: ObservableObject {
         )
         history = Array(([entry] + history).prefix(Store.historyLimit))
         learnWords()
+        return entry.id
     }
 
     func deleteHistory(_ entry: HistoryEntry) {
         history.removeAll { $0.id == entry.id }
+        RecordingStore.delete(entry.id)
         flash("Dictation deleted")
     }
 
     func clearHistory() {
         history = []
+        RecordingStore.deleteAll()
         for item in failed { FailedStore.deleteAudio(item.audioFile) }
         failed = []
     }

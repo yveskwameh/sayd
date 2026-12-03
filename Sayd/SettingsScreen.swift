@@ -603,11 +603,33 @@ struct SettingsScreen: View {
                               selection: keepBinding)
                         .fixedSize()
                 }
+                // Recordings (3 Dec 2026): kept with each dictation on this Mac, so they can be played and saved from History.
+                SettingRow(icon: "hi-mic", title: "Keep recordings for", sub: "Play or save them from History. Only on this Mac.") {
+                    Segmented(options: [(value: 0, label: "Off", icon: String?.none),
+                                        (value: 7, label: "7 days", icon: String?.none),
+                                        (value: 30, label: "30 days", icon: String?.none),
+                                        (value: -1, label: "Always", icon: String?.none)],
+                              selection: $state.recordingKeepDays)
+                        .fixedSize()
+                }
+                SettingRow(icon: "hi-trash", title: "Delete recordings", sub: "Recordings use \(ByteCountFormatter.string(fromByteCount: RecordingStore.bytesUsed, countStyle: .file)) on this Mac. Ones that didn't go through stay.") {
+                    Button("Delete") {
+                        state.confirm = ConfirmRequest(
+                            title: "Delete your recordings?",
+                            message: "The recordings kept with your dictations are deleted from this Mac. What Sayd wrote stays in History. This can't be undone.",
+                            confirmTitle: "Delete recordings"
+                        ) { [state] in
+                            RecordingStore.deleteAll()
+                            state.flash("Recordings deleted")
+                        }
+                    }
+                        .buttonStyle(SecondaryButton())
+                }
                 SettingRow(icon: "hi-trash", title: "Clear history", sub: "\(state.history.count) dictations on this Mac", divider: false) {
                     Button("Clear") {
                         state.confirm = ConfirmRequest(
                             title: "Clear all history?",
-                            message: "This deletes all \(state.history.count) dictations from this Mac. Your streak and progress start again. This can't be undone.",
+                            message: "This deletes all \(state.history.count) dictations and their recordings from this Mac. Your streak and progress start again. This can't be undone.",
                             confirmTitle: "Clear history"
                         ) { [state] in
                             state.clearHistory()

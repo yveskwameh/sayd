@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import Foundation
 
 /// One word in your personal dictionary.
@@ -160,5 +161,141 @@ enum FailedStore {
             }
             continuation.finish()
         }
+    }
+}
+
+/// The recording of each dictation that went through, kept on this Mac only so it can be played and saved from
+/// History (Yves, 3 Dec 2026; the same idea as the phones' Recordings). Squeezed to AAC (.m4a, about 0.25 MB a
+/// minute) in Application Support/Sayd/Recordings, named by the History entry's id. Kept 30 days by default
+/// (Settings › AI and privacy › Keep recordings for). Never sent anywhere to be stored.
+enum RecordingStore {
+    static var folder: URL {
+        let url = Store.folder.appendingPathComponent("Recordings", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func url(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".m4a") }
+    static func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: url(id).path) }
+
+    /// Days to keep them: 7, 30 (default), -1 until deleted, 0 never.
+    static var keepDays: Int {
+        get { UserDefaults.standard.object(forKey: "keepRecordings") as? Int ?? 30 }
+        set { UserDefaults.standard.set(newValue, forKey: "keepRecordings") }
+    }
+
+    /// Writes a dictation's recording, off the main thread. `samples` are 16 kHz mono 16-bit.
+    static func save(_ samples: [Int16], id: UUID) {
+        guard keepDays != 0, samples.count >= 8_000 else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let tmp = folder.appendingPathComponent(id.uuidString + ".tmp.m4a")
+            do {
+                try write(samples, to: tmp)
+                try? FileManager.default.removeItem(at: url(id))
+                try FileManager.default.moveItem(at: tmp, to: url(id))
+            } catch {
+                try? FileManager.default.removeItem(at: tmp)
+                debugLog("Sayd: couldn't keep the recording:", error)
+            }
+        }
+    }
+
+    /// Its own function, so the file is closed before it's moved.
+    private static func write(_ samples: [Int16], to out: URL) throws {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true) else { return }
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000.0,
+                                       AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000]
+        let file = try AVAudioFile(forWriting: out, settings: settings, commonFormat: .pcmFormatInt16, interleaved: true)
+        var start = 0
+        while start < samples.count {
+            let count = min(16_384, samples.count - start)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+                  let channel = buffer.int16ChannelData?[0] else { return }
+            samples.withUnsafeBufferPointer { src in
+                channel.update(from: src.baseAddress! + start, count: count)
+            }
+            buffer.frameLength = AVAudioFrameCount(count)
+            try file.write(from: buffer)
+            start += count
+        }
+    }
+
+    static func delete(_ id: UUID) { try? FileManager.default.removeItem(at: url(id)) }
+
+    static func deleteAll() {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    /// Removes recordings past the keep time, and any whose dictation is no longer in History.
+    static func prune(_ history: [HistoryEntry]) {
+        let keep = keepDays
+        let byID = Dictionary(history.map { ($0.id.uuidString, $0.date) }, uniquingKeysWith: { a, _ in a })
+        DispatchQueue.global(qos: .utility).async {
+            let cutoff = keep > 0 ? Date().addingTimeInterval(-Double(keep) * 86_400) : nil
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !name.contains(".tmp.") {
+                let id = String(name.prefix(while: { $0 != "." }))
+                let date = byID[id]
+                if keep == 0 || date == nil || (cutoff != nil && date! < cutoff!) {
+                    try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+                }
+            }
+        }
+    }
+
+    static var bytesUsed: Int64 {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.reduce(Int64(0)) { sum, name in
+            let size = (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path))?[.size] as? NSNumber
+            return sum + (size?.int64Value ?? 0)
+        }
+    }
+
+    /// Where `wav(for:)` puts a failed dictation's WAV, if it has made it already.
+    static func wavIfMade(for failed: FailedDictation) -> URL? {
+        guard let file = failed.audioFile else { return nil }
+        return FileManager.default.temporaryDirectory.appendingPathComponent(file.replacingOccurrences(of: ".pcm", with: ".wav"))
+    }
+
+    /// A failed dictation's raw samples as a WAV in the temporary folder, so it can be played or saved.
+    static func wav(for failed: FailedDictation) -> URL? {
+        guard let file = failed.audioFile, let samples = FailedStore.loadAudio(file) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(file.replacingOccurrences(of: ".pcm", with: ".wav"))
+        if !FileManager.default.fileExists(atPath: url.path) {
+            var d = Data()
+            func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+            func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+            let bytes = UInt32(samples.count * 2)
+            d.append("RIFF".data(using: .ascii)!); u32(36 + bytes); d.append("WAVE".data(using: .ascii)!)
+            d.append("fmt ".data(using: .ascii)!); u32(16); u16(1); u16(1); u32(16_000); u32(32_000); u16(2); u16(16)
+            d.append("data".data(using: .ascii)!); u32(bytes)
+            samples.withUnsafeBufferPointer { d.append(Data(buffer: $0)) }
+            guard (try? d.write(to: url)) != nil else { return nil }
+        }
+        return url
+    }
+
+    /// Copies a recording to Downloads as "Sayd 2026-12-03 at 20.41.05.m4a" and shows it in Finder.
+    static func saveToDownloads(_ source: URL, date: Date) -> Bool {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let dst = downloads.appendingPathComponent("Sayd " + f.string(from: date) + "." + source.pathExtension)
+        try? FileManager.default.removeItem(at: dst)
+        do {
+            try FileManager.default.copyItem(at: source, to: dst)
+            NSWorkspace.shared.activateFileViewerSelecting([dst])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// "1:05" or "11:02" for a length in seconds.
+    static func length(_ secs: Double) -> String {
+        let s = max(0, Int(secs))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 }

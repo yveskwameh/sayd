@@ -1,8 +1,10 @@
+import AVFoundation
 import SwiftUI
 
 /// History: everything you said, by day, with what you said next to what Sayd wrote.
 struct HistoryScreen: View {
     @ObservedObject var state: AppState
+    @ObservedObject private var player = RecordingPlayer.shared
     @State private var query = ""
     @State private var appFilter: String? = nil
     @State private var selectedID: UUID?
@@ -170,6 +172,28 @@ struct HistoryScreen: View {
             Text(item.date.shortTime)
                 .font(.geist(12))
                 .foregroundStyle(Palette.muted)
+            // Listen to it, or save it to Downloads (3 Dec 2026): it's the only copy of what was said.
+            let playingThis = player.playing != nil && player.playing == RecordingStore.wavIfMade(for: item)
+            Button { if let url = RecordingStore.wav(for: item) { player.toggle(url) } } label: {
+                HugeIcon(playingThis ? "hi-pause" : "hi-play", size: 15)
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pointer)
+            .tip(playingThis ? "Pause" : "Play the recording")
+            Button {
+                if let url = RecordingStore.wav(for: item) {
+                    state.flash(RecordingStore.saveToDownloads(url, date: item.date) ? "Saved to Downloads" : "Couldn't save to Downloads.")
+                }
+            } label: {
+                HugeIcon("hi-download", size: 15)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pointer)
+            .tip("Save the recording to Downloads")
             Button { state.retry(item.id, fromPill: false) } label: {
                 HStack(spacing: 5) {
                     HugeIcon("hi-refresh", size: 14)
@@ -348,6 +372,12 @@ struct HistoryScreen: View {
                     stat("hi-mic", entry.speakSeconds.map { "\(Int($0.rounded()))s" } ?? "~\(max(1, Int((Double(Stats.words(entry.raw)) / 150 * 60).rounded())))s", "of talking", Palette.muted)
                 }
 
+                // The recording, kept on this Mac for the chosen time (Settings › AI and privacy).
+                if RecordingStore.has(entry.id) {
+                    RecordingBar(state: state, url: RecordingStore.url(entry.id), date: entry.date, seconds: entry.speakSeconds)
+                        .id(entry.id)
+                }
+
                 HStack(spacing: 8) {
                     Button { copied("clean", shownText(entry)) } label: {
                         HStack(spacing: 7) {
@@ -511,5 +541,111 @@ struct HistoryScreen: View {
             }
         }
         return parts.joined(separator: "  ·  ")
+    }
+}
+
+
+/// Plays one recording at a time, for History's recording bars.
+@MainActor
+final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    static let shared = RecordingPlayer()
+    @Published private(set) var playing: URL?
+    @Published var position: Double = 0
+    @Published private(set) var duration: Double = 0
+    private(set) var loaded: URL?
+    private var player: AVAudioPlayer?
+    private var timer: Timer?
+
+    func toggle(_ url: URL) {
+        if playing == url { player?.pause(); playing = nil; timer?.invalidate(); return }
+        if loaded != url || player == nil {
+            player?.stop()
+            guard let p = try? AVAudioPlayer(contentsOf: url) else { return }
+            p.delegate = self
+            p.prepareToPlay()
+            player = p
+            loaded = url
+            duration = p.duration
+            position = 0
+        }
+        player?.play()
+        playing = url
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.position = self?.player?.currentTime ?? 0 }
+        }
+    }
+
+    func seek(_ url: URL, to fraction: Double) {
+        if loaded != url { toggle(url) }
+        guard let p = player else { return }
+        p.currentTime = max(0, min(1, fraction)) * p.duration
+        position = p.currentTime
+    }
+
+    func stop(_ url: URL) {
+        guard loaded == url else { return }
+        player?.stop(); player = nil; loaded = nil; playing = nil; timer?.invalidate(); position = 0
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            self.playing = nil
+            self.timer?.invalidate()
+            self.position = 0
+            self.player?.currentTime = 0
+        }
+    }
+}
+
+/// A kept recording: play and pause, a line to click and jump, its length, and Save to Downloads.
+struct RecordingBar: View {
+    @ObservedObject var state: AppState
+    let url: URL
+    let date: Date
+    let seconds: Double?
+    @ObservedObject private var player = RecordingPlayer.shared
+
+    var body: some View {
+        let playing = player.playing == url
+        let loaded = player.loaded == url
+        let dur = loaded && player.duration > 0 ? player.duration : (seconds ?? 0)
+        let pos = loaded ? player.position : 0
+        HStack(spacing: 12) {
+            Button { player.toggle(url) } label: {
+                HugeIcon(playing ? "hi-pause" : "hi-play", size: 15)
+                    .foregroundStyle(Palette.onAccent)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Palette.accent))
+            }
+            .buttonStyle(.plain)
+            .linkPointer()
+            .tip(playing ? "Pause" : "Play your recording")
+            .accessibilityLabel(playing ? "Pause the recording" : "Play the recording")
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.line).frame(height: 4)
+                    Capsule().fill(Palette.accent).frame(width: g.size.width * CGFloat(dur > 0 ? min(1, pos / dur) : 0), height: 4)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { p in player.seek(url, to: Double(p.x / max(1, g.size.width))) }
+            }
+            .frame(height: 20)
+            Text("\(RecordingStore.length(pos)) / \(RecordingStore.length(dur))")
+                .font(.geist(12))
+                .foregroundStyle(Palette.muted)
+                .monospacedDigit()
+            Button {
+                state.flash(RecordingStore.saveToDownloads(url, date: date) ? "Saved to Downloads" : "Couldn't save to Downloads.")
+            } label: {
+                HStack(spacing: 6) { HugeIcon("hi-download", size: 15); Text("Save") }
+            }
+            .buttonStyle(SoftButton())
+            .tip("Save the recording to Downloads")
+        }
+        .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.sunken))
+        .onDisappear { player.stop(url) }
     }
 }
