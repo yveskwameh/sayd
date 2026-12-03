@@ -976,8 +976,10 @@ final class AppState: ObservableObject {
             releasedAt = Date()
             playSound("Pop")
             phase = .transcribing
-            // Safety net: never stay stuck on "Writing…".
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            // Safety net: never stay stuck on "Writing…". A long dictation goes to Whisper in pieces, so it gets longer
+            // (15 s, plus about 6 s for every minute spoken).
+            let wait = 15 + (lastSpeakSeconds ?? 0) * 0.1
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                 guard let self, self.committedID == id, self.phase == .transcribing else { return }
                 self.committedID = nil
                 self.saveFailed(id: id, reason: "That took too long")
@@ -1299,11 +1301,9 @@ final class AppState: ObservableObject {
         if case .some(.failed(let shown)) = notice, shown == failedID { dismissNotice() }
     }
 
-    /// Removes failed dictations older than 24 hours, and any recording that no longer belongs to one.
+    /// Removes any recording that no longer belongs to a failed dictation. Failed dictations themselves are kept until
+    /// they're tried again or deleted, however old (3 Dec 2026; was 24 hours).
     func pruneFailed() {
-        let cutoff = Date().addingTimeInterval(-FailedStore.keepSeconds)
-        for item in failed where item.date < cutoff { FailedStore.deleteAudio(item.audioFile) }
-        if failed.contains(where: { $0.date < cutoff }) { failed.removeAll { $0.date < cutoff } }
         let kept = Set(failed.compactMap(\.audioFile))
         for file in FailedStore.audioFiles() where !kept.contains(file) { FailedStore.deleteAudio(file) }
     }

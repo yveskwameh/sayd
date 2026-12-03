@@ -31,8 +31,68 @@ enum WhisperCloud {
     static var isReady: Bool { usesOwnKey || SaydAPI.token != nil }
 
     /// `samples` are 16 kHz mono, 16-bit. `vocabulary` helps Whisper spell your names and brands.
+    /// Sayd's server takes up to 12 MB a request (about 6 minutes), so anything over 4 minutes goes in pieces of about
+    /// 3 minutes, each cut at a pause, and the words are joined (3 Dec 2026: an 11-minute dictation was refused as too
+    /// long on Android). Each piece of a long one gets a second try after a dropped connection.
     static func transcribe(samples: [Int16], vocabulary: [String]) async throws -> String {
         guard samples.count > 1_600 else { throw SpeechError.noAudio }
+        let ranges = pieces(samples)
+        if ranges.count == 1 { return try await transcribeOne(samples, vocabulary: vocabulary) }
+        var parts: [String] = []
+        for range in ranges {
+            let piece = Array(samples[range])
+            var text: String
+            do {
+                text = try await transcribeOne(piece, vocabulary: vocabulary)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try await Task.sleep(for: .seconds(2))
+                text = try await transcribeOne(piece, vocabulary: vocabulary)
+            }
+            if !text.isEmpty { parts.append(text) }
+        }
+        debugLog("Sayd: Whisper in \(ranges.count) pieces")
+        return parts.joined(separator: " ")
+    }
+
+    /// Where to cut a long recording: pieces under 4 minutes go whole; longer ones are cut at the quietest half second
+    /// between 2.5 and 3.5 minutes in, so no word is split. The same rule as Android's and the iPhone's Recordings.
+    static func pieces(_ samples: [Int16]) -> [Range<Int>] {
+        let rate = 16_000, onePiece = 240 * rate, cutFrom = 150 * rate, cutTo = 210 * rate
+        var out: [Range<Int>] = []
+        var start = 0
+        while samples.count - start > onePiece {
+            let cut = quietest(samples, from: start + cutFrom, to: min(start + cutTo, samples.count))
+            out.append(start..<cut)
+            start = cut
+        }
+        out.append(start..<samples.count)
+        return out
+    }
+
+    private static func quietest(_ s: [Int16], from: Int, to: Int) -> Int {
+        let frame = 320 // 20 ms
+        let frames = (to - from) / frame
+        if frames < 30 { return to }
+        var energy = [Double](repeating: 0, count: frames)
+        for i in 0..<frames {
+            var sum = 0.0
+            let base = from + i * frame
+            for j in 0..<frame { let v = Double(s[base + j]); sum += v * v }
+            energy[i] = sum
+        }
+        let span = 25 // 0.5 s
+        var run = energy[0..<span].reduce(0, +)
+        var best = run, bestAt = 0
+        for i in span..<frames {
+            run += energy[i] - energy[i - span]
+            if run < best { best = run; bestAt = i - span + 1 }
+        }
+        return from + (bestAt + span / 2) * frame
+    }
+
+    private static func transcribeOne(_ samples: [Int16], vocabulary: [String]) async throws -> String {
         let wav = wavData(samples, sampleRate: 16_000)
         guard usesOwnKey, let key = apiKey else { return try await viaSayd(wav, vocabulary: vocabulary) }
         var lastError: Error = CloudAI.CloudError.badResponse

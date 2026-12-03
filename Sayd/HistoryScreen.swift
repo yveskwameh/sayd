@@ -160,8 +160,8 @@ struct HistoryScreen: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(item.reason == "No internet connection"
-                     ? "No internet connection. Check your Wi-Fi, then try again. Kept on this Mac for 24 hours."
-                     : "\(item.reason). Kept on this Mac for 24 hours so you can try again.")
+                     ? "No internet connection. Check your Wi-Fi, then try again. Kept on this Mac until you do."
+                     : "\(item.reason). Kept on this Mac until you try again or delete it.")
                     .font(.geist(11.5))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)

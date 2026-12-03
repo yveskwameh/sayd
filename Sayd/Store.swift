@@ -86,7 +86,8 @@ enum Store {
 
 /// A dictation that didn't go through (speech to text failed or took too long). Kept so it can be tried again
 /// without saying it again: the recording sits on this Mac only, in Application Support/Sayd/Failed, and is deleted
-/// when the retry works, when you delete it, or after 24 hours. Not part of History, so it never counts in your stats.
+/// when the retry works or when you delete it (kept however long, since 3 Dec 2026; was 24 hours). Not part of
+/// History, so it never counts in your stats.
 struct FailedDictation: Codable, Identifiable, Hashable {
     var id = UUID()
     var date: Date
@@ -104,8 +105,6 @@ struct FailedDictation: Codable, Identifiable, Hashable {
 }
 
 enum FailedStore {
-    static let keepSeconds: TimeInterval = 24 * 3_600
-
     static var folder: URL {
         let url = Store.folder.appendingPathComponent("Failed", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
