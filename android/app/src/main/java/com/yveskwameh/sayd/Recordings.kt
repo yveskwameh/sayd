@@ -28,7 +28,7 @@ import java.util.Locale
  *   - Long recordings go to the server in pieces of about 3 minutes, cut at a pause (pieces), so there's no length limit.
  *   - A recording that didn't go through is kept, for any reason, until it's tried again or deleted. Every one, not
  *     only the last.
- *   - One that went through is squeezed to AAC (.m4a, about 0.4 MB a minute) and kept for the person's chosen time
+ *   - One that went through is squeezed to AAC (.m4a, about 0.25 MB a minute) and kept for the person's chosen time
  *     (30 days by default, Settings › AI and privacy › Recordings), so it can be played and downloaded from History.
  *
  * Files live in filesDir/recordings: <id>.wav (16 kHz mono 16-bit, a normal WAV), <id>.m4a once squeezed, and
@@ -343,7 +343,7 @@ object Recordings {
         f.seek(40); f.write(le(dataBytes))
     }
 
-    // MARK: Squeezing a kept recording to .m4a (AAC, 48 kbit/s mono)
+    // MARK: Squeezing a kept recording to .m4a (AAC, 32 kbit/s mono, about 0.25 MB a minute)
 
     /** Its own lock, so a long squeeze never holds up starting a new recording. */
     private val squeezing = Any()
@@ -359,7 +359,7 @@ object Recordings {
         try {
             val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, 48_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, 32_000)
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
             }
             val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
