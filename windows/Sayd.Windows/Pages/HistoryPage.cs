@@ -221,8 +221,8 @@ internal sealed class HistoryPage : UserControl
         int secs = (int)Math.Round(item.SpeakSeconds ?? 0);
         var title = Ui.Text($"Your {secs / 60}:{secs % 60:00} recording", 13, "regular", Br("Ink"));
         bool offline = item.Reason is "No internet connection" or "No internet";
-        var sub = Ui.Text(offline ? "No internet connection. Check your Wi-Fi, then try again. Kept on this PC for 24 hours."
-                                  : $"{item.Reason}. Kept on this PC for 24 hours so you can try again.", 11.5, "regular", Br("Muted"));
+        var sub = Ui.Text(offline ? "No internet connection. Check your Wi-Fi, then try again. Kept on this PC until you do."
+                                  : $"{item.Reason}. Kept on this PC until you try again or delete it.", 11.5, "regular", Br("Muted"));
         sub.TextTrimming = TextTrimming.CharacterEllipsis;
         var texts = Ui.Column(2, title, sub);
         Grid.SetColumn(texts, 1); grid.Children.Add(texts);
@@ -238,6 +238,23 @@ internal sealed class HistoryPage : UserControl
         Grid.SetColumn(again, 3); grid.Children.Add(again);
         var delete = Ui.Plain(new Border { Width = 28, Height = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = Ui.Icon("hi-trash", 15, Br("Muted")) },
             () => App.Shared.DeleteFailed(item.Id), "Delete the recording");
+        // Listen to it, or save it to Downloads (3 Dec 2026): it's the only copy of what was said.
+        if (FailedStore.PathOf(item) is string failedPath)
+        {
+            var playBox = new Border { Width = 28, Height = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            void paint() => playBox.Child = Ui.Icon(RecordingPlayer.Playing == failedPath ? "hi-pause" : "hi-play", 15, Br("AccentText"));
+            paint();
+            var play = Ui.Plain(playBox, () => { RecordingPlayer.Toggle(failedPath); paint(); }, "Play the recording");
+            Action repaint = () => paint();
+            RecordingPlayer.Changed += repaint;
+            play.Unloaded += (_, _) => RecordingPlayer.Changed -= repaint;
+            var save = Ui.Plain(new Border { Width = 28, Height = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Child = Ui.Icon("hi-download", 15, Br("Muted")) },
+                () => App.Shared.Flash(Recordings.SaveToDownloads(failedPath, item.Date) ? "Saved to Downloads" : "Couldn't save to Downloads."), "Save the recording to Downloads");
+            var extra = Ui.Row(0, play, save);
+            extra.VerticalAlignment = VerticalAlignment.Center;
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(extra, 6); grid.Children.Add(extra);
+        }
         delete.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(delete, 4); grid.Children.Add(delete);
         if (!offline)
@@ -252,6 +269,33 @@ internal sealed class HistoryPage : UserControl
             CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = grid, Margin = new Thickness(0, 0, 0, 4),
             Background = Ui.Alpha("WarnBg", this, 0.55), BorderBrush = Ui.Alpha("WarnText", this, 0.18),
         };
+    }
+
+    /// A kept recording: play and pause, its length, and Save to Downloads.
+    private FrameworkElement RecordingRow(string path, double? secs, DateTime date)
+    {
+        var grid = new Grid { ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var playBox = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Br("Accent") };
+        void paint() => playBox.Child = Ui.Icon(RecordingPlayer.Playing == path ? "hi-pause" : "hi-play", 15, Br("OnAccent"));
+        paint();
+        var play = Ui.Plain(playBox, () => { RecordingPlayer.Toggle(path); paint(); }, "Play your recording");
+        play.VerticalAlignment = VerticalAlignment.Center;
+        Action repaint = () => paint();
+        RecordingPlayer.Changed += repaint;
+        play.Unloaded += (_, _) => { RecordingPlayer.Changed -= repaint; if (RecordingPlayer.Playing == path) RecordingPlayer.Stop(); };
+        grid.Children.Add(play);
+        var label = Ui.Text(secs is double s && s > 0 ? $"Your recording, {Recordings.Length(s)}" : "Your recording", 13, "regular", Br("Ink"));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(label, 1); grid.Children.Add(label);
+        var save = new Button { Style = Ui.Style("SecondaryButton"), Content = Ui.Row(6, Ui.Icon("hi-download", 15, Br("Ink")), Ui.Text("Save", 13, "semibold", Br("Ink"))) };
+        Motion.SetLift(save, true);
+        ToolTipService.SetToolTip(save, "Save the recording to Downloads");
+        save.Click += (_, _) => App.Shared.Flash(Recordings.SaveToDownloads(path, date) ? "Saved to Downloads" : "Couldn't save to Downloads.");
+        Grid.SetColumn(save, 2); grid.Children.Add(save);
+        return Widgets.Box(grid, this, "Sunken", 12, new Thickness(8, 6, 6, 6));
     }
 
     private FrameworkElement Empty()
@@ -348,6 +392,8 @@ internal sealed class HistoryPage : UserControl
         var partList = new List<UIElement> { head, toggle, textBox, RestyleBar(entry, shown) };
         if (Summaries.WorthIt(entry)) partList.Add(new NoteSummaryView(entry));
         partList.Add(stats);
+        // Its recording, kept on this PC for the chosen time (Settings, AI and privacy).
+        if (Recordings.PathFor(entry.Id) is string recording) partList.Add(RecordingRow(recording, entry.SpeakSeconds, entry.Date));
         partList.Add(buttons);
         var grid = new Grid { RowSpacing = 16, Padding = new Thickness(28) };
         foreach (var _ in partList) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

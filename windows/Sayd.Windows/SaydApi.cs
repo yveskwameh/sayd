@@ -177,8 +177,30 @@ internal static class SaydApi
         return r.GetProperty("text").GetString() ?? "";
     }
 
-    /// Whisper through Sayd's server, which checks the plan and counts the words.
+    /// Whisper through Sayd's server, which checks the plan and counts the words. The server takes up to 12 MB a
+    /// request (about 6 minutes), so anything over 4 minutes goes in pieces cut at pauses and the words are joined
+    /// (Recordings.Pieces, 3 Dec 2026). Each piece of a long one gets a second try after a dropped connection.
     public static async Task<string> Transcribe(byte[] wav)
+    {
+        var pieces = Recordings.Pieces(wav);
+        if (pieces.Count == 1) return await TranscribeOne(wav);
+        var parts = new System.Collections.Generic.List<string>();
+        foreach (var (start, end) in pieces)
+        {
+            var piece = Recordings.PieceWav(wav, start, end);
+            string text;
+            try { text = await TranscribeOne(piece); }
+            catch (Exception e) when (e is not ApiError api || api.Code is "server" or "rate_limited" or "server_error")
+            {
+                await Task.Delay(2000);
+                text = await TranscribeOne(piece);
+            }
+            if (text.Length > 0) parts.Add(text);
+        }
+        return string.Join(" ", parts);
+    }
+
+    private static async Task<string> TranscribeOne(byte[] wav)
     {
         // Built by hand, byte for byte like the Mac app (WhisperCloud.swift), so the server reads it the same way.
         string boundary = "sayd-" + Guid.NewGuid().ToString("N");

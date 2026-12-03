@@ -96,6 +96,7 @@ public partial class App : Application
         Account.GiftFailed += why => queue.TryEnqueue(() => { OpenWindow(); Flash(why.Length > 0 ? why : "That gift couldn't be opened. Try the code in Plan and account."); });
         PruneHistory();
         FailedStore.Prune();
+        Recordings.Prune();
         // Testing Try again: start Sayd with --fail-next-dictation and the next dictation fails on purpose.
         if (Environment.GetCommandLineArgs().Contains("--fail-next-dictation")) FailNextDictation = true;
         // Testing the feedback flow: --thumbs-next asks with thumbs after the next paste, --ask-week shows the week
@@ -289,7 +290,11 @@ public partial class App : Application
         var cutoff = days < 0 ? DateTime.MinValue : DateTime.Now.AddDays(-days);
         // Empty dictations (an older build could save them) are cleared too.
         if (Store.History.RemoveAll(e => e.Date < cutoff || string.IsNullOrWhiteSpace(e.Cleaned)) > 0) Store.SaveHistory();
+        Recordings.Prune();
     }
+
+    /// Runs on the window's thread (for events raised elsewhere, like a recording that finished playing).
+    public void RunOnUi(Action action) => queue.TryEnqueue(() => action());
 
     // MARK: Pause
 
@@ -780,11 +785,16 @@ public partial class App : Application
             lastRaw = raw;
             var before = new Stats(new List<HistoryEntry>(Store.History), Settings.Current.DailyGoal);
             if (Settings.Current.HistoryKeepDays != 0)
-                Store.Add(new HistoryEntry
+            {
+                var entry = new HistoryEntry
                 {
                     Raw = raw, Cleaned = text, AppName = TargetApp?.Name, Program = TargetApp?.Program, ExePath = TargetApp?.ExePath,
                     Mode = style, Seconds = watch.Elapsed.TotalSeconds, Engine = engine, SpeakSeconds = spoke,
-                });
+                };
+                Store.Add(entry);
+                // Its recording is kept with it, to play and save from History (Recordings.cs, 3 Dec 2026).
+                Recordings.Save(wav, entry.Id);
+            }
             queue.TryEnqueue(() => WordLearner.Learn());
             // What you do with an AI style's result teaches Sayd how you write (StyleLearner, Pro). Counts only.
             StyleLearner.Pasted(TargetApp?.Program, style);

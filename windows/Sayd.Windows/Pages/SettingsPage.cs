@@ -640,12 +640,21 @@ internal sealed class SettingsPage : UserControl
         int[] keep = { 0, 30, 365, -1 };
         int count = Store.History.Count;
         var clear = Secondary("Clear", () => Widgets.Confirm(overlay, "Clear all history?",
-            $"This deletes all {count} dictations from this PC. Your streak and progress start again. This can't be undone.", "Clear history",
-            () => { Store.History.Clear(); Store.SaveHistory(); FailedStore.Clear(); ShowPane(false); }));
+            $"This deletes all {count} dictations and their recordings from this PC. Your streak and progress start again. This can't be undone.", "Clear history",
+            () => { Store.History.Clear(); Store.SaveHistory(); FailedStore.Clear(); Recordings.DeleteAll(); ShowPane(false); }));
         clear.IsEnabled = count > 0;
+        int[] recKeep = { 0, 7, 30, -1 };
+        var deleteRecordings = Secondary("Delete", () => Widgets.Confirm(overlay, "Delete your recordings?",
+            "The recordings kept with your dictations are deleted from this PC. What Sayd wrote stays in History. This can't be undone.", "Delete recordings",
+            () => { Recordings.DeleteAll(); App.Shared.Flash("Recordings deleted"); ShowPane(false); }));
         col.Children.Add(Group(this, "History",
             Row(this, "hi-history", "Keep history for", "Stored only on this PC",
                 Segmented(new[] { "Off", "30 days", "1 year", "Always" }, Array.IndexOf(keep, s.HistoryKeepDays), i => SetKeep(keep[i]))),
+            // Recordings (3 Dec 2026): kept with each dictation on this PC, to play and save from History.
+            Row(this, "hi-mic", "Keep recordings for", "Play or save them from History. Only on this PC.",
+                Segmented(new[] { "Off", "7 days", "30 days", "Always" }, Array.IndexOf(recKeep, s.RecordingKeepDays),
+                    i => { s.RecordingKeepDays = recKeep[i]; Save(); Recordings.Prune(); ShowPane(false); })),
+            Row(this, "hi-trash", "Delete recordings", $"Recordings use {Recordings.Size(Recordings.BytesUsed)} on this PC. Ones that didn't go through stay.", deleteRecordings),
             Row(this, "hi-trash", "Clear history", $"{count} dictations on this PC", clear, divider: false)));
         col.Children.Add(Group(this, "Helping Sayd get better",
             Row(this, "hi-alert", "Share anonymous crash reports", "If Sayd crashes, where in Sayd's code it happened is sent to us. Nothing about you, your PC or your words.",

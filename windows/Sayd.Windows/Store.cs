@@ -107,6 +107,7 @@ internal static class Store
     {
         History.RemoveAll(e => e.Id == entry.Id);
         SaveHistory();
+        Recordings.Delete(entry.Id);
     }
 
     /// AppState.addWord: "Sayd" with "said, sade" adds or extends the entry.
@@ -360,7 +361,7 @@ internal sealed class Stats
 
 /// A dictation that didn't go through (speech to text or the internet failed), kept so it can be tried again without
 /// saying it again (FailedDictation in the Mac's Store.swift). The recording sits on this PC only, in
-/// %LOCALAPPDATA%\Sayd\Failed, and is deleted when the retry works, when you delete it, or after 24 hours.
+/// %LOCALAPPDATA%\Sayd\Failed, and is deleted when the retry works or when you delete it (kept however long since 3 Dec 2026).
 /// Not part of History, so it never counts in your stats.
 internal sealed class FailedDictation
 {
@@ -379,7 +380,6 @@ internal sealed class FailedDictation
 
 internal static class FailedStore
 {
-    public static readonly TimeSpan Keep = TimeSpan.FromHours(24);
     private static readonly string Base = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sayd");
     private static string Folder => Path.Combine(Base, "Failed");
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
@@ -433,6 +433,10 @@ internal static class FailedStore
         return item;
     }
 
+    /// The recording's file, for Play and Save in History.
+    public static string? PathOf(FailedDictation item) =>
+        item.AudioFile is string f && File.Exists(Path.Combine(Folder, f)) ? Path.Combine(Folder, f) : null;
+
     public static byte[]? Audio(FailedDictation item)
     {
         try { return item.AudioFile is string f && File.Exists(Path.Combine(Folder, f)) ? File.ReadAllBytes(Path.Combine(Folder, f)) : null; }
@@ -455,12 +459,11 @@ internal static class FailedStore
         Save();
     }
 
-    /// Removes failed dictations older than 24 hours, and any recording that no longer belongs to one.
+    /// Removes any recording that no longer belongs to a failed dictation. Failed dictations themselves are kept until
+    /// they're tried again or deleted, however old (3 Dec 2026; was 24 hours).
     public static void Prune()
     {
-        var cutoff = DateTime.Now - Keep;
         bool changed = false;
-        foreach (var item in Items.Where(i => i.Date < cutoff).ToList()) { DeleteFile(item.AudioFile); Items.Remove(item); changed = true; }
         try
         {
             if (Directory.Exists(Folder))

@@ -51,6 +51,8 @@ internal sealed class Settings
     public string MicrophoneId { get; set; } = "";
     /// Days of history kept: 0 off, 30, 365, or -1 always.
     public int HistoryKeepDays { get; set; } = -1;
+    /// Days each dictation's recording is kept (Recordings.cs, 3 Dec 2026): 0 off, 7, 30 (default), or -1 always.
+    public int RecordingKeepDays { get; set; } = 30;
     /// Speech: cloud (Whisper through Sayd) or private (Whisper on this PC).
     public string Speech { get; set; } = "cloud";
     /// Instant cleanup rules (TextCleaner.swift CleanupOptions).
