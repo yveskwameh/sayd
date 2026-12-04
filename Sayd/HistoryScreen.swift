@@ -337,6 +337,13 @@ struct HistoryScreen: View {
                     }
                 }
 
+                // The recording sits at the top, so it's always in reach however long the dictation (4 Dec 2026).
+                // The text below scrolls in its own box. Kept on this Mac for the chosen time (Settings › AI and privacy).
+                if RecordingStore.has(entry.id) {
+                    RecordingBar(state: state, url: RecordingStore.url(entry.id), date: entry.date, seconds: entry.speakSeconds)
+                        .id(entry.id)
+                }
+
                 Segmented(options: [(value: false, label: "Sayd", icon: Optional("hi-sparkles")),
                                     (value: true, label: "What you said", icon: Optional("hi-mic"))],
                           selection: $showRaw)
@@ -370,12 +377,6 @@ struct HistoryScreen: View {
                     stat("hi-flash", entry.seconds.map { String(format: "%.1fs", $0) } ?? "–", "to write", Palette.gold)
                     stat("hi-check", "\(max(0, Stats.words(entry.raw) - Stats.words(entry.cleaned)))", "slips removed", Palette.accentText)
                     stat("hi-mic", entry.speakSeconds.map { "\(Int($0.rounded()))s" } ?? "~\(max(1, Int((Double(Stats.words(entry.raw)) / 150 * 60).rounded())))s", "of talking", Palette.muted)
-                }
-
-                // The recording, kept on this Mac for the chosen time (Settings › AI and privacy).
-                if RecordingStore.has(entry.id) {
-                    RecordingBar(state: state, url: RecordingStore.url(entry.id), date: entry.date, seconds: entry.speakSeconds)
-                        .id(entry.id)
                 }
 
                 HStack(spacing: 8) {
