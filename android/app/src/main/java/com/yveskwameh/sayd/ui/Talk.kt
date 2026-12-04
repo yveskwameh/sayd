@@ -151,7 +151,7 @@ private fun Listening(state: SaydState, wave: (Int) -> FloatArray, onCancel: () 
             )
         }
         VoiceWave(wave, C.heroAccent, Modifier.fillMaxWidth().height(if (short) 48.dp else 96.dp))
-        Txt("0:%02d".format(seconds), Modifier.padding(top = if (short) 4.dp else 10.dp), textStyle(13.sp, C.onHeroMuted))
+        Txt(com.yveskwameh.sayd.Recordings.length(seconds.toDouble()), Modifier.padding(top = if (short) 4.dp else 10.dp), textStyle(13.sp, C.onHeroMuted))
         Spacer(Modifier.height(if (short) 8.dp else 24.dp))
         if (!short) Label("Write it in", Modifier.padding(start = 4.dp, bottom = 8.dp), C.onHeroMuted)
         StylePill(state.mode, dark = true) { state.pickMode(it) }
