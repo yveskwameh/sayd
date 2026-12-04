@@ -392,12 +392,13 @@ internal sealed class HistoryPage : UserControl
         var partList = new List<UIElement> { head, toggle, textBox, RestyleBar(entry, shown) };
         if (Summaries.WorthIt(entry)) partList.Add(new NoteSummaryView(entry));
         partList.Add(stats);
-        // Its recording, kept on this PC for the chosen time (Settings, AI and privacy).
-        if (Recordings.PathFor(entry.Id) is string recording) partList.Add(RecordingRow(recording, entry.SpeakSeconds, entry.Date));
         partList.Add(buttons);
+        // The recording sits at the top, under the app and time, so it's always in reach however long the dictation
+        // (4 Dec 2026). The text scrolls in its own box. Kept on this PC for the chosen time (Settings, AI and privacy).
+        if (Recordings.PathFor(entry.Id) is string recording) partList.Insert(1, RecordingRow(recording, entry.SpeakSeconds, entry.Date));
         var grid = new Grid { RowSpacing = 16, Padding = new Thickness(28) };
         foreach (var _ in partList) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
+        grid.RowDefinitions[partList.IndexOf(textBox)].Height = new GridLength(1, GridUnitType.Star);
         var parts = partList.ToArray();
         for (int i = 0; i < parts.Length; i++) { Grid.SetRow((FrameworkElement)parts[i], i); grid.Children.Add(parts[i]); }
         detail.Child = grid;
