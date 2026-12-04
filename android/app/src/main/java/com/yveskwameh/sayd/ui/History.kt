@@ -1,6 +1,7 @@
 package com.yveskwameh.sayd.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -382,15 +383,16 @@ private fun HistoryRow(state: SaydState, e: Store.Entry, open: Boolean, onDelete
         }
         AnimatedVisibility(open, enter = expandVertically(smooth(380)) + fadeIn(smooth(300)), exit = shrinkVertically(smooth(300)) + fadeOut(smooth(200))) {
             Column(Modifier.padding(bottom = 18.dp)) {
-                Txt("You said", style = textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
-                Txt(e.raw, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp))
-                Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.heroAccent, FontWeight.SemiBold))
-                Txt(e.text, Modifier.padding(top = 4.dp), textStyle(15.sp, C.onHero, lineHeight = 22.sp))
-                // The recording, while it's kept (30 days by default, Settings › AI and privacy).
-                if (open) state.recordings[e.time]?.let { rec ->
-                    Txt("Your recording", Modifier.padding(top = 14.dp), textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
-                    RecordingBar(state, rec, Modifier.padding(top = 6.dp))
+                // The recording comes first, so a long dictation never pushes it out of reach (4 Dec 2026). Long text
+                // is folded to a few lines with Show all, and the buttons stay close.
+                state.recordings[e.time]?.let { rec ->
+                    Txt("Your recording", style = textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
+                    RecordingBar(state, rec, Modifier.padding(top = 6.dp, bottom = 14.dp))
                 }
+                Txt("You said", style = textStyle(12.sp, C.onHeroMuted, FontWeight.SemiBold))
+                FoldText(e.raw, 3, textStyle(15.sp, C.onHeroMuted, lineHeight = 22.sp), Modifier.padding(top = 4.dp))
+                Txt("Sayd wrote, in ${pillTitle(e.mode)}", Modifier.padding(top = 14.dp), textStyle(12.sp, C.heroAccent, FontWeight.SemiBold))
+                FoldText(e.text, 8, textStyle(15.sp, C.onHero, lineHeight = 22.sp), Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton("Copy", icon = R.drawable.hi_copy, fill = C.heroAccent, ink = C.onHeroAccent) {
                         state.copy(e.text)
@@ -453,3 +455,25 @@ private fun dayLabels(list: List<Store.Entry>): Map<Long, String> {
 }
 
 
+
+/**
+ * Long text folded to `lines` lines, with "Show all" (and its word count) to open it and "Show less" to fold it again.
+ * Short text shows in full with no link. Used in History so a long dictation doesn't bury the recording and buttons.
+ */
+@Composable
+private fun FoldText(text: String, lines: Int, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
+    var open by remember(text) { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    Column(modifier.animateContentSize(smooth(300))) {
+        androidx.compose.foundation.text.BasicText(
+            text, style = style,
+            maxLines = if (open) Int.MAX_VALUE else lines,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            onTextLayout = { if (!open) overflows = it.hasVisualOverflow },
+        )
+        if (overflows || open) {
+            val words = text.split(Regex("""\s+""")).count { it.isNotEmpty() }
+            TextLink(if (open) "Show less" else "Show all, %,d words".format(words), color = C.heroAccent) { open = !open }
+        }
+    }
+}
